@@ -55,6 +55,10 @@ class VectorsTest {
       listOf(grip.s, grip.slip, grip.off.at, grip.off.speed) + list(next.pose) +
         listOf(next.grip.off.at, next.grip.off.speed, f.speed, f.to, f.time)
     }
+    "late" -> {
+      val (p, eye) = Pose(v[0], v[1], v[2]) to eyeAt(v[5])
+      release(p, grab(p, 0.0, v[3], v[4], eye, v[6], t), v[3], v[3] + v[8], v[7], eye, v[6], t).let { listOf(it.speed, it.to, it.time) }
+    }
     "fly" -> list(fly(Pose(v[0], v[1], v[2]), launch(v[0], v[3], side(v[4]), t.settle), v[6], v[7], v[5], t))
     "fingerSpeed" -> {
       val path = Track()

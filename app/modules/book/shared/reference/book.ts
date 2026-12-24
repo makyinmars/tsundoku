@@ -79,12 +79,12 @@ export function hold(b: Book, i: number, x: number, y: number, height: number, t
   }
 }
 
-/** Let go. `vx` is the finger's speed on screen in widths per second. */
-export function letGo(b: Book, vx: number, t: L.Tuning): Book {
+/** Let go at `x`, which may be further than the last frame had it. `vx` is the finger's speed on screen in widths per second. */
+export function letGo(b: Book, x: number, vx: number, t: L.Tuning): Book {
   if (!b.held) return b
-  const { i, grip, x } = b.held
+  const { i, grip, x: drawn } = b.held
   const l = b.air[i]
-  return freed(b, L.release(l.pose, grip, x, vx, b.eye, l.way, t), vx, t)
+  return freed(b, L.release(l.pose, grip, drawn, x, vx, b.eye, l.way, t), vx, t)
 }
 /** The finger lifted without having moved, or the system took the touch away: the leaf carries on to where it was going. */
 export function drop(b: Book, t: L.Tuning): Book {

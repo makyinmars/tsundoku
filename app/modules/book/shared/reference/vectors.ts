@@ -37,7 +37,7 @@ for (let i = 0; i < 24; i++) {
   { // take hold somewhere, move the finger, take one step
     const w = way(), root = angle(), top = L.clamp(root - w * r(0, 0.8), 0, PI), bottom = L.clamp(top + r(-0.2, 0.2), 0, PI)
     call('hold', [root, top, bottom, r(-15, 15), r(-1.2, 1.2), r(0, 1), r(-1.5, 1.5), w, r(-0.08, 0.08), r(0.004, 0.034), r(-6, 6)], (a, b, c, speed, x, row, eyeX, w, dx, dt, vx) => {
-      const p = pose(a, b, c), eye = { x: eyeX, y: 0, h: T.eye }, g = L.grab(p, speed, x, row, eye, w as L.Way, T), to = { ...eye, x: eyeX + L.gaze(dx, 0, T).x }, h = L.hold(p, g, x + dx, to, dt, w as L.Way, T), f = L.release(h.pose, h.grip, x + dx, vx, to, w as L.Way, T)
+      const p = pose(a, b, c), eye = { x: eyeX, y: 0, h: T.eye }, g = L.grab(p, speed, x, row, eye, w as L.Way, T), to = { ...eye, x: eyeX + L.gaze(dx, 0, T).x }, h = L.hold(p, g, x + dx, to, dt, w as L.Way, T), f = L.release(h.pose, h.grip, x + dx, x + dx, vx, to, w as L.Way, T)
       return [g.s, g.slip, g.off.at, g.off.speed, ...list(h.pose), h.grip.off.at, h.grip.off.speed, f.speed, f.to, f.time] }) }
   call('fly', [angle(), angle(), angle(), r(-10, 10), rnd() < 0.5 ? 0 : 1, way(), r(0, 0.3), r(0.004, 0.034)], (a, b, c, speed, far, w, at, dt) => list(L.fly(pose(a, b, c), L.launch(a, speed, far ? PI : 0, T.settle), at, dt, w as L.Way, T)))
 }
@@ -52,6 +52,14 @@ for (let i = 0; i < 24; i++) {
     const turn = 0.2, end = turn + slow / 60
     speed(end + 0.005, Array.from({ length: Math.round(end * hz) + 1 }, (_, i) => { const t = i / hz; return [t, t < turn ? 0.8 - 6 * t : 0.8 - 6 * turn + v * (t - turn)] }))
   }
+}
+
+// a finger that went on by `more` after the last drawn frame, and left there
+for (let i = 0; i < 24; i++) {
+  const w = way(), root = r(0.6, 2.5), top = L.clamp(root - w * r(0, 0.6), 0, PI)
+  call('late', [root, top, top, r(-1.1, 1.1), r(0, 1), r(-1.5, 1.5), w, r(-3, 3), r(-0.4, 0.4)], (a, b, c, x, row, eyeX, w, vx, more) => {
+    const p = pose(a, b, c), eye = { x: eyeX, y: 0, h: T.eye }, g = L.grab(p, 0, x, row, eye, w as L.Way, T), f = L.release(p, g, x, x + more, vx, eye, w as L.Way, T)
+    return [f.speed, f.to, f.time] })
 }
 
 type Event = [number, string, ...number[]]
@@ -77,7 +85,7 @@ const played = plays.map(p => {
       if (what === 'touch') { x = v[0]; const i = B.touched(b, v[0], v[1], H); if (i !== null) b = B.hold(b, i, v[0], v[1], H, T) }
       if (what === 'pull') { x = v[1]; const m = B.meant(b, v[0] as L.Way); if (m) b = B.hold(m.book, m.i, v[1], v[2], H, T) }
       if (what === 'move') x = v[0]
-      if (what === 'lift') b = B.letGo(b, v[0], T)
+      if (what === 'lift') b = B.letGo(b, x, v[0], T)
       if (what === 'drop') b = B.drop(b, T)
       if (what === 'turn') b = B.turn(b, v[0] as L.Way, v[1], T)
     }

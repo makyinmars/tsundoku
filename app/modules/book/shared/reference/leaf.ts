@@ -235,11 +235,14 @@ export function flown(f: Flight, at: number): { root: number; speed: number } {
     speed: (-6 * p * (1 - p) * run) / f.time + f.speed * (1 - p) * (1 - 3 * p),
   }
 }
-/** Let go of a held leaf. `vx` is the finger's speed on screen, page widths per second, in leaf space. */
-export function release(p: Pose, g: Grip, x: number, vx: number, eye: Eye, way: Way, t: Tuning): Flight {
+/**
+ * Let go of a held leaf. The finger left at `x` with the speed `vx`, in page widths per second. The leaf and the eye are
+ * those of the last frame, when the finger was at `drawn`.
+ */
+export function release(p: Pose, g: Grip, drawn: number, x: number, vx: number, eye: Eye, way: Way, t: Tuning): Flight {
   const a = cut(p, g.row)
   const r = reach(a, g.s)
-  const on = handleX(g, x)
+  const on = handleX(g, drawn)
   // the eye rides along with the finger, so it is part of how fast the finger turns the page
   const turned = (x: number) => { const to = handleX(g, x); return fingerBearing(to, r, { ...eye, x: eye.x + gaze(to - on, 0, t).x }, t) }
   const rate = (of: (x: number) => number) => ((of(x + 1e-4) - of(x - 1e-4)) / 2e-4) * vx
