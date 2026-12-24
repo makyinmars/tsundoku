@@ -71,8 +71,9 @@ class Pictures(private val arrived: () -> Unit) {
     }
   }
 
-  /** Nothing is drawn any more. The context of the drawing thread may be gone already. */
+  /** Nothing is drawn any more. The context of the drawing thread may be gone already, and the next view's counts its textures from 1 again. */
   fun quit() {
+    life++
     show(null, 0, 0)
     gpu.post { shared?.release() }
     gpu.looper.quitSafely()
