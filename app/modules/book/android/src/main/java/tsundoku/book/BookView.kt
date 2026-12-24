@@ -9,6 +9,7 @@ import android.graphics.SurfaceTexture
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.view.MotionEvent
@@ -65,8 +66,13 @@ class BookView(context: Context, appContext: AppContext) :
 
   private var gone = false
 
-  // React Native looks for a touched view by position alone, so this one has to step aside.
-  override val pointerEvents get() = if (desk.takesTouches) PointerEvents.AUTO else PointerEvents.NONE
+  /** When a book last set off for home. */
+  private var folded = 0L
+
+  // React Native looks for a touched view by position alone, so this one has to step aside. Not at once: Close lies over the covers, and the
+  // second tap of a double one must not open the book under it.
+  override val pointerEvents get() =
+    if (desk.takesTouches || SystemClock.uptimeMillis() - folded < ViewConfiguration.getDoubleTapTimeout()) PointerEvents.AUTO else PointerEvents.NONE
 
   init {
     texture.isOpaque = false
@@ -109,6 +115,7 @@ class BookView(context: Context, appContext: AppContext) :
         val now = find()
         if (now !== cover) uncover() // the shelf has made it anew
         cover = now
+        folded = SystemClock.uptimeMillis()
         reader.fold(::slot)
       }
       Act.Away -> {
