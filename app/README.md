@@ -15,7 +15,8 @@ npm test                                      # the Blood tests, without a devic
 | Where | What |
 | --- | --- |
 | `src/library.blood`, `src/main.blood` | the books, what can happen, and what is saved |
-| `src/shelf.blood` | the shelf and the menus |
+| `src/reading.blood`, `src/find.blood` | which pages count as read, and what a search or a filter finds |
+| `src/shelf.blood` | the shelf, its tools and the menus |
 | `src/border.blood` | what Blood and the book view say to each other. Its other half is `Desk.kt` |
 | `modules/book/android/…/motion` | how the book moves. Plain Kotlin, no Android |
 | `modules/book/android/…/gl` | how it is drawn |
