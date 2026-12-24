@@ -75,6 +75,8 @@ pub fn View.field<Msg>(mut v: View<Msg>, key: str, value: str, f: Field, s: Styl
     if android {
         v.set_num(i, K_MOST_RECENT_EVENT_COUNT, v.count_of(id).to_f32())
         v.set_color(i, K_UNDERLINE_COLOR_ANDROID, CLEAR)
+        // On its side a phone may cover the whole app with a text box of its own.
+        v.set_bool(i, K_DISABLE_FULLSCREEN_UI, true)
         if f.multiline { v.set_name(i, K_TEXT_ALIGN_VERTICAL, K_TOP) }
     } else {
         v.set_num(i, K_MOST_RECENT_EVENT_COUNT, 0.0)

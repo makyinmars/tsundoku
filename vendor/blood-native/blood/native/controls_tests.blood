@@ -70,6 +70,12 @@ test "a field reports text and the state wins" {
     assert t.called("console", "log") == "[\"saved \\\"Ada L\\\"\"]"
 }
 
+test "Android never covers the app with a text box of its own" {
+    let t = Test.open_in<Form, FormMsg>(Form {}, Env { platform: .Android }, draw_form, on_form)
+    assert t.prop("nav/form/name", "disableFullscreenUI") == "true"
+    assert Test.open<Form, FormMsg>(Form {}, draw_form, on_form).prop("nav/form/name", "disableFullscreenUI") == ""
+}
+
 test "a finger that drags a list closes the keyboard, on Android too" {
     let t = Test.open_in<Form, FormMsg>(Form {}, Env { platform: .Android }, draw_form, on_form)
     t.drag("nav/form/rows")
