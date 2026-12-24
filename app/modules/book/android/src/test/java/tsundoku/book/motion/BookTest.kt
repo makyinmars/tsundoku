@@ -313,7 +313,7 @@ class BookTest {
 
   /** A finger that lands often slides a little the wrong way before it sets off. */
   @Test fun aFingerThatSlipsFirstStillTurnsThePage() {
-    for (mirror in listOf(1.0, -1.0)) for ((from, to) in listOf(560.0 to 1760.0, 1860.0 to 660.0)) for (slip in listOf(4.0, 6.0, 12.0, 19.0)) {
+    for (mirror in listOf(1.0, -1.0)) for ((from, to) in listOf(560.0 to 1760.0, 1860.0 to 660.0)) for (slip in listOf(4.0, 6.0, 12.0, 19.0, 21.0, 30.0, 39.0)) {
       val desk = Desk(place = 9, mirror = mirror)
       val sign = if (to > from) 1 else -1
       desk.book.down(from, 600.0, desk.now)
@@ -328,6 +328,20 @@ class BookTest {
       desk.book.up(desk.now + 0.008)
       desk.run(1.0)
       assertEquals("$from to $to after a slip of $slip, mirror $mirror", 9 + sign * mirror.toInt(), desk.place)
+    }
+  }
+
+  /** Who pulls a page out and flicks it back wants it back, and not the page of the other stack as well. */
+  @Test fun aPageFlickedBackTurnsNoOther() {
+    for (mirror in listOf(1.0, -1.0)) for (sign in listOf(1, -1)) for (rate in RATES) for (out in listOf(45, 90, 300, 900)) for (past in listOf(4, 15, 30, 80, 150)) {
+      val desk = Desk(place = 9, mirror = mirror)
+      val end = desk.swipe(rate, 0.42) { t ->
+        val x = if (t < 0.3) out * t / 0.3 else out - (out + past) * (t - 0.3) / 0.12
+        SPINE + sign * mirror * (x - 500)
+      }
+      desk.book.up(end + 0.004)
+      desk.run(1.0)
+      assertEquals("$out out, $past past the start, $rate Hz, way $sign, mirror $mirror", null, desk.place)
     }
   }
 

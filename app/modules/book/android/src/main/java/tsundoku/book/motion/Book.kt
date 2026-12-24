@@ -30,8 +30,10 @@ class Book {
     var moved = false
     /** The way it pulls a page off its stack: 1 onwards, -1 back, 0 not yet. */
     var way = 0.0
-    /** The page it has is the one it means: it caught it in the air, or went far enough to the side. */
+    /** It decides where its page goes: it caught it in the air, or went far enough to the side. */
     var sure = false
+    /** It keeps its page, wherever it goes: it caught it in the air, or pulled it further than a slip. */
+    var keeps = false
   }
 
   var paper = Paper()
@@ -205,6 +207,7 @@ class Book {
     if (leaves.air[i].flight.to == side(x)) return
     leaves.hold(i, leafX(x), leafY(y), tall)
     f.sure = true
+    f.keeps = true
   }
 
   fun move(x: Double, y: Double, time: Double) {
@@ -218,13 +221,16 @@ class Book {
   private fun pull(f: Finger) {
     val dx = f.path.last - f.x0
     val way = if (dx * mirror > 0) 1.0 else -1.0
-    if (!f.sure && way != f.way && abs(dx) > slop / 4) {
+    // A finger often slips or rolls a little the wrong way as it lands. Back past that spot it takes the page of the other stack.
+    if (!f.keeps && way != f.way && abs(dx) > slop / 4) {
       f.way = way
+      f.sure = false
       leaves.drop()
       leaves.meant(way)?.let { leaves.hold(it, leafX(f.x0), leafY(f.y0), tall) }
     }
-    // A finger often slips a little the wrong way as it lands. Only one that has really gone somewhere keeps its page.
-    if (abs(dx) > slop && leaves.held != null) f.sure = true
+    if (leaves.held == null) return
+    if (abs(dx) > slop) f.sure = true
+    if (abs(dx) > SLIP * slop) f.keeps = true
   }
 
   fun up(time: Double) = letGo(time, false)
@@ -411,6 +417,8 @@ class Book {
     private const val TAP = 0.4
     /** Pages follow the finger this long before the frame, because a newer sample may not have come yet. */
     private const val AIM = 0.005
+    /** A finger may go this many slops the wrong way before it means it. */
+    private const val SLIP = 2
     /** Taps further than this from the spine turn a page. */
     private const val TURN_ZONE = 0.45
   }
