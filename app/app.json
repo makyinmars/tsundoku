@@ -3,7 +3,6 @@
     "name": "Tsundoku",
     "slug": "tsundoku",
     "version": "1.0.0",
-    "scheme": "tsundoku",
     "platforms": [
       "ios",
       "android"
