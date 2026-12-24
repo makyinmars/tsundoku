@@ -13,7 +13,7 @@ private const val SPINE = 1212.0
 private const val PAGE = 720.0
 
 /** A book on a Pixel 9 in landscape, driven by a clock of its own. */
-private class Desk(leaves: Int = 24, place: Int = 9, mirror: Double = 1.0) {
+private class Desk(leaves: Int = 24, place: Int = 9, mirror: Double = 1.0, open: Boolean = true) {
   val book = Book().also {
     it.mirror = mirror
     it.room(WIDE, HIGH, 1.5)
@@ -24,9 +24,11 @@ private class Desk(leaves: Int = 24, place: Int = 9, mirror: Double = 1.0) {
   var now = 100.0
 
   init {
-    run(3.0)
-    assertTrue(News.Opened in news)
-    news.clear()
+    if (open) {
+      run(3.0)
+      assertTrue(News.Opened in news)
+      news.clear()
+    }
   }
 
   fun frame() {
@@ -287,5 +289,123 @@ class BookTest {
       desk.run(1.0)
       assertEquals("closed $pause s after a tap at $x", listOf(News.Place(place), News.Home), desk.news)
     }
+  }
+
+  /** A finger that lands often slides a little the wrong way before it sets off. */
+  @Test fun aFingerThatSlipsFirstStillTurnsThePage() {
+    for (mirror in listOf(1.0, -1.0)) for ((from, to) in listOf(560.0 to 1760.0, 1860.0 to 660.0)) for (slip in listOf(4.0, 6.0, 12.0, 19.0)) {
+      val desk = Desk(place = 9, mirror = mirror)
+      val sign = if (to > from) 1 else -1
+      desk.book.down(from, 600.0, desk.now)
+      for (i in 1..3) {
+        desk.book.move(from - sign * slip * i / 3, 600.0, desk.now + 0.004)
+        desk.frame()
+      }
+      for (i in 1..24) {
+        desk.book.move(from + (to - from) * i / 24, 600.0, desk.now + 0.004)
+        desk.frame()
+      }
+      desk.book.up(desk.now + 0.008)
+      desk.run(1.0)
+      assertEquals("$from to $to after a slip of $slip, mirror $mirror", 9 + sign * mirror.toInt(), desk.place)
+    }
+  }
+
+  /** The finger decides, not the frame that happened to be drawn last. */
+  @Test fun aLateFrameDoesNotChangeWhereThePageFalls() {
+    var turned = 0
+    for (end in 1100..1320 step 4) {
+      val places = listOf(true, false).map { drawn ->
+        val desk = Desk(place = 9)
+        desk.drag(600.0, 1190.0, 0.5)
+        desk.run(0.3)
+        desk.book.move(end.toDouble(), 600.0, desk.now + 0.001)
+        if (drawn) desk.frame()
+        desk.book.up(desk.now + 0.016)
+        desk.run(1.0)
+        desk.place
+      }
+      assertEquals("let go at $end, with a frame before and without", places[0], places[1])
+      if (places[0] != null) turned++
+    }
+    assertTrue("the page fell to both sides: $turned", turned in 10..45)
+  }
+
+  /** Two open pages are as big as the screen lets them be, to the pixel. */
+  @Test fun pagesFillTheScreen() {
+    for ((width, height) in listOf(2424 to 1080, 1600 to 1200, 2388 to 1668, 1601 to 1200)) for (tall in listOf(1.29, 1.4, 1.5, 1.5385, 1.5711, 1.65)) {
+      val book = Book()
+      book.room(width, height, tall)
+      val what = "${book.pageWide} x ${book.pageTall} for $tall on $width x $height"
+      assertTrue(what, book.pageTall == height || book.pageWide == width / 2)
+      assertTrue(what, book.pageTall <= height && 2 * book.pageWide <= width)
+      assertEquals(what, tall, book.pageTall.toDouble() / book.pageWide, 0.0025)
+    }
+  }
+
+  /** The pages can go missing again, for example when the app comes back from behind another one. */
+  @Test fun anOpenCoverNeverShutsAgain() {
+    for (lost in 0..100) {
+      val book = Book()
+      book.room(WIDE, HIGH, 1.5)
+      book.open(Slot(100.0, 100.0, 200.0, 300.0), 24, 9)
+      val picture = Picture()
+      var before = 0f
+      var now = 0.0
+      repeat(200) { frame ->
+        now += FRAME
+        book.advance(FRAME, now, frame !in lost..lost + 20)
+        book.draw(picture)
+        val cover = picture.sheet(picture.sheets - 1).pose[0]
+        assertTrue("pages gone at frame $lost: the cover goes back from $before to $cover at $frame", cover >= before)
+        before = cover
+      }
+      assertEquals("pages gone at frame $lost", News.Opened, book.news.firstOrNull())
+    }
+  }
+
+  /** An impatient finger comes down while the book still opens, and pulls a page as soon as there is one. */
+  @Test fun aDragMayBeginBeforeTheBookIsOpen() {
+    for (early in listOf(10, 40, 70, 95)) {
+      val desk = Desk(place = 9, open = false)
+      desk.run(early * FRAME)
+      desk.book.down(560.0, 600.0, desk.now)
+      var x = 560.0
+      while (News.Opened !in desk.news) {
+        x += 2
+        desk.book.move(x, 600.0, desk.now + 0.004)
+        desk.frame()
+      }
+      val start = x
+      while (x < start + 900) {
+        x += 40
+        desk.book.move(x, 600.0, desk.now + 0.004)
+        desk.frame()
+      }
+      desk.book.up(desk.now + 0.008)
+      desk.run(1.0)
+      assertEquals("a finger from frame $early on", 10, desk.place)
+      assertTrue(News.Middle !in desk.news)
+    }
+  }
+
+  /** A tap during the opening means nothing, and one that ends just after it counts. */
+  @Test fun aTapWhileTheBookOpens() {
+    val desk = Desk(place = 9, open = false)
+    desk.run(0.5)
+    desk.tap(540.0)
+    desk.tap(1212.0)
+    desk.run(3.0)
+    assertEquals(listOf<News>(News.Opened), desk.news)
+    val late = Desk(place = 9, open = false)
+    while (late.book.news.isEmpty() && News.Opened !in late.news) late.frame()
+    val whole = ((late.now - 100) / FRAME).toInt()
+    val soon = Desk(place = 9, open = false)
+    soon.run((whole - 3) * FRAME)
+    soon.book.down(540.0, 600.0, soon.now)
+    soon.run(0.1)
+    soon.book.up(soon.now)
+    soon.run(1.0)
+    assertEquals(10, soon.place)
   }
 }

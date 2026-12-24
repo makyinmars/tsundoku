@@ -244,18 +244,21 @@ fun flown(f: Flight, at: Double): Turn {
   )
 }
 
-/** Let go of a held leaf. [vx] is the finger's speed on screen, page widths per second. */
-fun release(p: Pose, g: Grip, x: Double, vx: Double, eye: Eye, way: Double, t: Paper): Flight {
+/**
+ * Let go of a held leaf. The finger left at [x] with the speed [vx], in page widths per second. The leaf and the [eye] are
+ * those of the last frame, when the finger was at [drawn]: where the finger left decides, and not how late that frame was.
+ */
+fun release(p: Pose, g: Grip, drawn: Double, x: Double, vx: Double, eye: Eye, way: Double, t: Paper): Flight {
   val a = cut(p, g.row)
   val r = reach(a, g.s)
-  val on = handleX(g, x)
+  val on = handleX(g, drawn)
   // The eye rides along with the finger, so it is part of how fast the finger turns the page.
   fun turned(x: Double): Double {
     val to = handleX(g, x)
     return fingerBearing(to, r, eye.copy(x = eye.x + t.gaze * (to - on)), t)
   }
   val turning = (turned(x + 1e-4) - turned(x - 1e-4)) / 2e-4 * vx + g.off.speed
-  val to = if (bearing(a, g.s) + turning * t.glide > PI / 2) PI else 0.0
+  val to = if (turned(x) + g.off.at + turning * t.glide > PI / 2) PI else 0.0
   val speed = (turning - edgeSpeed(p, a, way, t) * g.s / 2) / (1 - g.s / 2)
   return launch(p.root, clamp(speed, -t.top, t.top), to, t.settle)
 }

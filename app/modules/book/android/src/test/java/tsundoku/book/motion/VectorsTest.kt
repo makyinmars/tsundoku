@@ -51,7 +51,7 @@ class VectorsTest {
       val x = v[4] + v[8]
       val eye = eyeAt(v[6] + gaze(v[8], 0.0, t).x)
       val next = hold(p, grip, x, eye, v[9], v[7], t)
-      val f = release(next.pose, next.grip, x, v[10], eye, v[7], t)
+      val f = release(next.pose, next.grip, x, x, v[10], eye, v[7], t)
       listOf(grip.s, grip.slip, grip.off.at, grip.off.speed) + list(next.pose) +
         listOf(next.grip.off.at, next.grip.off.speed, f.speed, f.to, f.time)
     }
@@ -94,7 +94,7 @@ class VectorsTest {
               leaves.meant(v[0])?.let { leaves.hold(it, x, v[2], height) }
             }
             "move" -> x = v[0]
-            "lift" -> leaves.letGo(v[0])
+            "lift" -> leaves.letGo(x, v[0])
             "drop" -> leaves.drop()
             "turn" -> leaves.turn(v[0], v[1])
             else -> error("No such touch: $event")

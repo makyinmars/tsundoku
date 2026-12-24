@@ -10,6 +10,8 @@ class Track {
   private var count = 0
 
   private val newest get() = times[(count - 1) % SIZE]
+  /** Where the newest sample was. */
+  val last get() = places[(count - 1) % SIZE]
 
   fun add(time: Double, x: Double) {
     // Two samples in one millisecond: keep the later one.

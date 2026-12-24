@@ -4,7 +4,6 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
-import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -28,6 +27,10 @@ class Book {
   private class Finger(val x0: Double, val y0: Double, val t0: Double) {
     val path = Track().also { it.add(t0, x0) }
     var moved = false
+    /** The way it pulls a page off its stack: 1 onwards, -1 back, 0 not yet. */
+    var way = 0.0
+    /** The page it has is the one it means. */
+    var sure = false
   }
 
   var paper = Paper()
@@ -53,7 +56,7 @@ class Book {
   private var slot = Slot(0.0, 0.0, 1.0, 1.5)
   /** Seconds since this stage began. */
   private var clock = 0.0
-  /** When the cover may begin to open. It moves back while pages are still missing. */
+  /** When the cover begins to open. It moves back while pages are still missing, but an open cover never shuts again. */
   private var due = 0.0
   private var stance = Stance()
   /** Where the book was when it began to close. */
@@ -83,7 +86,7 @@ class Book {
   fun room(width: Int, height: Int, tall: Double) {
     wide = width.toDouble()
     high = height.toDouble()
-    pageWide = floor(min(wide / 2, high / tall)).toInt()
+    pageWide = min(width / 2, (high / tall).roundToInt())
     // Whole pixels above and below as well, so that a page at rest is drawn one to one.
     pageTall = height - 2 * ((height - pageWide * tall) / 2).roundToInt()
     this.tall = pageTall.toDouble() / pageWide
@@ -151,8 +154,9 @@ class Book {
   }
 
   private fun advanceOpening(dt: Double, ready: Boolean) {
+    val shut = clock <= due
     clock += dt / pace.slow
-    if (!ready && clock > due) due = clock
+    if (shut && !ready) due = max(due, clock)
     riffle()
     stance = pace.stance(clock, clock - due, shelf, pageWide.toDouble(), high, tall, mirror)
     if (clock - due < pace.landed) return
@@ -188,23 +192,38 @@ class Book {
   }
 
   fun down(x: Double, y: Double, time: Double) {
-    if (stage != Stage.Open) return
+    if (stage != Stage.Opening && stage != Stage.Open) return
     // The newest finger has the page. One that was moving a page lets go at its own speed, one that only rested there did nothing.
     letGo(time, finger?.moved != true)
-    finger = Finger(x, y, time)
+    val f = Finger(x, y, time)
+    finger = f
+    if (stage == Stage.Opening) return
     val i = leaves.touched(leafX(x), leafY(y), tall) ?: return
     // Quick taps and flicks at the edge each want a page of their own, not the one just sent off.
-    if (leaves.air[i].flight.to != side(x)) leaves.hold(i, leafX(x), leafY(y), tall)
+    if (leaves.air[i].flight.to == side(x)) return
+    leaves.hold(i, leafX(x), leafY(y), tall)
+    f.sure = true
   }
 
   fun move(x: Double, y: Double, time: Double) {
     val f = finger ?: return
     f.path.add(time, x)
     val dx = x - f.x0
-    if (hypot(dx, y - f.y0) > slop) f.moved = true
-    if (leaves.held == null && abs(dx) > slop / 4) {
-      leaves.meant(if (dx * mirror > 0) 1.0 else -1.0)?.let { leaves.hold(it, leafX(f.x0), leafY(f.y0), tall) }
+    val far = hypot(dx, y - f.y0) > slop
+    // There is no page to pull yet. A finger on its way starts anew from here, so that it takes hold where it is when the book lies open.
+    if (stage == Stage.Opening) {
+      if (far) finger = Finger(x, y, time).also { it.moved = true }
+      return
     }
+    if (far) f.moved = true
+    val way = if (dx * mirror > 0) 1.0 else -1.0
+    if (!f.sure && way != f.way && abs(dx) > slop / 4) {
+      f.way = way
+      leaves.drop()
+      leaves.meant(way)?.let { leaves.hold(it, leafX(f.x0), leafY(f.y0), tall) }
+    }
+    // A finger often slips a little the wrong way as it lands. Only one that has really gone somewhere keeps its page.
+    if (abs(dx) > slop && leaves.held != null) f.sure = true
   }
 
   fun up(time: Double) = letGo(time, false)
@@ -215,8 +234,9 @@ class Book {
   private fun letGo(time: Double, lost: Boolean) {
     val f = finger ?: return
     finger = null
+    if (stage == Stage.Opening) return
     if (lost || f.moved || time - f.t0 > TAP) {
-      leaves.letGo(if (lost) 0.0 else -mirror * f.path.speed(time) / pageWide)
+      leaves.letGo(leafX(f.path.last), if (lost) 0.0 else -mirror * f.path.speed(time) / pageWide)
       return
     }
     // A page the tap touched carries on as it was, whether it was flying or had only just begun to lift.
