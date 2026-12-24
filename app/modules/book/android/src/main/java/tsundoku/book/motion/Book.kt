@@ -146,14 +146,12 @@ class Book(
     // Flat paper looks the same from everywhere, so the perspective can go before the cover folds over.
     from = if (stage == Stage.Open && air.isEmpty()) stance.copy(near = 0.0, eyeX = 0.0, eyeY = 0.0, shade = 0.0) else stance
     coverFrom = cover
-    finger = null
     stage = Stage.Closing
     clock = 0.0
   }
 
   /** Back to the shelf at once. */
   fun putAway() {
-    finger = null
     stage = Stage.Shelf
   }
 
@@ -248,7 +246,7 @@ class Book(
     letGo(time, finger?.moved != true)
     val f = Finger(x, y, time)
     finger = f
-    if (stage == Stage.Opening || calm) return
+    if (stage == Stage.Opening) return
     val i = leaves.touched(leafX(x), leafY(y), tall) ?: return
     // Quick taps and flicks at the edge each want a page of their own, not the one just sent off.
     if (leaves.air[i].flight.to == side(x)) return

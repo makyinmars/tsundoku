@@ -33,7 +33,6 @@ fun comicInfo(xml: ByteArray): ComicInfo? {
 
     override fun endElement(uri: String?, local: String?, name: String) {
       if (depth-- == 2) said[name] = text.trim().toString()
-      text.setLength(0)
     }
 
     override fun resolveEntity(id: String?, system: String?) = InputSource(StringReader(""))

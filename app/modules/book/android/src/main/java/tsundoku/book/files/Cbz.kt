@@ -102,7 +102,6 @@ class Cbz(path: File) : Closeable {
           stop = end
         }
       }
-      if (size == 0L && i + 22 + tail.u16(i + 20) == tail.capacity()) return Pair(emptyList(), true)
       if (size !in 46..MOST) continue
       // Normally it ends right where the end record starts, even if something was glued on in front of the archive.
       val start = listOf(stop - size, offset).firstOrNull { it in 0..length - size && at(it, 4).getInt(0) == CENTRAL } ?: continue
@@ -190,7 +189,7 @@ class Cbz(path: File) : Closeable {
     }
     // If a piece is missing or doubled further on, the list has moved, and this file still lies where the list says.
     if (shift != 0L && isLocal(place + shift)) place += shift
-    return Entry(nameOf(raw, flags and 0x800 != 0, unicode), raw, b.u16(fields + 2), flags and 0x2041 != 0, b.u32(fields + 8), packed, size, place)
+    return Entry(nameOf(raw, unicode), raw, b.u16(fields + 2), flags and 0x2041 != 0, b.u32(fields + 8), packed, size, place)
   }
 
   private fun isLocal(place: Long) = place in 0..length - 30 && at(place, 4).getInt(0) == LOCAL
@@ -250,8 +249,8 @@ private fun text(raw: ByteArray, charset: String): String? =
   try { Charset.forName(charset).newDecoder().decode(ByteBuffer.wrap(raw)).toString() } catch (_: CharacterCodingException) { null }
 
 /** Old archives don't say how names are written. Japanese Windows used Shift-JIS, everybody else code page 437. */
-private fun nameOf(raw: ByteArray, utf8: Boolean, unicode: String?): String {
-  val name = (if (utf8) text(raw, "UTF-8") else null) ?: unicode ?: text(raw, "UTF-8") ?: text(raw, "windows-31j")
+private fun nameOf(raw: ByteArray, unicode: String?): String {
+  val name = unicode ?: text(raw, "UTF-8") ?: text(raw, "windows-31j")
     ?: raw.joinToString("") { b -> (if (b < 0) CP437[b + 128] else b.toInt().toChar()).toString() }
   return name.replace('\\', '/') // only now: a backslash is also the second byte of some Shift-JIS characters
 }

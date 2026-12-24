@@ -46,7 +46,6 @@ fun shrink(
   var read = 0
   for (y in 0 until height) {
     val top = down.starts[y]
-    read = max(read, top)
     while (read < top + down.taps) rows.read(read, near[read++ % down.taps])
     for (c in 0 until planes) {
       sum.fill(1 shl 7)
@@ -90,7 +89,7 @@ private fun across(w: Weights, sum: IntArray, line: ByteArray, first: Int, step:
   }
 }
 
-/** For each output pixel, the first source pixel in reach and how much each counts. They add up to 1 shl 14. */
+/** For each output pixel, the first source pixel in reach and how much each counts. They add up to about 1 shl 14. */
 private class Weights(from: Int, to: Int) {
   private val scale = from.toDouble() / to
   private val stretch = max(1.0, scale)
@@ -105,15 +104,7 @@ private class Weights(from: Int, to: Int) {
       starts[i] = floor(centre - LOBES * stretch).toInt().coerceIn(0, from - taps)
       for (t in 0 until taps) raw[t] = lanczos((starts[i] + t - centre) / stretch)
       val total = raw.sum()
-      var left = 1 shl 14
-      var top = 0
-      for (t in 0 until taps) {
-        val v = Math.round(raw[t] / total * (1 shl 14)).toInt()
-        values[i * taps + t] = v
-        left -= v
-        if (raw[t] > raw[top]) top = t
-      }
-      values[i * taps + top] += left // so that flat paper stays exactly as light as it was
+      for (t in 0 until taps) values[i * taps + t] = (raw[t] / total * (1 shl 14)).roundToInt()
     }
   }
 }

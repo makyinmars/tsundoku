@@ -63,7 +63,6 @@ class Leaves(var start: Int, var end: Int, var t: Paper) {
     }
     if (end == 0) return null
     end--
-    lead++
     air = listOf(fresh(way)) + air
     return 0
   }
@@ -102,7 +101,6 @@ class Leaves(var start: Int, var end: Int, var t: Paper) {
     val i = meant(way) ?: return
     air = air.mapIndexed { j, leaf -> if (j == i) send(leaf, if (way > 0) PI else 0.0, whole) else leaf }
     lead = i
-    aim(i, whole)
   }
 
   /** Go on by [dt] seconds. While a leaf is held, [x] is where the finger is now. */
@@ -164,20 +162,17 @@ class Leaves(var start: Int, var end: Int, var t: Paper) {
 
   private fun freed(h: Held, flight: Flight, vx: Double) {
     val goal = gaze(handleX(h.grip, h.x), h.y, t)
-    air = air.mapIndexed { j, leaf -> if (j == h.i) leaf.copy(flight = flight, at = 0.0, speed = flight.speed) else leaf }
+    air = air.mapIndexed { j, leaf ->
+      val inTheWay = if (flight.to == PI) j < h.i else j > h.i
+      when {
+        j == h.i -> leaf.copy(flight = flight, at = 0.0, speed = flight.speed)
+        inTheWay && leaf.flight.to != flight.to -> send(leaf, flight.to, t.settle) // it has to go the same way
+        else -> leaf
+      }
+    }
     driftX = Ease(goal.x + driftX.at, t.gaze * vx + driftX.speed)
     driftY = driftY.copy(at = goal.y + driftY.at)
     held = null
-    aim(h.i, t.settle)
-  }
-
-  /** Leaf [i] has a new target: whoever is in its way must share it. */
-  private fun aim(i: Int, whole: Double) {
-    val to = air[i].flight.to
-    air = air.mapIndexed { j, leaf ->
-      val inTheWay = if (to == PI) j < i else j > i
-      if (inTheWay && leaf.flight.to != to && held?.i != j) send(leaf, to, whole) else leaf
-    }
   }
 
   private fun look(dt: Double) {

@@ -80,7 +80,6 @@ pub fn added(r: native.Reply) -> Msg {
 }
 
 pub fn found(r: native.Reply) -> Msg {
-    if !r.ok { return .Found([]) }
     .Found(std.json.decode<Vec<Book>>(r.body) catch { e => return .Strange("${r.body}, $e") })
 }
 
