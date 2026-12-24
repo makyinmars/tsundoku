@@ -184,6 +184,35 @@ test "a long list only holds the rows you can see" {
     assert t.text("nav/detail/title") == "Row 5003"
 }
 
+priv fn draw_far(from: u64, mut v: View<u64>) {
+    v.list_from("rows", from, 100, 50.0, Style { padding_top: 10.0 }) { v, i =>
+        v.on_press(i)
+        v.text("label", "Row $i", Style {})
+    }
+}
+
+priv fn on_far(mut from: u64, move msg: u64, mut cmds: Cmds<u64>) { from = msg }
+
+test "a list can start further down, and after that only a finger moves it" {
+    let t = Test.open<u64, u64>(40, draw_far, on_far)
+    assert t.prop("rows", "contentOffset") == "{\"x\":0,\"y\":2000.0}"
+    assert !t.has("rows/0")
+    assert t.text("rows/40/label") == "Row 40"
+    t.tap("rows/41")
+    assert t.app.state == 41
+    assert t.prop("rows", "contentOffset") == "{\"x\":0,\"y\":2000.0}"
+    t.scroll_to("rows", 0.0)
+    assert t.has("rows/0")
+    assert t.prop("rows", "contentOffset") == "{\"x\":0,\"y\":2000.0}"
+}
+
+test "a list starts no further down than its end" {
+    let t = Test.open<u64, u64>(99, draw_far, on_far)
+    assert t.prop("rows", "contentOffset") == "{\"x\":0,\"y\":${5010.0 - t.app.env.height}}"
+    assert t.has("rows/99")
+    assert Test.open<u64, u64>(0, draw_far, on_far).prop("rows", "contentOffset") == ""
+}
+
 test "back works from a swipe, the header and the hardware button" {
     let t = Test.open<Form, FormMsg>(Form { open: 7 }, draw_form, on_form)
     assert t.screen.back

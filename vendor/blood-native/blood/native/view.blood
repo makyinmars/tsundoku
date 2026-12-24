@@ -38,6 +38,7 @@ pub struct Scroll {
     last: u64 = 0
     turn: u32 = 0
     long: f32 = 0.0
+    start: f32 = 0.0
     page: bool = false
     over: bool = true
 }

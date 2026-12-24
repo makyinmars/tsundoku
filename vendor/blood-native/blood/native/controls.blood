@@ -342,6 +342,10 @@ pub fn View.strip<Msg>(mut v: View<Msg>, key: str, s: Style, o: ScrollOptions, b
 }
 
 pub fn View.list<Msg>(mut v: View<Msg>, key: str, count: u64, row: f32, s: Style, body: |mut View<Msg>, u64| -> ()) {
+    v.list_from(key, 0, count, row, s, body)
+}
+
+pub fn View.list_from<Msg>(mut v: View<Msg>, key: str, from: u64, count: u64, row: f32, s: Style, body: |mut View<Msg>, u64| -> ()) {
     let id = v.id(key)
     let s = v.above_home(s)
     let i = v.open_scroll(key, s, ScrollOptions {}, false)
@@ -350,11 +354,13 @@ pub fn View.list<Msg>(mut v: View<Msg>, key: str, count: u64, row: f32, s: Style
     let top = if s.padding_top != UNSET { s.padding_top } else if s.padding_y != UNSET { s.padding_y } else if s.padding != UNSET { s.padding } else { 0.0 }
     let bottom = if s.padding_bottom != UNSET { s.padding_bottom } else if s.padding_y != UNSET { s.padding_y } else if s.padding != UNSET { s.padding } else { 0.0 }
     let side = if s.padding_x != UNSET { s.padding_x } else if s.padding != UNSET { s.padding } else { 0.0 }
-    let _ = v.open_content(Style { height: count.to_f32() * row + top + bottom }, false)
+    let height = count.to_f32() * row + top + bottom
+    let _ = v.open_content(Style { height }, false)
     let inside = v.tree.nodes.len() - 1
-    v.tree.nodes[inside].style.height = count.to_f32() * row + top + bottom
+    v.tree.nodes[inside].style.height = height
     defer v.close()
-    let (first, last) = v.window(id, count, row)
+    let (first, last, start) = v.window(id, count, row, std.num.max(std.num.min(from.to_f32() * row, height - v.env.height), 0.0))
+    if start > 0.0 { v.set_json(i, K_CONTENT_OFFSET, "{\"x\":0,\"y\":$start}") }
     for at in first..last {
         let cell = v.begin("${at}", V_VIEW, Style { position: .Absolute, left: side, right: side, height: row, top: top + at.to_f32() * row })
         if !v.skips() { body(mut v, at) }
@@ -363,26 +369,26 @@ pub fn View.list<Msg>(mut v: View<Msg>, key: str, count: u64, row: f32, s: Style
     }
 }
 
-priv fn View.window<Msg>(mut v: View<Msg>, id: Id, count: u64, row: f32) -> (u64, u64) {
+priv fn View.window<Msg>(mut v: View<Msg>, id: Id, count: u64, row: f32, start: f32) -> (u64, u64, f32) {
     let probing = v.probe.kind != P_NONE
     for i in 0..v.scrolls.len() {
         if v.scrolls[i].id == id {
-            if probing { return (v.scrolls[i].first, v.scrolls[i].last) }
+            if probing { return (v.scrolls[i].first, v.scrolls[i].last, v.scrolls[i].start) }
             v.scrolls[i].count = count
             v.scrolls[i].row = row
             v.scrolls[i].turn = v.turn
             let (first, last) = v.scrolls[i].window()
             v.scrolls[i].first = first
             v.scrolls[i].last = last
-            return (first, last)
+            return (first, last, v.scrolls[i].start)
         }
     }
-    let s = Scroll { id, height: v.env.height, width: v.env.width, row, count, turn: v.turn }
+    let s = Scroll { id, y: start, start, height: v.env.height, width: v.env.width, row, count, turn: v.turn }
     let (first, last) = s.window()
     s.first = first
     s.last = last
     if !probing { v.scrolls.push(move s) }
-    (first, last)
+    (first, last, start)
 }
 
 pub fn View.drop_scrolls<Msg>(mut v: View<Msg>) {

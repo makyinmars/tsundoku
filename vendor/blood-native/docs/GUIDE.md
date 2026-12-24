@@ -190,7 +190,7 @@ v.refresh("pull", s.busy, BLOOD, .Refresh) { v =>
 }
 ```
 
-A row's path has its number in it: `pull/people/3/person`. For a sideways strip use `v.strip`, and `v.scroll_with` takes `ScrollOptions` for paging, snapping and hidden bars:
+A row's path has its number in it: `pull/people/3/person`. `v.list_from("people", 40, …)` shows row 40 at the top when the list first appears. After that only a finger moves it (iOS and Android). For a sideways strip use `v.strip`, and `v.scroll_with` takes `ScrollOptions` for paging, snapping and hidden bars:
 
 ```blood
 v.strip("days", native.Style { gap: 8.0, padding_x: 20.0 }, native.ScrollOptions { bars: false, snap: 128.0 }) { v =>
