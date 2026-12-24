@@ -197,9 +197,10 @@ class BookView(context: Context, appContext: AppContext) :
     }
   }
 
+  /** Android lays the window out anew whenever this changes, which takes longer than a frame. So it changes before a book moves, or after. */
   private fun awake() {
     ui.removeCallbacks(asleep)
-    keepScreenOn = desk.takesTouches
+    keepScreenOn = desk.out != null
     if (keepScreenOn) ui.postDelayed(asleep, LONG)
   }
 
