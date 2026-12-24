@@ -156,6 +156,15 @@ pub fn View.image<Msg>(mut v: View<Msg>, key: str, url: str, fit: Fit, s: Style)
     })
 }
 
+pub fn View.custom<Msg>(mut v: View<Msg>, key: str, name: str, value: str, s: Style, send: |move str| -> Msg) {
+    let id = v.id(key)
+    let view = NAME_COUNT + v.own_name(name)
+    let i = v.leaf(key, view, s)
+    v.needs |= N_CUSTOM
+    v.set_json(i, K_VALUE, value)
+    if v.probing(id, P_TEXT) { v.reply = .Some(send(v.probe.text.clone())) }
+}
+
 priv fn Style.scroll_part(s: Style, dir: Dir) -> Style {
     let free = s.flex == UNSET && s.height == UNSET && s.height_pct == UNSET && s.grow == UNSET
     Style {

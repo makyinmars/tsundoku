@@ -36,7 +36,7 @@ const groups = {
   E: Object.fromEntries(`topTouchStart topTouchMove topTouchEnd topTouchCancel topScroll topScrollBeginDrag topScrollEndDrag topMomentumScrollEnd
     topChange topFocus topBlur topSubmitEditing topEndEditing topKeyPress topSelectionChange topContentSizeChange topLayout topRefresh
     topLoad topError topDismissed topHeaderBackButtonClicked topWillAppear topAppear topWillDisappear topDisappear
-    topNativeDismissCancelled topInsetsChange topPressHeaderBarButtonItem topChangeText topRequestClose topShow topAccessibilityAction topAccessibilityTap topTextLayout topHeaderHeightChange`
+    topNativeDismissCancelled topInsetsChange topPressHeaderBarButtonItem topChangeText topRequestClose topShow topAccessibilityAction topAccessibilityTap topTextLayout topHeaderHeightChange topMessage`
     .split(/\s+/).map((name) => [name.slice(3).replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase(), name])),
   S: Object.fromEntries(`none auto flex-start center flex-end stretch baseline space-between space-around space-evenly row column row-reverse
     column-reverse wrap nowrap absolute relative visible hidden scroll normal italic underline line-through left right justify tabular-nums

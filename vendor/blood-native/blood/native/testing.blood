@@ -275,6 +275,19 @@ pub fn Test.type_text<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Tes
     t.feed(w)
 }
 
+pub fn Test.message<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str, data: str) {
+    let slot = t.slot(path)
+    assert slot != NONE
+    let w = Wire {}
+    w.word(EV_NATIVE)
+    w.word(E_MESSAGE)
+    w.word(slot)
+    w.word(1)
+    w.word(2)
+    w.str(data)
+    t.feed(w)
+}
+
 pub fn Test.flip<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str, on: bool) {
     let slot = t.slot(path)
     assert slot != NONE

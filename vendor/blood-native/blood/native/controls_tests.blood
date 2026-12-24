@@ -273,3 +273,48 @@ test "the clock follows the device" {
     let leap = Clock.at(1_709_208_000_000, 180)
     assert leap.month == 2 && leap.day == 29 && leap.hour == 15 && leap.weekday is .Thursday
 }
+
+@derive(Eq)
+enum DialMsg { Turned(str) }
+
+struct Dial {
+    value: str = "{\"turn\":1}"
+    said: str = ""
+    shown: bool = true
+}
+
+priv fn draw_dial(s: Dial, mut v: View<DialMsg>) {
+    v.text("title", s.said, Style { font: v.font("Archivo Narrow") })
+    v.col("box", Style {}) { v =>
+        if s.shown { v.custom("dial", "DialView", s.value, Style { height: 80.0 }) { move data => .Turned(move data) } }
+    }
+}
+
+priv fn on_dial(mut s: Dial, move msg: DialMsg, mut cmds: Cmds<DialMsg>) {
+    match move msg {
+        .Turned(data) => {
+            s.shown = data != "close"
+            s.said = move data
+        }
+    }
+}
+
+test "a custom view gets a value and answers with a message" {
+    let t = Test.open<Dial, DialMsg>(Dial {}, draw_dial, on_dial)
+    assert t.sketch().contains("DialView")
+    assert t.prop("box/dial", "value") == "{\"turn\":1}"
+    assert t.prop("title", "fontFamily") == "Archivo Narrow"
+    t.message("box/dial", "{\"at\":2}")
+    assert t.app.state.said == "{\"at\":2}"
+    assert t.text("title") == "{\"at\":2}"
+    t.app.state.value = "{\"turn\":3}"
+    t.message("box/dial", "again")
+    assert t.prop("box/dial", "value") == "{\"turn\":3}"
+}
+
+test "a custom view goes away when its message says so" {
+    let t = Test.open<Dial, DialMsg>(Dial {}, draw_dial, on_dial)
+    t.message("box/dial", "close")
+    assert !t.has("box/dial")
+    assert t.text("title") == "close"
+}

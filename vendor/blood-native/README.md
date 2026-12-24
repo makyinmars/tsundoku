@@ -216,7 +216,7 @@ In this repository, `npm test` runs all tests and `npm run check` checks the typ
 - **It was tried on a simulator and an emulator,** not on a real phone yet.
 - **Android needs a 64-bit ARM phone** with Android 9 or later. iOS needs 17 or later.
 - **Rows of a long list share one height.**
-- **There are no tabs, drag gestures or video yet,** and no way to use another library's native view.
+- **There are no tabs, drag gestures or video yet.** A native view of your own needs one `value` and one `onMessage` ([guide](docs/GUIDE.md#your-own-native-view)).
 - **Updates over the air** were tried by swapping the bundle by hand, not with EAS Update.
 
 ## Security and privacy

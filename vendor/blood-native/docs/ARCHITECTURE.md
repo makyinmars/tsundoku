@@ -81,7 +81,7 @@ The JavaScript copy does the same work about 60 times slower. That is why it is 
 
 Breaking one of these breaks the design.
 
-- **React never renders.** The app registers itself with `AppRegistry.registerRunnable`. React components can't be used. Native modules can. Another library's native view needs an entry in `scripts/names.mjs` and a function on `View`.
+- **React never renders.** The app registers itself with `AppRegistry.registerRunnable`. React components can't be used. Native modules can, and so can a native view that takes one `value` and answers with `onMessage`: `v.custom` draws it by its name. Any other native view needs an entry in `scripts/names.mjs` and a function on `View`.
 - **At most one commit per step, and none without a change.** A scroll reports many times per second and most of those reports change nothing.
 - **`draw` only reads.** It runs more often than the screen changes.
 - **The host decides nothing.** A new behaviour goes into Blood, where all three engines and the tests get it.

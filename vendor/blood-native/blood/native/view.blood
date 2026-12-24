@@ -6,6 +6,7 @@ pub const N_SWITCH: u32 = 4
 pub const N_REFRESH: u32 = 8
 pub const N_SCREEN: u32 = 16
 pub const N_LAYOUT: u32 = 32
+pub const N_CUSTOM: u32 = 64
 
 pub const P_NONE: u32 = 0
 pub const P_TEXT: u32 = 1
@@ -87,7 +88,7 @@ pub struct View<Msg> {
     pull: Pull = Pull {}
     bar: StatusBar = .Auto
     top_bar: Option<StatusBar> = .None
-    fonts: Vec<str> = []
+    own_names: Vec<str> = []
     now: i64 = 0
     offset: i64 = 0
 }
@@ -133,12 +134,14 @@ pub enum StatusBar { Auto, Light, Dark }
 
 pub fn View.status_bar<Msg>(mut v: View<Msg>, style: StatusBar) { v.bar = style }
 
-pub fn View.font<Msg>(mut v: View<Msg>, family: str) -> Font {
-    for i in 0..v.fonts.len() {
-        if v.fonts[i] == family { return .Named(i.to_u32()) }
+pub fn View.font<Msg>(mut v: View<Msg>, family: str) -> Font { .Named(v.own_name(family)) }
+
+pub fn View.own_name<Msg>(mut v: View<Msg>, name: str) -> u32 {
+    for i in 0..v.own_names.len() {
+        if v.own_names[i] == name { return i.to_u32() }
     }
-    v.fonts.push(family.clone())
-    .Named(v.fonts.len().to_u32() - 1)
+    v.own_names.push(name.clone())
+    v.own_names.len().to_u32() - 1
 }
 
 pub fn View.parent<Msg>(v: View<Msg>) -> u32 { v.open[v.open.len() - 1] }

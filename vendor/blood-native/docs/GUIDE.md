@@ -17,6 +17,7 @@ pub struct State {
     open: i64 = -1
     seconds: u64 = 0
     power: str = ""
+    angle: f32 = 0.0
     people: Vec<str> = []
 }
 
@@ -26,6 +27,7 @@ pub enum Msg {
     News(bool)
     Loaded(bool, str)
     Power(str)
+    Turned(str)
     Found(bool, str)
     Open(u64)
     Share(u64)
@@ -281,6 +283,16 @@ import 'blood-native/entry'
 
 services.add('dice', { roll: (sides) => 1 + Math.floor(Math.random() * sides) })
 ```
+
+## Your own native view
+
+A view written in Kotlin or Swift is drawn by its native name. It gets one text, and its messages come back as one text:
+
+```blood
+v.custom("dial", "ViewManagerAdapter_Dial", "{\"angle\":${s.angle}}", native.Style { height: 200.0 }) { move data => .Turned(data) }
+```
+
+Make it as an [Expo module](https://docs.expo.dev/modules/native-view-tutorial/) in your app's `modules` folder. The module needs `Prop("value")` for the text it gets, `Events("onMessage")` for its messages, and sends `["data": text]` with each. Its native name is `ViewManagerAdapter_` and the module's `Name`. The view keeps its own touches and its own drawing. Blood hears only what it sends.
 
 ## Motion
 
