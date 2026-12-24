@@ -40,9 +40,7 @@ interface Pages : Closeable {
   fun page(index: Int, leafWidth: Int, leafHeight: Int): Pixels
 }
 
-private class Volume(val pages: List<Page>, file: File) : Pages {
-  private val cbz = Cbz(file)
-
+private class Volume(val pages: List<Page>, private val cbz: Cbz) : Pages {
   override val wide = pages.map { it.wide }
 
   override val shape: Double = run {
@@ -187,7 +185,7 @@ class Library private constructor(private val context: Context) {
       val entry = Entry("", ByteArray(0), r.getInt(1), r.getInt(2) == 1, r.getLong(3), r.getLong(4), r.getLong(5), r.getLong(0))
       Page(entry, Size(r.getInt(6), r.getInt(7)).takeIf { size -> size.width > 0 })
     }
-    return Volume(pages, File(folder, "book.cbz"))
+    return Volume(pages, Cbz(File(folder, "book.cbz")))
   }
 
   private fun json(folder: File) = JSONObject(File(folder, "book.json").readText())
@@ -251,7 +249,7 @@ class Library private constructor(private val context: Context) {
     val pages = inOrder(pictures, info?.front).map { Page(it, measure(cbz, it)) }
     if (pages.isEmpty()) throw NotABook(if (entries.any { it.name.endsWith(".cbz", true) }) "This file holds other books. Unpack it first." else "There are no pictures in this file.")
     val rtl = info?.rightToLeft ?: true
-    val coverHeight = Volume(pages, File(folder, "book.cbz")).use { save(it, rtl, coverWidth, File(folder, "cover.png")) }
+    val coverHeight = save(Volume(pages, cbz), rtl, coverWidth, File(folder, "cover.png"))
     val id = idOf(pages.map { it.entry })
     val about = JSONObject()
       .put("id", id)
