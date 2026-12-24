@@ -31,7 +31,7 @@ const groups = {
     hitSlop needsOffscreenAlphaCompositing renderToHardwareTextureAndroid removeClippedSubviews nestedScrollEnabled lineBreakStrategyIOS
     includeFontPadding textAlignVertical keyboardAppearance clearButtonMode enabled colors on thumbColor trackColorForTrue trackColorForFalse
     trackTintColor url uri selectable blurEffect largeTitleHideShadow topInsetEnabled progressViewOffset gestureResponseDistance nativeBackButtonDismissalEnabled preventNativeDismiss consumeTopInset type
-    largeTitleBackgroundColor backButtonDisplayMode sheetLargestUndimmedDetent onLayout cursorColor selectionHandleColor statusBarStyle edges scrollToOverflowEnabled`
+    largeTitleBackgroundColor backButtonDisplayMode sheetLargestUndimmedDetent onLayout cursorColor selectionHandleColor statusBarStyle edges scrollToOverflowEnabled fadeDuration`
     .split(/\s+/).map((name) => [name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase(), name])),
   E: Object.fromEntries(`topTouchStart topTouchMove topTouchEnd topTouchCancel topScroll topScrollBeginDrag topScrollEndDrag topMomentumScrollEnd
     topChange topFocus topBlur topSubmitEditing topEndEditing topKeyPress topSelectionChange topContentSizeChange topLayout topRefresh

@@ -154,6 +154,7 @@ pub fn View.image<Msg>(mut v: View<Msg>, key: str, url: str, fit: Fit, s: Style)
         .Stretch => S_STRETCH
         .Center => S_CENTER
     })
+    if v.env.platform is .Android { v.set_num(i, K_FADE_DURATION, 0.0) }
 }
 
 pub fn View.custom<Msg>(mut v: View<Msg>, key: str, name: str, value: str, s: Style, send: |move str| -> Msg) {

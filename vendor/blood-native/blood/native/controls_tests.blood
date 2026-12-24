@@ -297,6 +297,11 @@ test "fonts, assets and the status bar reach the host" {
     assert t.called("statusbar", "style") == "[\"light\"]"
 }
 
+test "a picture is there at once on Android too" {
+    let t = Test.open_in<Feed, FeedMsg>(Feed {}, Env { platform: .Android }, draw_feed, on_feed)
+    assert t.prop("pull/feed/logo", "fadeDuration") == "0.0"
+}
+
 test "the clock follows the device" {
     let t = Test.open<Feed, FeedMsg>(Feed {}, draw_feed, on_feed)
     assert t.text("pull/feed/clock") == "2026-1-1 9:0:0"
