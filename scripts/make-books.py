@@ -209,6 +209,10 @@ def jpeg(png, *extra):
     return run(["magick", "png:-", "-colorspace", "Gray", *extra, "-quality", "86", "jpg:-"], png)
 
 
+# magick writes the time into every PNG, so each run made other files, and the app took them for other books.
+UNDATED = ["-define", "png:exclude-chunks=date,time"]
+
+
 def encode(png, kind):
     if kind == "jpg":
         return jpeg(png)
@@ -217,7 +221,7 @@ def encode(png, kind):
     if kind == "colour":
         return run(["magick", "png:-", "-colorspace", "sRGB", "-type", "TrueColor", "-quality", "88", "jpg:-"], png)
     if kind == "png":
-        return run(["magick", "png:-", "-colorspace", "Gray", "-depth", "4", "png:-"], png)
+        return run(["magick", "png:-", "-colorspace", "Gray", "-depth", "4", *UNDATED, "png:-"], png)
     if kind == "webp":
         return run(["cwebp", "-quiet", "-q", "82", "-o", "-", "--", "-"], png)
     raise ValueError(kind)
@@ -317,6 +321,47 @@ def book_09():
     return zipped(named(draw("Test 09", 200, "200 pages", kinds=["jpg"]), "{n}.{ext}"), stored=True)
 
 
+# Every kind of file a scan can come in. The label is printed on the page.
+AWKWARD = [
+    ("jpg", "CMYK", ["-colorspace", "CMYK", "-quality", "88", "jpg:-"]),
+    ("jpg", "turned by its EXIF tag", ["-colorspace", "Gray", "-rotate", "-90", "-quality", "88", "jpg:-"]),
+    ("png", "16 bit grey", ["-colorspace", "Gray", "-depth", "16", "png:-"]),
+    ("png", "interlaced", ["-colorspace", "Gray", "-interlace", "PNG", "png:-"]),
+    ("png", "palette", ["-colors", "16", "png8:-"]),
+    ("png", "1 bit", ["-monochrome", "png:-"]),
+    ("png", "transparent paper", ["-transparent", "white", "png32:-"]),
+    ("webp", "lossless WebP", ["-define", "webp:lossless=true", "webp:-"]),
+    ("gif", "GIF", ["-colorspace", "Gray", "gif:-"]),
+    ("bmp", "BMP", ["-type", "TrueColor", "bmp3:-"]),
+    ("avif", "AVIF, Android 12 and later", ["-quality", "60", "avif:-"]),
+    ("heic", "HEIC", ["-quality", "60", "heic:-"]),
+    ("jxl", "JPEG XL, not on Android", ["-quality", "80", "jxl:-"]),
+]
+
+# The part of a JPEG that says "turn me a quarter to the right". magick doesn't write it.
+TURNED = b"\xff\xe1\0\x22Exif\0\0MM\0\x2a\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0"
+
+
+def book_10():
+    def page(n, ext, label, how):
+        svg = page_svg(f"Test 10  ·  {label}", n, "RIGHT" if n % 2 == 0 else "LEFT", 0)
+        data = run(["magick", "png:-", *UNDATED, *how], raster(svg))
+        return f"{n}.{ext}", data[:2] + TURNED + data[2:] if "EXIF" in label else data
+
+    with ThreadPoolExecutor(12) as pool:
+        pages = list(pool.map(lambda job: page(job[0], *job[1]), enumerate(AWKWARD, 1)))
+    return zipped([("0.jpg", jpeg(raster(cover_svg("Test 10", "every kind of picture", True))))] + pages)
+
+
+def book_11():
+    # In Shift-JIS, 表 holds the byte of a backslash, and Android reads 上 and 下 as the same broken name.
+    names = ["表紙", "第1話/上", "第1話/下", "第2話/1", "第2話/2", "第2話/10", "第10話/1", "第10.5話/1", "第11話/1"]
+    drawn = draw("Test 11", len(names) - 1, "chapters 1, 2, 10, 10.5 and 11")
+    pages = [(f"{name}.{SUFFIX[kind]}", data) for name, (kind, data) in zip(names, drawn)]
+    random.Random(11).shuffle(pages)
+    return zipped(pages, shift_jis=True)
+
+
 BOOKS = {
     "Test 01 - plain": book_01,
     "Test 02 - odd count": book_02,
@@ -327,6 +372,8 @@ BOOKS = {
     "Test 07 - Shift-JIS names": book_07,
     "Test 08 - left to right": book_08,
     "Test 09 - long": book_09,
+    "Test 10 - every kind of picture": book_10,
+    "Test 11 - names": book_11,
 }
 
 
