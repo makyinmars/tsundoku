@@ -1,0 +1,24 @@
+# what	names in reading order
+plain numbers	1.jpg	2.jpg	3.jpg	10.jpg	20.jpg	100.jpg
+leading zeros	01.jpg	2.jpg	003.jpg	10.jpg
+same number	001.jpg	01.jpg	1.jpg	1.png	2.jpg
+mixed case	Page 1.JPG	page 2.jpg	PAGE 3.jpg	page 10.jpg
+folders	ch 1/1.jpg	ch 1/2.jpg	ch 2/1.jpg	ch 10/1.jpg
+half chapters	vol 1 ch 10 p001.jpg	vol 1 ch 10 p003.jpg	vol 1 ch 10.5 p001.jpg	vol 1 ch 10.5 p003.jpg	vol 1 ch 11 p001.jpg
+half chapters, tight	ch10p1.jpg	ch10p3.jpg	ch10.5p1.jpg	ch11p1.jpg
+half chapters, underscores	10_003.jpg	10.5_001.jpg	11_001.jpg
+half chapter folders	Chapter 10/01.jpg	Chapter 10.5/01.jpg	Chapter 11/01.jpg
+chapter dot page	1.1.jpg	1.2.jpg	1.10.jpg	2.1.jpg
+three levels	1.2.3.jpg	1.2.10.jpg	1.10.1.jpg
+joined pages	p003.jpg	p004-005.jpg	p006.jpg
+letter after number	p010.jpg	p010a.jpg	p010b.jpg	p011.jpg
+cover by name	cover.jpg	001.jpg	002.jpg	010.jpg
+cover by name, upper case	Front_Cover.PNG	001.jpg	002.jpg
+cover above folders	cover.jpg	ch 1/001.jpg	ch 2/001.jpg
+cover of a later chapter stays put	ch 1/001.jpg	ch 2/001.jpg	ch 2/cover.jpg
+credits sort last	000.jpg	001.jpg	zz_credits.jpg
+forced first	!intro.jpg	001.jpg	a.jpg
+Japanese	表紙.jpg	第1話/001.jpg	第2話/001.jpg	第10話/001.jpg
+full-width digits	ページ１.jpg	ページ２.jpg	ページ１０.jpg
+huge numbers	9999999999999999999998.jpg	9999999999999999999999.jpg	10000000000000000000000.jpg
+one-letter folders	a/1.jpg	a/2.jpg	b/1.jpg

@@ -1,0 +1,111 @@
+bad_crc.cbz
+  1.png | 150 bytes c8774988
+  2.png | 158 bytes ea707665 damaged
+  3.png | 163 bytes 38dd84ab
+bomb_40mb.cbz
+  1.png | 150 bytes c8774988
+  2.png | 41943040 bytes feeb63ea
+bomb_lying_size.cbz
+  1.png | 150 bytes c8774988
+  2.png | 4194304 bytes 1147406a damaged
+comment_trap.cbz
+  1.png | 150 bytes c8774988
+  2.png | 158 bytes ea707665
+cp437.cbz
+  café 1.png | 150 bytes c8774988
+  café 2.png | 158 bytes ea707665
+descriptors.cbz
+  000.png | 150 bytes c8774988
+  001.png | 158 bytes ea707665
+  002.png | 163 bytes 38dd84ab
+duplicates.cbz
+  001.png | 158 bytes ea707665
+  002.png | 163 bytes 38dd84ab
+empty.cbz
+  refused: This file is empty or damaged beyond reading.
+half_directory.cbz
+  000.png | 150 bytes c8774988
+  001.png | 158 bytes ea707665
+  002.png | 163 bytes 38dd84ab
+  003.png | 173 bytes f6fd49a9
+  004.png | 176 bytes 1530d339
+  005.png | 182 bytes dc3f02f8
+junk.cbz
+  Book/001.png | 150 bytes c8774988
+  Book/002.png | 158 bytes ea707665
+  Book/.DS_Store | 8 bytes 6b2a624d
+  Book/Thumbs.db | 2 bytes cb3a08c1
+  __MACOSX/Book/._001.png | 34 bytes d0e85cf4
+  Book/ComicInfo.xml | 60 bytes 5d926694
+  Book/credits.txt | 2 bytes d8932aac
+no_directory.cbz
+  000.png | 150 bytes c8774988
+  001.png | 158 bytes ea707665
+  002.png | 163 bytes 38dd84ab
+  003.png | 173 bytes f6fd49a9
+  004.png | 176 bytes 1530d339
+  005.png | 162 bytes 54450b73 damaged
+no_directory_descriptors.cbz
+  000.png | 150 bytes c8774988
+  001.png | 158 bytes ea707665
+  002.png | 163 bytes 38dd84ab
+  003.png | 173 bytes f6fd49a9
+  004.png | 176 bytes 1530d339 damaged
+no_extension.cbz
+  page one | 150 bytes c8774988
+  page two | 158 bytes ea707665
+nul_name.cbz
+  001\0.png | 150 bytes c8774988
+  002.png | 158 bytes ea707665
+one_encrypted.cbz
+  001.png | 150 bytes c8774988
+  002.png | can't: locked with a password
+  003.png | 163 bytes 38dd84ab
+one_lzma.cbz
+  001.png | 150 bytes c8774988
+  002.png | can't: packed with method 14
+  003.png | 163 bytes 38dd84ab
+past_end.cbz
+  1.png | 150 bytes c8774988
+  2.png | 282 bytes 7dfe228f damaged
+paths.cbz
+  ../../evil.png | 150 bytes c8774988
+  /abs/2.png | 158 bytes ea707665
+  ch1/003.png | 163 bytes 38dd84ab
+plain.cbz
+  1.png | 150 bytes c8774988
+  2.png | 158 bytes ea707665
+  10.png | 163 bytes 38dd84ab
+prefix.cbz
+  1.png | 150 bytes c8774988
+  2.png | 158 bytes ea707665
+really_7z.cbz
+  refused: This is a 7-Zip archive with a different name. Only ZIP archives open.
+really_rar.cbz
+  refused: This is a RAR archive with a different name. Only ZIP archives open.
+sjis.cbz
+  第1話/表紙.png | 150 bytes c8774988
+  第1話/上.png | 158 bytes ea707665
+  第1話/下.png | 163 bytes 38dd84ab
+  第1話/002.png | 173 bytes f6fd49a9
+sjis_digits.cbz
+  漫画 第2話.png | 150 bytes c8774988
+  漫画 第10話.png | 158 bytes ea707665
+  漫画 第1話.png | 163 bytes 38dd84ab
+trailing_junk.cbz
+  1.png | 150 bytes c8774988
+  2.png | 158 bytes ea707665
+unicode_extra.cbz
+  第3話/001.png | 150 bytes c8774988
+utf8_flag.cbz
+  表紙.png | 150 bytes c8774988
+  002.png | 158 bytes ea707665
+utf8_noflag.cbz
+  表紙.png | 150 bytes c8774988
+  002.png | 158 bytes ea707665
+zero_bytes.cbz
+  refused: This file is empty.
+zip64.cbz
+  000.png | 150 bytes c8774988
+  001.png | 158 bytes ea707665
+  002.png | 163 bytes 38dd84ab

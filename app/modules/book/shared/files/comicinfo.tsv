@@ -1,0 +1,10 @@
+# xml	title rightToLeft front
+<?xml version="1.0"?><ComicInfo><Title>Odd count</Title><Manga>YesAndRightToLeft</Manga></ComicInfo>	Odd count true null
+<ComicInfo><Title>A chapter</Title><Series>Book</Series><Number>10.5</Number><Manga>No</Manga></ComicInfo>	Book 10.5 false null
+<ComicInfo><Series>Book</Series><Volume>3</Volume></ComicInfo>	Book v3 null null
+<ComicInfo><Series>Book</Series><Title>x</Title><Volume>-1</Volume><Manga>Yes</Manga></ComicInfo>	null null null
+<ComicInfo><Pages><Page Image="0"/><Page Image="2" Type="Other FrontCover"/><Page Image="3" Type="FrontCover"/></Pages><Title>P &amp; Q</Title></ComicInfo>	P & Q null 2
+<ComicInfo xmlns:xsd="http://www.w3.org/2001/XMLSchema"><Title></Title></ComicInfo>	null null null
+<!DOCTYPE x [<!ENTITY a "b">]><ComicInfo><Title>&a;</Title></ComicInfo>	nothing
+<ComicInfo><Title>cut off	nothing
+not xml	nothing

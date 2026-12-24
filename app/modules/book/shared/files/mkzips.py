@@ -1,0 +1,81 @@
+# Writes awkward ZIP files byte by byte. python3 mkzips.py <outdir>. Standard library only.
+import struct, zlib, sys, os, io
+def crc(b): return zlib.crc32(b)&0xffffffff
+def deflate(b):
+    c=zlib.compressobj(9,zlib.DEFLATED,-15); return c.compress(b)+c.flush()
+def png(w,h,shade=200):
+    raw=b''.join(b'\0'+bytes([(shade+(x*y)%40)%256 for x in range(w)]) for y in range(h))
+    def ch(t,d): return struct.pack('>I',len(d))+t+d+struct.pack('>I',crc(t+d))
+    return b'\x89PNG\r\n\x1a\n'+ch(b'IHDR',struct.pack('>IIBBBBB',w,h,8,0,0,0,0))+ch(b'IDAT',zlib.compress(raw))+ch(b'IEND',b'')
+class Zip:
+    def __init__(s): s.b=io.BytesIO(); s.cd=[]
+    def add(s,name,data=b'',method=0,flags=0,extra=b'',lextra=None,desc=False,zip64=False,lie=None,raw=None,name_local=None):
+        off=s.b.tell(); comp=raw if raw is not None else (deflate(data) if method==8 else data)
+        c,cs,us=crc(data),len(comp),len(data)
+        if lie: c,cs,us=lie.get('crc',c),lie.get('csize',cs),lie.get('usize',us)
+        if desc: flags|=8
+        lc,lcs,lus=(0,0,0) if desc else (c,cs,us)
+        le=lextra if lextra is not None else extra; ce=extra
+        if zip64:
+            le=struct.pack('<HHQQ',1,16,lus,lcs)+le; ce=struct.pack('<HHQQQ',1,24,us,cs,off)+ce; lcs=lus=0xffffffff
+        ln=name_local or name
+        s.b.write(struct.pack('<IHHHHHIIIHH',0x04034b50,45 if zip64 else 20,flags,method,0,0x5921,lc,lcs,lus,len(ln),len(le))+ln+le+comp)
+        if desc: s.b.write(struct.pack('<IIII',0x08074b50,c,cs,us))
+        f=0xffffffff
+        s.cd.append(struct.pack('<IHHHHHHIIIHHHHHII',0x02014b50,20,45 if zip64 else 20,flags,method,0,0x5921,c,f if zip64 else cs,f if zip64 else us,len(name),len(ce),0,0,0,0,f if zip64 else off)+name+ce)
+    def done(s,comment=b'',zip64=False,shift=0):
+        off=s.b.tell(); cd=b''.join(s.cd); s.b.write(cd); n=len(s.cd)
+        if zip64:
+            e=s.b.tell(); s.b.write(struct.pack('<IQHHIIQQQQ',0x06064b50,44,45,45,0,0,n,n,len(cd),off)); s.b.write(struct.pack('<IIQI',0x07064b50,0,e,1))
+            s.b.write(struct.pack('<IHHHHIIH',0x06054b50,0,0,0xffff,0xffff,0xffffffff,0xffffffff,len(comment))+comment)
+        else: s.b.write(struct.pack('<IHHHHIIH',0x06054b50,0,0,n,n,len(cd),off+shift,len(comment))+comment)
+        return s.b.getvalue()
+P=[png(8+i,12,100+i*20) for i in range(6)]
+def simple(names,**k):
+    z=Zip()
+    for i,n in enumerate(names): z.add(n,P[i%6],method=8 if i%2 else 0,**k)
+    return z.done()
+def make():
+    o={}
+    o['plain.cbz']=simple([b'1.png',b'2.png',b'10.png'])
+    o['sjis.cbz']=simple(['第1話/表紙.png'.encode('cp932'),'第1話/上.png'.encode('cp932'),'第1話/下.png'.encode('cp932'),'第1話/002.png'.encode('cp932')])
+    o['sjis_digits.cbz']=simple(['漫画 第2話.png'.encode('cp932'),'漫画 第10話.png'.encode('cp932'),'漫画 第1話.png'.encode('cp932')])
+    o['cp437.cbz']=simple(['café 1.png'.encode('cp437'),'café 2.png'.encode('cp437')])
+    o['utf8_flag.cbz']=simple(['表紙.png'.encode(),'002.png'.encode()],flags=0x800)
+    o['utf8_noflag.cbz']=simple(['表紙.png'.encode(),'002.png'.encode()])
+    z=Zip(); real='第3話/001.png'.encode(); raw='第3話/001.png'.encode('cp932')
+    z.add(raw,P[0],extra=struct.pack('<HHBI',0x7075,5+len(real),1,crc(raw))+real); o['unicode_extra.cbz']=z.done()
+    z=Zip()
+    for i in range(3): z.add(b'%03d.png'%i,P[i],method=8,desc=True)
+    o['descriptors.cbz']=z.done()
+    z=Zip()
+    for i in range(3): z.add(b'%03d.png'%i,P[i],method=8 if i else 0,zip64=True)
+    o['zip64.cbz']=z.done(zip64=True)
+    z=Zip(); z.add(b'001.png',P[0]); z.add(b'002.png',P[1],flags=1,raw=b'\x55'*12+P[1]); z.add(b'003.png',P[2],method=8); o['one_encrypted.cbz']=z.done()
+    z=Zip(); z.add(b'001.png',P[0]); z.add(b'002.png',P[1],method=14,raw=b'\x09\x14\x05\x00'+b'\x11'*40); z.add(b'003.png',P[2],method=8); o['one_lzma.cbz']=z.done()
+    z=Zip()
+    for n,d in [(b'Book/',b''),(b'Book/001.png',P[0]),(b'Book/002.png',P[1]),(b'Book/.DS_Store',b'\0\0\0\1Bud1'),(b'Book/Thumbs.db',b'\xd0\xcf'),(b'__MACOSX/Book/._001.png',b'\0\5\x16\7'+b'\0'*30),(b'Book/ComicInfo.xml',b'<?xml version="1.0"?><ComicInfo><Title>T</Title></ComicInfo>'),(b'Book/credits.txt',b'hi')]: z.add(n,d,method=8 if d else 0)
+    o['junk.cbz']=z.done()
+    z=Zip(); z.add(b'../../evil.png',P[0]); z.add(b'/abs/2.png',P[1]); z.add(b'ch1\\003.png',P[2]); o['paths.cbz']=z.done()
+    z=Zip(); z.add(b'001.png',P[0]); z.add(b'001.png',P[1]); z.add(b'002.png',P[2]); o['duplicates.cbz']=z.done()
+    full=simple([b'%03d.png'%i for i in range(6)]); cut=full.index(b'PK\1\2'); o['no_directory.cbz']=full[:cut-20]
+    d=Zip()
+    for i in range(5): d.add(b'%03d.png'%i,P[i],method=8,desc=True)
+    f2=d.done(); o['no_directory_descriptors.cbz']=f2[:f2.index(b'PK\1\2')-5]
+    o['half_directory.cbz']=full[:cut+80]
+    o['prefix.cbz']=b'MZ'+b'\x90'*500+simple([b'1.png',b'2.png'])
+    z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',P[1]); o['comment_trap.cbz']=z.done(comment=b'x'*30+b'PK\5\6'+b'\0'*18+b'tail')
+    o['trailing_junk.cbz']=simple([b'1.png',b'2.png'])+b'\0'*300
+    z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',P[1],method=8,lie={'crc':0x12345678}); z.add(b'3.png',P[2]); o['bad_crc.cbz']=z.done()
+    big=b'\0'*(40<<20); z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',big,method=8); o['bomb_40mb.cbz']=z.done()
+    z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',big[:4<<20],method=8,lie={'usize':1000}); o['bomb_lying_size.cbz']=z.done()
+    z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',P[1],lie={'csize':0x7fffff00,'usize':0x7fffff00}); o['past_end.cbz']=z.done()
+    o['empty.cbz']=Zip().done(); o['zero_bytes.cbz']=b''
+    o['really_rar.cbz']=b'Rar!\x1a\x07\x01\x00'+b'\x33'*200; o['really_7z.cbz']=b"7z\xbc\xaf'\x1c\0\4"+b'\x22'*200
+    o['no_extension.cbz']=simple([b'page one',b'page two'])
+    o['nul_name.cbz']=simple([b'001\0.png',b'002.png'])
+    return o
+if __name__=='__main__':
+    out=sys.argv[1]; os.makedirs(out,exist_ok=True)
+    for n,b in make().items(): open(os.path.join(out,n),'wb').write(b)
+    print(len(os.listdir(out)),'files')

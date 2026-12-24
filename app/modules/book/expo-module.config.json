@@ -1,6 +1,6 @@
 {
   "platforms": ["android"],
   "android": {
-    "modules": ["tsundoku.book.BookModule"]
+    "modules": ["tsundoku.book.BookModule", "tsundoku.book.files.LibraryModule"]
   }
 }

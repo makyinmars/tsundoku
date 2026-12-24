@@ -1,0 +1,227 @@
+package tsundoku.book.files
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.util.Log
+import android.util.Size
+import java.io.Closeable
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.ByteBuffer
+import java.util.UUID
+import kotlin.math.roundToInt
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+private const val SPARE = 50L shl 20
+private const val HEAD = 1L shl 16
+
+/** A page of an imported book. A size of nothing means it couldn't be read at import. */
+class Page(val entry: Entry, val size: Size?) {
+  val wide get() = size != null && size.width > size.height
+}
+
+/** An open book. Safe to read from several threads. */
+class Volume(val pages: List<Page>, file: File) : Closeable {
+  private val cbz = Cbz(file)
+
+  /** Width over height of an ordinary page. Every leaf and the cover on the shelf get this shape. */
+  val shape: Double = run {
+    val some = pages.filter { !it.wide }.ifEmpty { pages }
+    val shapes = some.mapNotNull { p -> p.size?.let { it.width.toDouble() / it.height / if (p.wide) 2 else 1 } }.sorted()
+    (if (shapes.isEmpty()) 2.0 / 3 else shapes[shapes.size / 2]).coerceIn(0.5, 1.0)
+  }
+
+  /** Always gives a picture: a page that can't be read becomes one that says so. A wide page is two leaves wide. */
+  fun page(index: Int, leafWidth: Int, leafHeight: Int, quick: Boolean): Pixels {
+    val page = pages[index]
+    val width = if (page.wide) leafWidth * 2 else leafWidth
+    return try {
+      decodePage(cbz.read(page.entry), width, leafHeight, quick)
+    } catch (e: NotAPage) {
+      brokenPage(width, leafHeight, index, "It is ${e.message}.")
+    } catch (_: OutOfMemoryError) {
+      brokenPage(width, leafHeight, index, "The picture is too big.")
+    } catch (e: Exception) { // whatever a tablet's own decoders come up with, the book goes on
+      Log.w("tsundoku", "page ${index + 1}", e)
+      brokenPage(width, leafHeight, index, "The picture is damaged.")
+    }
+  }
+
+  override fun close() = cbz.close()
+}
+
+/**
+ * The imported books, one folder for each:
+ *
+ *     books/<id>/book.cbz    our copy
+ *     books/<id>/book.json   its pages in reading order, so a later change to the sorting can't move a saved place
+ *     books/<id>/cover.png   the cover at shelf size
+ *
+ * Kept out of Android's backup, which gives up on the whole app above 25 MB.
+ */
+class Library private constructor(private val context: Context) {
+  private val home = File(context.noBackupFilesDir, "books").apply {
+    mkdirs()
+    listFiles { f -> f.name.startsWith(".") }?.forEach { it.deleteRecursively() } // imports that never finished
+  }
+
+  /** What the cover paths start from: "file:///…/books/". */
+  val root = "${Uri.fromFile(home)}/"
+
+  /** Copies a book in and says what the shelf needs to know about it. A book that is already here stays as it was. */
+  fun add(from: Uri, coverWidth: Int): JSONObject {
+    val (name, size) = about(from)
+    val work = File(home, ".${UUID.randomUUID()}").apply { mkdirs() }
+    try {
+      val file = File(work, "book.cbz")
+      copy(from, size, file)
+      val id = Cbz(file).use { describe(it, name, work, coverWidth) }
+      synchronized(this) {
+        val place = folder(id)
+        return summary(place) ?: run {
+          place.deleteRecursively() // what is there can't be read
+          if (!work.renameTo(place)) throw IOException("Can't move ${work.name} to ${place.name}")
+          summary(place)!!
+        }
+      }
+    } catch (e: NotABook) {
+      throw NotABook("$name: ${e.message}")
+    } finally {
+      work.deleteRecursively()
+    }
+  }
+
+  fun list() = JSONArray(home.listFiles { f -> !f.name.startsWith(".") }.orEmpty().mapNotNull(::summary))
+
+  fun remove(id: String) {
+    folder(id).deleteRecursively()
+  }
+
+  fun open(id: String): Volume {
+    val about = JSONObject(File(folder(id), "book.json").readText())
+    val rows = about.getJSONArray("pages")
+    val pages = List(rows.length()) {
+      val r = rows.getJSONArray(it)
+      val entry = Entry("", ByteArray(0), r.getInt(1), r.getInt(2) == 1, r.getLong(3), r.getLong(4), r.getLong(5), r.getLong(0))
+      Page(entry, Size(r.getInt(6), r.getInt(7)).takeIf { size -> size.width > 0 })
+    }
+    return Volume(pages, File(folder(id), "book.cbz"))
+  }
+
+  private fun folder(id: String): File {
+    require(id.length == 32 && id.all { it in "0123456789abcdef" }) { "Not a book id: $id" }
+    return File(home, id)
+  }
+
+  /** What the shelf needs to know. Null if there is no readable book in the folder. */
+  private fun summary(folder: File): JSONObject? = try {
+    JSONObject(File(folder, "book.json").readText()).apply {
+      put("pages", getJSONArray("pages").length())
+      put("cover", "${folder.name}/cover.png")
+    }
+  } catch (_: IOException) {
+    null
+  } catch (_: JSONException) {
+    null
+  }
+
+  /** A file's own name and its size, as far as the app that has it will say. */
+  private fun about(from: Uri): Pair<String, Long> {
+    val told = try {
+      context.contentResolver.query(from, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use {
+        if (it.moveToFirst()) Pair(it.getString(0), it.getLong(1)) else null
+      }
+    } catch (_: SecurityException) {
+      null
+    }
+    return Pair(told?.first ?: from.lastPathSegment.orEmpty().substringAfterLast('/'), told?.second ?: 0)
+  }
+
+  private fun copy(from: Uri, size: Long, to: File) {
+    if (size + SPARE > home.usableSpace) throw NotABook("There isn't enough free space for this book. It needs ${(size shr 20) + 1} MB.")
+    try {
+      val source = context.contentResolver.openInputStream(from) ?: throw NotABook("This file can't be opened.")
+      source.use { input -> write(to) { input.copyTo(it, 1 shl 18) } }
+    } catch (e: SecurityException) {
+      throw NotABook("Android no longer lets this app read that file. Pick it again.")
+    } catch (e: NotABook) {
+      throw e
+    } catch (e: IOException) {
+      throw NotABook(if (home.usableSpace < SPARE) "There isn't enough free space for this book." else "This file can't be copied. It may have moved.")
+    }
+  }
+
+  /** Writes book.json and cover.png next to the copy. Returns the book's id. */
+  private fun describe(cbz: Cbz, name: String, folder: File, coverWidth: Int): String {
+    val entries = cbz.entries()
+    val info = entries.firstOrNull { it.name.substringAfterLast('/').equals("ComicInfo.xml", true) }?.let {
+      try { cbz.read(it).let { c -> comicInfo(c.bytes.copyOf(c.length)) } } catch (_: NotAPage) { null }
+    }
+    val pictures = entries.filter { isPicture(it.name) }.ifEmpty { entries.filter { looksLikePicture(cbz, it) } }
+    val pages = inOrder(pictures, info?.front).map { Page(it, measure(cbz, it)) }
+    if (pages.isEmpty()) throw NotABook(if (entries.any { it.name.endsWith(".cbz", true) }) "This file holds other books. Unpack it first." else "There are no pictures in this file.")
+    val rtl = info?.rightToLeft ?: true
+    val coverHeight = Volume(pages, File(folder, "book.cbz")).use { save(it, rtl, coverWidth, File(folder, "cover.png")) }
+    val id = idOf(pages.map { it.entry })
+    val about = JSONObject()
+      .put("id", id)
+      .put("title", info?.title ?: titleOf(name))
+      .put("rtl", rtl)
+      .put("cover_width", coverWidth)
+      .put("cover_height", coverHeight)
+      .put("pages", JSONArray(pages.map { p ->
+        val e = p.entry
+        JSONArray(listOf(e.header, e.method, if (e.locked) 1 else 0, e.crc, e.packed, e.size, p.size?.width ?: 0, p.size?.height ?: 0))
+      }))
+    write(File(folder, "book.json")) { it.write(about.toString().toByteArray()) }
+    return id
+  }
+
+  private fun looksLikePicture(cbz: Cbz, entry: Entry) =
+    try { cbz.read(entry, 32).let { startsLikePicture(it.bytes, it.length) } } catch (_: NotAPage) { false }
+
+  /** The start of a file is nearly always enough to know a picture's size. */
+  private fun measure(cbz: Cbz, entry: Entry): Size? = try {
+    fun size(c: Content) = sizeOf(ByteBuffer.wrap(c.bytes, 0, c.length))
+    size(cbz.read(entry, HEAD)) ?: if (entry.size > HEAD) size(cbz.read(entry)) else null
+  } catch (_: NotAPage) {
+    null
+  }
+
+  /** Returns the cover's height. The front of a wide cover is the half that lies on the left in a right-to-left book. */
+  private fun save(book: Volume, rtl: Boolean, width: Int, to: File): Int {
+    val height = (width / book.shape).roundToInt()
+    val pixels = book.page(0, width, height, false)
+    val left = if (book.pages[0].wide && !rtl) width else 0
+    val colors = IntArray(width * height) { i ->
+      val at = i / width * pixels.width + left + i % width
+      if (pixels.grey) (pixels.bytes.get(at).toInt() and 255) * 0x10101 or (255 shl 24)
+      else pixels.bytes.getInt(at * 4).let { rgba -> (rgba ushr 8) or (255 shl 24) } // big-endian buffer: R G B A
+    }
+    val bitmap = Bitmap.createBitmap(colors, width, height, Bitmap.Config.ARGB_8888)
+    write(to) { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    bitmap.recycle()
+    return height
+  }
+
+  /** Doesn't return before the bytes are really on the disk, so a finished import can't lose them to a flat battery. */
+  private fun write(to: File, fill: (FileOutputStream) -> Unit) = FileOutputStream(to).use {
+    fill(it)
+    it.fd.sync()
+  }
+
+  companion object {
+    @SuppressLint("StaticFieldLeak") // it holds the application, which lives as long
+    private var only: Library? = null
+
+    /** There is one, because making it clears away unfinished imports. */
+    @Synchronized
+    fun of(context: Context): Library = only ?: Library(context.applicationContext).also { only = it }
+  }
+}
