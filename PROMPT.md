@@ -106,6 +106,14 @@ Build these before the features that need them:
 
 Load pages off the main thread, at screen size, and keep only the pages near the current one at full size. A damaged page shows as a damaged page. It doesn't crash the book.
 
+## Added on 24 December
+
+"great we also need to add filter/search/sort, pages read so far! [...] make sure to use https://aiforui.dev/skills for the ui in that!"
+
+- On the shelf I can search, filter and sort my books, and see how many pages I have read so far.
+- Its interface follows Emil Kowalski's skills: look at how good apps solve it, build a few versions I can flip through, build the one I pick, then try to break it and review its motion.
+- None of it may disturb the opening and closing. It belongs to both milestones, because the shelf is the same on Android and iOS.
+
 ## Rules
 
 - Start a git repository here and make small local commits. Never add a remote, push, open an issue or pull request, or publish anything, including to blood-native.
