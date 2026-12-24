@@ -1,17 +1,52 @@
 namespace app
 
-priv fn open() -> native.Test<State, Msg> { native.Test.open<State, Msg>(State {}, draw, on) }
+priv fn open() -> native.Test<State, Msg> { native.Test.open_in<State, Msg>(State {}, native.Env { platform: .Android }, draw, on) }
 
-test "the button turns the triangle" {
+priv fn shown(t: native.Test<State, Msg>) -> str { t.prop("page/reader", "value").clone() }
+
+test "the book view can find a cover by its name" {
     let t = open()
-    assert t.prop("page/shelf/triangle", "value") == "{\"turn\":0.0}"
-    t.tap("page/bar/turn")
-    assert t.prop("page/shelf/triangle", "value") == "{\"turn\":60.0}"
+    assert t.prop("page/book3/cover", "nativeID") == "cover-3"
 }
 
-test "a touch on the triangle reaches the state" {
+test "opening, turning, menus and closing" {
     let t = open()
-    t.message("page/shelf/triangle", "{\"touches\":3}")
-    assert t.app.state.touches == 3
-    assert t.text("page/bar/said").starts_with("The view was touched 3 times")
+    assert shown(t).contains("\"book\":0,")
+    t.tap("page/book2")
+    assert shown(t).contains("\"book\":2,\"place\":9")
+    t.tap("page/book3")
+    assert t.app.state.book == 2
+    t.message("page/reader", "{\"Turned\":{\"place\":12}}")
+    assert shown(t).contains("\"place\":12")
+    assert t.app.state.places[0] == 9 && t.app.state.places[1] == 12
+    t.message("page/reader", "\"Middle\"")
+    assert shown(t).contains("\"menus\":true")
+    t.tap("page/top/close")
+    assert !t.has("page/top")
+    assert shown(t).contains("\"book\":0,")
+    t.tap("page/book3")
+    assert t.app.state.closing && t.app.state.book == 2
+    t.message("page/reader", "\"Closed\"")
+    t.tap("page/book3")
+    assert shown(t).contains("\"book\":3,")
+}
+
+test "back closes the book once, and is free again on the shelf" {
+    let t = open()
+    assert !t.screen.back
+    t.tap("page/book1")
+    t.message("page/reader", "\"Middle\"")
+    t.back()
+    assert t.app.state.closing && !t.app.state.menus
+    t.back()
+    assert t.app.state.closing && t.screen.back
+    t.message("page/reader", "\"Closed\"")
+    assert t.app.state.book == 0 && !t.screen.back
+}
+
+test "a message we do not know changes nothing" {
+    let t = open()
+    t.tap("page/book1")
+    t.message("page/reader", "{\"Later\":1}")
+    assert t.app.state.book == 1
 }

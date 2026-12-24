@@ -1,24 +1,51 @@
 namespace app
 
+/// PROTOTYPE for gate 3: a shelf of drawn covers, one book view, and a switcher to compare how the paper feels.
 @derive(Eq, std.Json)
 pub struct State {
-    turn: f32 = 0.0
-    touches: u32 = 0
+    /// The book in the book view, from the tap until its cover is back in its slot. 0 is none.
+    book: u32 = 0
+    closing: bool = false
+    /// Leaves already turned in each book.
+    places: Vec<u32> = [9, 9, 0, 3, 23, 24, 12, 9, 9, 9, 9, 9, 9, 9]
+    menus: bool = false
+    paper: u64 = 1
+    pace: u64 = 0
 }
 
 @derive(Eq)
-pub enum Msg { Turn, Said(Said) }
+pub enum Msg {
+    Open(u32)
+    Close
+    Paper(u64)
+    Pace(u64)
+    Said(Said)
+}
 
-/// What the native view tells us.
+/// What the book view tells us.
 @derive(Eq, std.Json)
-pub struct Said { touches: u32 = 0 }
+pub enum Said { Turned { place: u32 }, Middle, Closed, Frames { text: str }, Unknown }
+
+const BOOKS: u32 = 14
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
-        .Turn => { s.turn += 60.0 }
-        .Said(said) => {
-            s.touches = said.touches
-            cmds.haptic(.Light)
+        .Open(book) => { if s.book == 0 { s.book = book } }
+        .Close => {
+            s.menus = false
+            s.closing = s.book != 0
+        }
+        .Paper(kind) => { s.paper = kind }
+        .Pace(kind) => { s.pace = kind }
+        .Said(said) => match move said {
+            .Turned { place } => { if s.book != 0 { s.places[s.book.to_u64() - 1] = place } }
+            .Middle => { if !s.closing { s.menus = !s.menus } }
+            .Closed => {
+                s.book = 0
+                s.closing = false
+            }
+            .Frames { text } => cmds.log(text)
+            .Unknown => ()
         }
     }
 }
@@ -27,24 +54,78 @@ const PAPER: native.Color = native.rgb(0xF1EFE9)
 const INK: native.Color = native.rgb(0x141414)
 const FILL: native.Style = native.Style { position: .Absolute, top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 }
 
+struct Grid {
+    left: f32
+    top: f32
+    wide: f32
+    tall: f32
+    gap: f32
+    line: f32
+    across: u32
+}
+
+priv fn grid(e: native.Env) -> Grid {
+    let rows: f32 = if e.height < 600.0 { 2.0 } else { 3.0 }
+    let left = std.num.max(e.left, 24.0) + 8.0
+    let top = std.num.max(e.top, 16.0) + 48.0
+    let line: f32 = 34.0
+    let tall = ((e.height - top - 12.0) / rows - line).floor()
+    let wide = (tall / 1.5).floor()
+    let gap: f32 = 20.0
+    let across = ((e.width - left - 24.0 + gap) / (wide + gap)).to_u32()
+    Grid { left, top, wide, tall, gap, line, across }
+}
+
+priv fn two(n: u32) -> str { if n < 10 { "0$n" } else { "$n" } }
+
 pub fn draw(s: State, mut v: native.View<Msg>) {
-    v.col("page", native.Style { flex: 1.0, background: PAPER, padding: 24.0, padding_left: v.env.left + 24.0, padding_top: v.env.top + 12.0 }) { v =>
-        v.col("shelf", native.Style { flex: 1.0 }) { v =>
-            v.row("books", native.Style { wrap: true, gap: 18.0 }) { v =>
-                for i in 1..=14 {
-                    let shade = native.rgb(0x202020).mix(native.WHITE, i.to_f32() / 18.0)
-                    v.col("book$i", native.Style { width: 84.0, height: 126.0, radius: 3.0, background: shade, align: .Center, justify: .Center }) { v =>
-                        v.text("number", "$i", native.Style { font_size: 30.0, weight: .Bold, color: if i < 9 { native.WHITE } else { INK } })
-                    }
+    let g = grid(v.env)
+    v.col("page", native.Style { flex: 1.0, background: PAPER }) { v =>
+        v.text("title", "Tsundoku", native.Style { position: .Absolute, left: g.left, top: g.top - 42.0, font_size: 26.0, weight: .Bold, color: INK })
+        for i in 0..BOOKS {
+            let book = i + 1
+            let left = g.left + (i % g.across).to_f32() * (g.wide + g.gap)
+            let top = g.top + (i / g.across).to_f32() * (g.tall + g.line)
+            v.col("book$book", native.Style { position: .Absolute, left, top, width: g.wide }) { v =>
+                v.on_press(.Open(book))
+                // The book view looks for this name, and for exactly this rectangle.
+                v.col("cover", native.Style { width: g.wide, height: g.tall }) { v =>
+                    v.set_str(v.parent(), native.K_NATIVE_ID, "cover-$book")
+                    v.image("image", "asset:covers/${two(book)}.jpg", .Stretch, native.Style { flex: 1.0 })
                 }
+                v.lines("name", "Test $book", 1, native.Style { margin_top: 5.0, font_size: 13.0, color: INK.fade(0.7) })
             }
-            v.custom("triangle", "ViewManagerAdapter_Book", "{\"turn\":${s.turn}}", FILL) { move data => .Said(read(data)) }
         }
-        v.row("bar", native.Style { padding_top: 12.0, justify: .Between }) { v =>
-            v.text("said", "The view was touched ${s.touches} times. Angle ${s.turn}.", native.Style { font_size: 17.0, color: INK })
-            v.button("turn", "Turn it", .Turn, native.Style { padding_x: 22.0, padding_y: 10.0, radius: 8.0, background: INK, color: native.WHITE, font_size: 17.0, weight: .Semibold })
-        }
+        v.custom("reader", "ViewManagerAdapter_Book", s.value(), FILL) { move data => .Said(read(data)) }
+        if s.menus { menus(s, mut v) }
+        // Held until the book is back in its slot, so a second press doesn't leave the app.
+        if s.book != 0 { v.on_back(.Close) }
     }
 }
 
-priv fn read(data: str) -> Said { std.json.decode<Said>(data) catch { _ => Said {} } }
+priv fn State.place(s: State) -> u32 { if s.book == 0 { 0 } else { s.places[s.book.to_u64() - 1] } }
+
+priv fn State.value(s: State) -> str {
+    let book = if s.closing { 0 } else { s.book }
+    "{\"book\":$book,\"place\":${s.place()},\"menus\":${s.menus},\"paper\":${s.paper},\"pace\":${s.pace}}"
+}
+
+priv fn menus(s: State, mut v: native.View<Msg>) {
+    let bar = native.Style { position: .Absolute, left: v.env.left + 24.0, right: 24.0, padding: 10.0, radius: 14.0, background: INK, gap: 10.0 }
+    v.row("top", native.Style { top: 34.0, justify: .Between, ..bar }) { v =>
+        v.button("close", "Close the book", .Close, chip(false))
+        v.text("place", "Leaf ${s.place()} of 24", native.Style { color: native.WHITE, font_size: 15.0 })
+    }
+    v.row("bottom", native.Style { bottom: 14.0, wrap: true, ..bar }) { v =>
+        v.text("paper", "Paper", native.Style { color: native.WHITE.fade(0.7), font_size: 14.0 })
+        for kind in 0..3 { v.button("paper$kind", ["Soft", "Medium", "Stiff"][kind], .Paper(kind), chip(s.paper == kind)) }
+        v.text("pace", "Opening", native.Style { color: native.WHITE.fade(0.7), font_size: 14.0, margin_left: 16.0 })
+        for kind in 0..4 { v.button("pace$kind", ["As in the video", "No pause", "Quick", "Slow motion"][kind], .Pace(kind), chip(s.pace == kind)) }
+    }
+}
+
+priv fn chip(on: bool) -> native.Style {
+    native.Style { padding_x: 14.0, padding_y: 8.0, radius: 9.0, background: if on { native.WHITE } else { native.WHITE.fade(0.16) }, color: if on { INK } else { native.WHITE }, font_size: 14.0, weight: .Semibold }
+}
+
+priv fn read(data: str) -> Said { std.json.decode<Said>(data) catch { _ => .Unknown } }

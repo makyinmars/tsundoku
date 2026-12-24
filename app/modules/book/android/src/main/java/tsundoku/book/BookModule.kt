@@ -5,9 +5,16 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.records.Field
 import expo.modules.kotlin.records.Record
 
+/** What Blood wants to see. */
 class BookValue : Record {
-  @Field
-  val turn: Float = 0f
+  /** The number of the open book, or 0 for the shelf. */
+  @Field val book: Int = 0
+  /** The leaf to open it at. */
+  @Field val place: Int = 0
+  /** Bars with buttons lie over the open book. */
+  @Field val menus: Boolean = false
+  @Field val paper: Int = 0
+  @Field val pace: Int = 0
 }
 
 class BookModule : Module() {
@@ -17,6 +24,7 @@ class BookModule : Module() {
     View(BookView::class) {
       Events("onMessage")
       Prop("value") { view: BookView, value: BookValue -> view.show(value) }
+      OnViewDestroys { view: BookView -> view.quit() }
     }
   }
 }
