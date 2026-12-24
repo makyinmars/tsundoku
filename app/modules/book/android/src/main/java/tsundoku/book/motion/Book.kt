@@ -51,6 +51,10 @@ class Book(
   var pace = Pace()
   /** -1 for a book that reads from left to right. */
   var mirror = 1.0
+  /** A page is printed on the inside of the cover, so the paper there has to be as big as a page. */
+  var printed = false
+  /** Reduce motion: books and pages change at once. */
+  var calm = false
   val news = ArrayDeque<News>()
 
   private var stage = Stage.Shelf
@@ -115,6 +119,7 @@ class Book(
     finger = null
     riffle()
     stance = shelf
+    if (calm) landed()
   }
 
   fun close() {
@@ -126,7 +131,8 @@ class Book(
     coverFrom = cover
     finger = null
     stage = Stage.Closing
-    clock = 0.0
+    clock = if (calm) 10.0 else 0.0
+    if (calm) advanceClosing(0.0)
   }
 
   /** The shelf shows its own cover again, so this one can go. */
@@ -168,13 +174,30 @@ class Book(
     if (shut && !ready) due = max(due, clock)
     riffle()
     stance = pace.stance(clock, clock - due, shelf, pageWide.toDouble(), high, tall, mirror)
-    if (clock - due < pace.landed) return
+    if (clock - due >= pace.landed) landed()
+  }
+
+  private fun landed() {
     stage = Stage.Open
-    leaves = Leaves(total - goal, goal, here)
-    told = goal
+    cover = PI
+    lie(goal)
     finger?.let(::pull) // it may have come down while there was no page to pull yet
     look()
     news.add(News.Opened)
+  }
+
+  /** Lays the paper of an open book anew, because the direction or the pairs have changed. Nothing moves. */
+  fun lay(leaves: Int, place: Int) {
+    if (stage != Stage.Open) return
+    finger = null
+    total = leaves
+    lie(place)
+    look()
+  }
+
+  private fun lie(place: Int) {
+    leaves = Leaves(max(0, total - place - 1), place, here) // the last leaf lies on the back cover and stays
+    told = place
   }
 
   private fun advanceClosing(dt: Double) {
@@ -207,7 +230,7 @@ class Book(
     letGo(time, finger?.moved != true)
     val f = Finger(x, y, time)
     finger = f
-    if (stage == Stage.Opening) return
+    if (stage == Stage.Opening || calm) return
     val i = leaves.touched(leafX(x), leafY(y), tall) ?: return
     // Quick taps and flicks at the edge each want a page of their own, not the one just sent off.
     if (leaves.air[i].flight.to == side(x)) return
@@ -225,6 +248,7 @@ class Book(
 
   /** Gives the finger the page it means by the way it has gone from where it came down. */
   private fun pull(f: Finger) {
+    if (calm) return
     val dx = f.path.last - f.x0
     val way = if (dx * mirror > 0) 1.0 else -1.0
     // A finger often slips or rolls a little the wrong way as it lands. Back past that spot it takes the page of the other stack.
@@ -248,6 +272,11 @@ class Book(
     val f = finger ?: return
     finger = null
     if (stage == Stage.Opening) return
+    if (calm && f.moved) {
+      val dx = (f.path.last - f.x0) * mirror
+      if (!lost && abs(dx) > slop) turn(if (dx > 0) 1 else -1)
+      return
+    }
     val tap = !lost && !f.moved && time - f.t0 <= TAP
     if (f.sure && !tap) {
       leaves.letGo(leafX(f.path.last), if (lost) 0.0 else -mirror * f.path.speed(time) / pageWide)
@@ -256,10 +285,19 @@ class Book(
     // A page the tap touched carries on as it was, and one that had only just begun to lift lies down again.
     leaves.drop()
     if (tap) when (side(f.x0)) {
-      PI -> leaves.turn(1.0, paper.settle)
-      0.0 -> leaves.turn(-1.0, paper.settle)
+      PI -> turn(1)
+      0.0 -> turn(-1)
       else -> news.add(News.Middle)
     }
+  }
+
+  private fun turn(way: Int) {
+    if (!calm) return leaves.turn(way.toDouble(), paper.settle)
+    val place = (leaves.end + way).coerceIn(0, leaves.end + leaves.start)
+    if (place == leaves.end) return
+    lie(place)
+    look()
+    news.add(News.Place(place))
   }
 
   private fun advanceReading(dt: Double, now: Double) {
@@ -312,6 +350,7 @@ class Book(
     val out = LinkedHashSet(urgent())
     out.add(Face.Cover)
     fun leaf(n: Int) {
+      if (n == 0) out.add(Face.Inside)
       if (n in 1..total) {
         out.add(Face.Page(2 * n - 1))
         out.add(Face.Page(2 * n))
@@ -382,9 +421,9 @@ class Book(
       set(open, length, cover - sin(swing) * above, hinge - cos(swing) * above, tall)
     picture.addSheet().run {
       if (bare) {
-        on(hingeX, lift, BOARD.toFloat() * 0.99f, boardTall * 0.985f)
+        if (printed) on(hingeX, lift, 1f, half) else on(hingeX, lift, BOARD.toFloat() * 0.99f, boardTall * 0.985f)
         lower = Face.Inside
-        page = false
+        page = printed
       } else {
         on(0f, right + lift, 1f, half)
         lower = Face.Page(2 * turned)
