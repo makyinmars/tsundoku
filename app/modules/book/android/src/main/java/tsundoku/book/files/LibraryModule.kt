@@ -5,11 +5,13 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.util.Log
 import expo.modules.kotlin.activityresult.AppContextActivityResultContract
 import expo.modules.kotlin.activityresult.AppContextActivityResultLauncher
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -24,6 +26,12 @@ class LibraryModule : Module() {
     Name("Library")
 
     RegisterActivityContracts { picker = registerForActivityResult(Picker()) }
+
+    // Plain functions run one after the other, so saves can't overtake each other. Nobody waits for their answer, so a failure is logged.
+    AsyncFunction("load") { JSONObject().put("root", library.root).put("library", library.load()).toString() }
+    AsyncFunction("save") { text: String ->
+      try { library.save(text) } catch (e: IOException) { Log.e("tsundoku", "The library was not saved", e) }
+    }
 
     // Every type, because .cbz has a different one on each Android version and a wrong guess greys the file out.
     AsyncFunction("pick") Coroutine { ->

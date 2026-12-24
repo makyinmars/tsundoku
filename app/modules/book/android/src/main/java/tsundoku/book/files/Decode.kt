@@ -44,11 +44,11 @@ fun sizeOf(data: ByteBuffer): Size? {
 }
 
 /**
- * Decodes a page to exactly [width] by [height], with paper around it where its shape differs.
+ * Decodes a page to exactly [width] by [height], with paper around it where its shape differs. A [cover] is trimmed instead.
  *
  * [quick] trades clean screentone for speed, for pages that only fly past.
  */
-fun decodePage(page: Content, width: Int, height: Int, quick: Boolean): Pixels {
+fun decodePage(page: Content, width: Int, height: Int, quick: Boolean, cover: Boolean): Pixels {
   var cut = !page.whole
   var fit = Size(width, height)
   val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(page.bytes, 0, page.length))) { decoder, info, _ ->
@@ -67,11 +67,18 @@ fun decodePage(page: Content, width: Int, height: Int, quick: Boolean): Pixels {
       decoder.setTargetSampleSize(sample)
     }
   }
+  val shown = if (cover) middle(bitmap, width, height) else bitmap
   try {
-    return place(bitmap, fit, width, height, cut)
+    return place(shown, if (cover) fitted(Size(shown.width, shown.height), width, height) else fit, width, height, cut)
   } finally {
+    shown.recycle()
     bitmap.recycle()
   }
+}
+
+private fun middle(of: Bitmap, width: Int, height: Int): Bitmap {
+  val (wide, high) = trimmed(of.width, of.height, width, height)
+  return Bitmap.createBitmap(of, (of.width - wide) / 2, (of.height - high) / 2, wide, high)
 }
 
 /** The largest size of the same shape that fits. A shape that is nearly right fills the page instead of leaving slivers. */

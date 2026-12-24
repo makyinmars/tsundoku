@@ -7,6 +7,7 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** Gives row y of a picture as numbers from 0 to 255, in one array for each channel. */
@@ -59,6 +60,16 @@ fun shrink(
     out.position(start + y * stride)
     out.put(line)
   }
+}
+
+/**
+ * How much of a cover's width and height shows where its shape isn't the book's. A printed cover runs over the edge too, so losing a
+ * little there looks better than strips of paper. One that would lose more than a tenth is shown whole.
+ */
+fun trimmed(width: Int, height: Int, toWidth: Int, toHeight: Int): Pair<Int, Int> {
+  val wide = min(width, (height.toDouble() * toWidth / toHeight).roundToInt())
+  val high = min(height, (width.toDouble() * toHeight / toWidth).roundToInt())
+  return if (wide * 10L < width * 9L || high * 10L < height * 9L) width to height else wide to high
 }
 
 private fun add(row: IntArray, weight: Int, sum: IntArray) {

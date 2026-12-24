@@ -7,8 +7,10 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Log
 import android.util.Size
+import androidx.core.util.AtomicFile
 import java.io.Closeable
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
@@ -37,12 +39,12 @@ class Volume(val pages: List<Page>, file: File) : Closeable {
     (if (shapes.isEmpty()) 2.0 / 3 else shapes[shapes.size / 2]).coerceIn(0.5, 1.0)
   }
 
-  /** Always gives a picture: a page that can't be read becomes one that says so. A wide page is two leaves wide. */
+  /** Always gives a picture: a page that can't be read becomes one that says so. A wide page is two leaves wide. The first is the cover. */
   fun page(index: Int, leafWidth: Int, leafHeight: Int, quick: Boolean): Pixels {
     val page = pages[index]
     val width = if (page.wide) leafWidth * 2 else leafWidth
     return try {
-      decodePage(cbz.read(page.entry), width, leafHeight, quick)
+      decodePage(cbz.read(page.entry), width, leafHeight, quick, cover = index == 0)
     } catch (e: NotAPage) {
       brokenPage(width, leafHeight, index, "It is ${e.message}.")
     } catch (_: OutOfMemoryError) {
@@ -63,16 +65,38 @@ class Volume(val pages: List<Page>, file: File) : Closeable {
  *     books/<id>/book.json   its pages in reading order, so a later change to the sorting can't move a saved place
  *     books/<id>/cover.png   the cover at shelf size
  *
+ * Beside them lies library.json, which is Blood's: what is on the shelf, and the place in each book.
  * Kept out of Android's backup, which gives up on the whole app above 25 MB.
  */
 class Library private constructor(private val context: Context) {
+  private val shelf = AtomicFile(File(context.noBackupFilesDir, "library.json"))
   private val home = File(context.noBackupFilesDir, "books").apply {
     mkdirs()
-    listFiles { f -> f.name.startsWith(".") }?.forEach { it.deleteRecursively() } // imports that never finished
+    listFiles { f -> f.name.startsWith(".") }?.forEach { it.deleteRecursively() } // imports and removals that never finished
   }
 
   /** What the cover paths start from: "file:///…/books/". */
   val root = "${Uri.fromFile(home)}/"
+
+  /** What Blood saved last, or "" if it never did. Any other trouble is thrown, so that nobody saves over a file that is only unreadable now. */
+  @Synchronized fun load(): String = try {
+    shelf.readFully().decodeToString()
+  } catch (missing: FileNotFoundException) {
+    if (shelf.baseFile.exists()) throw missing
+    ""
+  }
+
+  /** Replaces the file in one step, so a kill at any moment leaves the old one or the new one. */
+  @Synchronized fun save(text: String) {
+    val file = shelf.startWrite()
+    try {
+      file.write(text.toByteArray())
+    } catch (e: IOException) {
+      shelf.failWrite(file)
+      throw e
+    }
+    shelf.finishWrite(file)
+  }
 
   /** Copies a book in and says what the shelf needs to know about it. A book that is already here stays as it was. */
   fun add(from: Uri, coverWidth: Int): JSONObject {
@@ -99,8 +123,11 @@ class Library private constructor(private val context: Context) {
 
   fun list() = JSONArray(home.listFiles { f -> !f.name.startsWith(".") }.orEmpty().mapNotNull(::summary))
 
+  /** The folder goes out of sight in one step first, so a kill halfway can't bring half a book back. */
   fun remove(id: String) {
-    folder(id).deleteRecursively()
+    val gone = File(home, ".${UUID.randomUUID()}")
+    synchronized(this) { folder(id).renameTo(gone) }
+    gone.deleteRecursively()
   }
 
   fun open(id: String): Volume {

@@ -128,6 +128,13 @@ class FilesTest {
     assertEquals(127.5, shrunk { x, y -> if ((x + y) % 2 == 0) 255 else 0 }.average(), 1.0)
   }
 
+  @Test fun `a cover loses its edges, unless they are too much of it`() {
+    assertEquals(939 to 1476, trimmed(984, 1476, 687, 1080)) // volume 100, whose pages are narrower than its cover
+    assertEquals(780 to 1170, trimmed(780, 1200, 720, 1080))
+    assertEquals(780 to 1200, trimmed(780, 1200, 702, 1080))
+    assertEquals(1000 to 1000, trimmed(1000, 1000, 687, 1080))
+  }
+
   @Test(timeout = 5000) fun `the newest list goes first`() {
     val gate = Semaphore(0)
     val started = LinkedBlockingQueue<Want>()
