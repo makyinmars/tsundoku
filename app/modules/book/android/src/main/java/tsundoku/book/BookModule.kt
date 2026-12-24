@@ -11,6 +11,9 @@ class BookValue : Record {
   @Field val book: Int = 0
   /** The leaf to open it at. */
   @Field val place: Int = 0
+  @Field val leaves: Int = 24
+  /** How many times as high as wide its pages are. */
+  @Field val tall: Double = 1.5
   /** Bars with buttons lie over the open book. */
   @Field val menus: Boolean = false
   @Field val paper: Int = 0

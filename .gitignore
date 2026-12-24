@@ -37,3 +37,7 @@ __pycache__/
 
 # This project's own emulator
 /.avd/
+
+# Recordings, which the device tool sometimes leaves here
+*.mp4
+recording-*.json

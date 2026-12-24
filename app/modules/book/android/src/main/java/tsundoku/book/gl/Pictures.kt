@@ -12,6 +12,7 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.util.Log
 import tsundoku.book.Egl
+import java.io.File
 import java.util.concurrent.Executors
 import kotlin.math.max
 import kotlin.math.min
@@ -87,7 +88,7 @@ class Pictures(private val assets: AssetManager, private val arrived: () -> Unit
         picture.recycle()
         // The drawing thread may use the name only once the GPU has really finished the picture.
         val done = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0)
-        glClientWaitSync(done, GL_SYNC_FLUSH_COMMANDS_BIT, 1_000_000_000)
+        while (glClientWaitSync(done, GL_SYNC_FLUSH_COMMANDS_BIT, 1_000_000_000) == GL_TIMEOUT_EXPIRED) Log.w("tsundoku", "$name: the GPU takes its time")
         glDeleteSync(done)
         ui.post {
           if (born == life) if (made == round && textures[name] == 0) {
@@ -114,7 +115,7 @@ class Pictures(private val assets: AssetManager, private val arrived: () -> Unit
   fun ready(names: List<String>) = names.all { (textures[it] ?: 0) != 0 }
 
   private fun decode(name: String, w: Int, h: Int): Bitmap = try {
-    ImageDecoder.decodeBitmap(ImageDecoder.createSource(assets, name)) { decoder, _, _ ->
+    ImageDecoder.decodeBitmap(if (name.startsWith("/")) ImageDecoder.createSource(File(name)) else ImageDecoder.createSource(assets, name)) { decoder, _, _ ->
       decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
       decoder.setTargetSize(w, h)
     }

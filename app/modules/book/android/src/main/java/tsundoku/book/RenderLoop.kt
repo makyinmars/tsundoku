@@ -29,6 +29,8 @@ class RenderLoop(private val view: TextureView, private val scene: Scene, privat
   private val choreographer = Choreographer.getInstance()
   private var egl: Egl? = null
   private var waiting = false
+  /** The next refresh has something to draw. */
+  private var busy = false
 
   /** For a new surface, and for the same one at a new size. */
   fun start(texture: SurfaceTexture, width: Int, height: Int) {
@@ -56,6 +58,7 @@ class RenderLoop(private val view: TextureView, private val scene: Scene, privat
   }
 
   private fun next() {
+    busy = true
     if (waiting || egl == null) return
     waiting = true
     choreographer.postFrameCallback(this)
@@ -68,14 +71,14 @@ class RenderLoop(private val view: TextureView, private val scene: Scene, privat
 
   override fun doFrame(nanos: Long) {
     val egl = egl ?: return
-    choreographer.postFrameCallback(this)            // before the work: a slow frame then costs one refresh, not two
-    val taken = view.surfaceTexture?.timestamp ?: 0  // the frame the window has, named by the refresh it was drawn for
-    val began = System.nanoTime()
-    if (!scene.draw(nanos)) rest()
+    log.look(view.surfaceTexture?.timestamp ?: 0)
+    if (!busy) return rest()
+    choreographer.postFrameCallback(this) // before the work: a slow frame then costs one refresh, not two
+    busy = scene.draw(nanos)
     val result = egl.swap(nanos)
     if (result != EGL14.EGL_SUCCESS) Log.e("tsundoku", "eglSwapBuffers 0x%x".format(result))
     takeNow()
-    log.frame(nanos, taken, began, System.nanoTime())
+    log.drawn(nanos, System.nanoTime())
     scene.shown()
   }
 

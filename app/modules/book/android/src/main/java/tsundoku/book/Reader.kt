@@ -15,6 +15,7 @@ import tsundoku.book.motion.Pace
 import tsundoku.book.motion.Paper
 import tsundoku.book.motion.Picture
 import tsundoku.book.motion.Slot
+import java.io.File
 import kotlin.math.min
 
 private val PAPERS = listOf(Paper(lag = 0.06, rest = 0.55, twist = 0.4), Paper(), Paper(lag = 0.025, rest = 0.15, twist = 0.1))
@@ -23,8 +24,9 @@ private val PACES = listOf(Pace(), Pace(hold = 0.5), Pace(hold = 0.5, slow = 0.7
 /** PROTOTYPE for gate 3: the book, its pictures and the frame log. Everything here runs on the UI thread. */
 class Reader(
   assets: AssetManager,
+  private val files: File?,
   private val log: FrameLog,
-  /** How often the screen refreshes, in Hz. Some screens slow down at rest, so ask while something moves. */
+  /** How often the screen refreshes, in Hz. */
   private val rate: () -> Double,
   wake: () -> Unit,
   private val say: (String) -> Unit,
@@ -35,9 +37,16 @@ class Reader(
   private val smooth = Smooth()
   private val pictures = Pictures(assets, wake)
   private val picture = Picture()
+  private var wide = 0
+  private var high = 0
+  private var tall = 1.5
   private var before = 0L
   private var cover = ""
+  /** The picture of each page, or null for plain paper. */
+  private var page: (Int) -> String? = { null }
   private var run = ""
+  /** A book is out whose first pages have not come yet. */
+  private var missing = false
   private val after = ArrayList<() -> Unit>()
 
   /** A frame with the copy of the cover in it has been handed over. */
@@ -54,11 +63,33 @@ class Reader(
 
   fun open(value: BookValue, slot: Slot, copy: Bitmap?, slop: Double) {
     if (book.away) return
-    cover = "proto/cover-%02d.jpg".format(value.book)
+    find(value.book)
     pictures.lend(copy)
     book.slop = slop
-    book.open(slot, LEAVES, value.place)
+    room(value.tall)
+    book.open(slot, value.leaves, value.place)
+    missing = true
     begin("opening")
+  }
+
+  /** Real volumes lie in the app's folder on the device, put there by scripts/real-book.py. The drawn ones come with the app. */
+  private fun find(number: Int) {
+    val folder = File(files, "real/%02d".format(number))
+    val there = folder.list()?.toHashSet()
+    if (there == null) {
+      cover = "proto/cover-%02d.jpg".format(number)
+      page = { "proto/page-%02d.jpg".format(it) }
+    } else {
+      cover = "$folder/000.jpg"
+      page = { i -> "%03d.jpg".format(i).takeIf { it in there }?.let { "$folder/$it" } }
+    }
+  }
+
+  private fun room(tall: Double) {
+    this.tall = tall
+    if (wide == 0) return // no surface yet
+    book.room(wide, high, tall)
+    pictures.size(book.pageWide, book.pageTall)
   }
 
   fun close() {
@@ -73,22 +104,17 @@ class Reader(
 
   fun touch(change: Book.() -> Unit) {
     book.change()
-    begin("turning")
+    if (run == "") begin("turning") // a touch while the book opens or closes belongs to that
   }
 
   private fun begin(name: String) {
-    if (run == "opening" && name == "turning") return
-    if (run != name) finish()
     run = name
-    log.begin()
+    log.begin(name)
   }
 
   private fun finish() {
-    log.end(run, rate())?.let {
-      Log.i("tsundoku", it)
-      after.add { say("""{"Frames":{"text":"$it"}}""") }
-    }
     run = ""
+    log.end()
   }
 
   override fun created() {
@@ -99,8 +125,9 @@ class Reader(
   override fun resized(width: Int, height: Int) {
     GLES30.glViewport(0, 0, width, height)
     smooth.resized(width, height)
-    book.room(width, height, 1.5)
-    pictures.size(book.pageWide, book.pageTall)
+    wide = width
+    high = height
+    room(tall)
   }
 
   override fun draw(nanos: Long): Boolean {
@@ -108,7 +135,12 @@ class Reader(
     val urgent = book.urgent().mapNotNull(::name)
     // A page answers the finger in the very first frame. The opening begins with the cover still in its slot.
     val dt = if (before != 0L) min((nanos - before) / 1e9, 0.05) else if (run == "opening") 0.0 else 1 / rate()
-    val moving = book.advance(dt, nanos / 1e9, pictures.ready(urgent))
+    val ready = pictures.ready(urgent)
+    if (ready && missing) {
+      missing = false
+      Log.i("tsundoku", "pages there ${SystemClock.uptimeMillis() - tapped} ms after the touch")
+    }
+    val moving = book.advance(dt, nanos / 1e9, ready)
     book.draw(picture)
     smooth.draw { painter.draw(picture, book.mirror < 0, ::texture) }
     if (book.away && !copied) after.add {
@@ -138,12 +170,8 @@ class Reader(
   private fun name(face: Face): String? = when (face) {
     Face.Cover -> cover
     Face.Inside -> null
-    is Face.Page -> "proto/page-%02d.jpg".format(face.index)
+    is Face.Page -> page(face.index)
   }
 
   private fun texture(face: Face) = if (face == Face.Cover) pictures.cover(cover, book.small) else pictures.texture(name(face))
-
-  private companion object {
-    const val LEAVES = 24
-  }
 }

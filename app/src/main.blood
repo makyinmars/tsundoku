@@ -7,12 +7,12 @@ pub struct State {
     book: u32 = 0
     closing: bool = false
     /// Leaves already turned in each book.
-    places: Vec<u32> = [9, 9, 0, 3, 23, 24, 12, 9, 9, 9, 9, 9, 9, 9]
+    places: Vec<u32> = [9, 9, 0, 3, 23, 24, 12, 9, 9, 9, 9, 9, 9, 9, 23, 20, 37]
     menus: bool = false
     /// How far down the status bar reached when a book was opened. It hides while reading, and the shelf must not move.
     bar: f32 = 0.0
     paper: u64 = 1
-    pace: u64 = 0
+    pace: u64 = 1
 }
 
 @derive(Eq)
@@ -26,9 +26,31 @@ pub enum Msg {
 
 /// What the book view tells us.
 @derive(Eq, std.Json)
-pub enum Said { Turned { place: u32 }, Middle, Closed, Frames { text: str }, Unknown }
+pub enum Said { Turned { place: u32 }, Middle, Closed, Unknown }
 
-const BOOKS: u32 = 14
+/// Books drawn by a script, with a number on every page. Real volumes stand before them and have the numbers after theirs.
+const DRAWN: u32 = 14
+const REAL: u32 = 3
+const BOOKS: u32 = 16 // two full rows on a phone, so the last drawn one stays away
+
+priv fn number(place: u32) -> u32 { if place < REAL { DRAWN + 1 + place } else { place + 1 - REAL } }
+
+/// What scripts/real-book.py said about the three volumes.
+struct Volume {
+    name: str
+    leaves: u32 = 24
+    /// How many times as high as wide its pages are.
+    tall: f32 = 1.5
+}
+
+priv fn volume(book: u32) -> Volume {
+    match book {
+        15 => Volume { name: "Volume 1", leaves: 103, tall: 1.5385 }
+        16 => Volume { name: "Volume 22", leaves: 103, tall: 1.5 }
+        17 => Volume { name: "Volume 100", leaves: 105, tall: 1.5711 }
+        _ => Volume { name: "Test $book" }
+    }
+}
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
@@ -51,7 +73,6 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
                 s.book = 0
                 s.closing = false
             }
-            .Frames { text } => cmds.log(text)
             .Unknown => ()
         }
     }
@@ -91,17 +112,19 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
     v.col("page", native.Style { flex: 1.0, background: PAPER }) { v =>
         v.text("title", "Tsundoku", native.Style { position: .Absolute, left: g.left, top: g.top - 42.0, font_size: 26.0, weight: .Bold, color: INK })
         for i in 0..BOOKS {
-            let book = i + 1
+            let book = number(i)
+            let volume = volume(book)
+            let wide = (g.tall / volume.tall).floor()
             let left = g.left + (i % g.across).to_f32() * (g.wide + g.gap)
             let top = g.top + (i / g.across).to_f32() * (g.tall + g.line)
             v.col("book$book", native.Style { position: .Absolute, left, top, width: g.wide }) { v =>
                 v.on_press(.Open(book, bar))
                 // The book view looks for this name, and for exactly this rectangle.
-                v.col("cover", native.Style { width: g.wide, height: g.tall }) { v =>
+                v.col("cover", native.Style { width: wide, height: g.tall, margin_left: ((g.wide - wide) / 2.0).floor() }) { v =>
                     v.set_str(v.parent(), native.K_NATIVE_ID, "cover-$book")
                     v.image("image", "asset:covers/${two(book)}.jpg", .Stretch, native.Style { flex: 1.0 })
                 }
-                v.lines("name", "Test $book", 1, native.Style { margin_top: 5.0, font_size: 13.0, color: INK.fade(0.7) })
+                v.lines("name", volume.name, 1, native.Style { margin_top: 5.0, font_size: 13.0, color: INK.fade(0.7) })
             }
         }
         v.custom("reader", "ViewManagerAdapter_Book", s.value(), FILL) { move data => .Said(read(data)) }
@@ -115,14 +138,15 @@ priv fn State.place(s: State) -> u32 { if s.book == 0 { 0 } else { s.places[s.bo
 
 priv fn State.value(s: State) -> str {
     let book = if s.closing { 0 } else { s.book }
-    "{\"book\":$book,\"place\":${s.place()},\"menus\":${s.menus},\"paper\":${s.paper},\"pace\":${s.pace}}"
+    let volume = volume(s.book)
+    "{\"book\":$book,\"place\":${s.place()},\"leaves\":${volume.leaves},\"tall\":${volume.tall},\"menus\":${s.menus},\"paper\":${s.paper},\"pace\":${s.pace}}"
 }
 
 priv fn menus(s: State, mut v: native.View<Msg>) {
     let bar = native.Style { position: .Absolute, left: v.env.left + 24.0, right: 24.0, padding: 10.0, radius: 14.0, background: INK, gap: 10.0 }
     v.row("top", native.Style { top: 34.0, justify: .Between, ..bar }) { v =>
         v.button("close", "Close the book", .Close, chip(false))
-        v.text("place", "Leaf ${s.place()} of 24", native.Style { color: native.WHITE, font_size: 15.0 })
+        v.text("place", "${volume(s.book).name}, leaf ${s.place()} of ${volume(s.book).leaves}", native.Style { color: native.WHITE, font_size: 15.0 })
     }
     v.row("bottom", native.Style { bottom: 14.0, wrap: true, ..bar }) { v =>
         v.text("paper", "Paper", native.Style { color: native.WHITE.fade(0.7), font_size: 14.0 })

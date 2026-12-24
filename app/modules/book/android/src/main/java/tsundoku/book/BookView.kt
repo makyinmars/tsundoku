@@ -32,8 +32,11 @@ class BookView(context: Context, appContext: AppContext) :
   ExpoView(context, appContext), TextureView.SurfaceTextureListener, ReactPointerEventsView {
   private val onMessage by EventDispatcher<Map<String, Any>>()
   private val texture = TextureView(context)
-  private val log = FrameLog(context.getExternalFilesDir(null)?.let { File(it, "frames.csv") })
-  private val reader = Reader(context.assets, log, { (display?.refreshRate ?: 60f).toDouble() }, { loop.post {} }, ::say, ::home)
+  private val files = context.getExternalFilesDir(null)
+  /** Some screens slow down at rest, so ask while something moves. */
+  private val rate = { (display?.refreshRate ?: 60f).toDouble() }
+  private val log = FrameLog(files?.let { File(it, "frames.csv") }, rate)
+  private val reader = Reader(context.assets, files, log, rate, { loop.post {} }, ::say, ::home)
   private val loop: RenderLoop = RenderLoop(texture, reader, log)
   private var asked = BookValue()
   private var finger = NONE

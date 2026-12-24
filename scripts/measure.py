@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Opens and closes a book again and again, turns pages in between, and says how many frames came late.
 
-  scripts/measure.py [adb serial] [--openings 10] [--turns 5] [--tool path/to/agent-device]
+  scripts/measure.py [adb serial] [--openings 10] [--turns 5] [--book "Test 1"] [--tool path/to/agent-device]
 
-The app must be installed. Taps go through adb, or through agent-device if --tool names it. The app itself counts the
-frames (FrameLog.kt): for each one, how many refreshes after the last one the window took it.
+The app must be installed. Taps go through adb, or through agent-device if --tool names it. The app itself notes for every
+frame whether the window took it (FrameLog.kt). This counts how many refreshes lie between two that it took, from the first
+frame of a movement to the last. A run that is missing, for example because the book was at its end, makes the result count
+for nothing.
 """
 import argparse, json, os, re, subprocess, sys, threading, time
 
@@ -16,7 +18,8 @@ args.add_argument("serial", nargs="?")
 args.add_argument("--openings", type=int, default=10)
 args.add_argument("--turns", type=int, default=5, help="page turns after each opening")
 args.add_argument("--tool", help="agent-device, for an emulator that others watch")
-args.add_argument("--cover", help="x,y of the first book on the shelf, if it should not be looked up")
+args.add_argument("--book", default="Test 1", help="the title under its cover")
+args.add_argument("--cover", help="x,y of that cover, if the title can't be looked up because agent-device reads the screen")
 o = args.parse_args()
 adb = [os.path.join(os.environ.get("ANDROID_HOME", os.path.expanduser("~/Library/Android/sdk")), "platform-tools/adb")]
 if o.serial: adb += ["-s", o.serial]
@@ -44,19 +47,18 @@ def swipe(x1, y1, x2, y2, ms):
 def back(): tool("back") if o.tool else shell("input", "keyevent", "BACK")
 
 
-def first_cover():
+def cover_of(book):
     file = "/data/local/tmp/window.xml"
     shell("uiautomator", "dump", file)
-    name = re.search(r'text="Test 1"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell("cat", file))
+    name = re.search(rf'text="{re.escape(book)}"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell("cat", file))
     shell("rm", file)
-    if not name: sys.exit("The shelf is not on screen. Start the app first.")
+    if not name: sys.exit(f"{book} is not on screen. Start the app first.")
     return (int(name[1]) + int(name[3])) // 2, int(name[2]) - 150
 
 
-cover = tuple(map(int, o.cover.split(","))) if o.cover else first_cover()
+cover = tuple(map(int, o.cover.split(","))) if o.cover else cover_of(o.book)
 high, wide = sorted(map(int, re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1]))  # the app is always held sideways
 near, far, middle = round(wide / 2 - high * 0.55), round(wide / 2 + high * 0.55), round(high * 0.62)
-
 
 
 def period(): return int(shell("dumpsys", "SurfaceFlinger", "--latency").split()[0])
@@ -74,7 +76,6 @@ pull.join()
 back()
 time.sleep(1)
 
-subprocess.run([*adb, "logcat", "-c"])
 shell("rm", "-f", LOG)
 began = time.time()
 for _ in range(o.openings):
@@ -92,24 +93,22 @@ for _ in range(o.openings):
     back()
     time.sleep(0.6)
 
-said = re.findall(r"tsundoku: (opening|turning|closing): (\d+) frames", subprocess.run([*adb, "logcat", "-d", "-s", "tsundoku:I"], capture_output=True, text=True).stdout)
 runs = {}
 for line in shell("cat", LOG).split():
-    run, refresh, taken = map(int, line.split(","))
-    runs.setdefault(run, []).append((refresh, taken))
-if len(said) != len(runs): print(f"careful: {len(said)} runs in the log, {len(runs)} in the file")
+    kind, run, refresh, taken = line.split(",")
+    runs.setdefault((kind, run), []).append((int(refresh), taken == "1"))
 rest = period()
 if rest != moving: print(f"careful: the display does {1e9 / rest:.1f} Hz at rest")
 
 total = {}
-for (kind, _), frames in zip(said, runs.values()):
-    marks = [frames[0][0]] + [b[0] for a, b in zip(frames, frames[1:]) if a[1] != b[1]]
-    gaps = [round((b - a) / moving) for a, b in zip(marks, marks[1:])]
-    lost = round((frames[-1][0] - marks[-1]) / moving)
+for (kind, _), frames in runs.items():
+    shown = [refresh for refresh, taken in frames if taken]
+    # From the refresh before the first frame to the last frame. If the window never took that one, it came later still.
+    marks = [frames[0][0] - moving, *shown, *([] if frames[-1][1] else [frames[-1][0] + moving])]
     row = total.setdefault(kind, {"runs": 0, "gaps": []})
     row["runs"] += 1
-    row["gaps"] += gaps + [lost] * (lost > 1)
-print(f"{o.openings} openings and {o.openings * o.turns} page turns in {time.time() - began:.0f} s")
+    row["gaps"] += [round((b - a) / moving) for a, b in zip(marks, marks[1:])]
+print(f"{o.openings} openings of {o.book} and {o.openings * o.turns} page turns in {time.time() - began:.0f} s")
 print(f"The display does {1e9 / moving:.1f} Hz while a page moves.")
 print(f"{'':10}{'runs':>6}{'frames':>8}{'one refresh':>13}{'two':>6}{'longer':>8}{'longest':>9}")
 every = [g for row in total.values() for g in row["gaps"]]
@@ -117,5 +116,9 @@ for kind, row in [*total.items(), ("all", {"runs": len(runs), "gaps": every})]:
     g = row["gaps"]
     one, two = sum(x <= 1 for x in g), sum(x == 2 for x in g)
     print(f"{kind:10}{row['runs']:6}{len(g):8}{100 * one / len(g):12.2f}%{two:6}{len(g) - one - two:8}{max(g):9}")
+wanted = {"opening": o.openings, "turning": o.openings * o.turns, "closing": o.openings}
+missing = {kind: n - total.get(kind, {"runs": 0})["runs"] for kind, n in wanted.items() if total.get(kind, {"runs": 0})["runs"] != n}
+if missing: sys.exit(f"INCOMPLETE: runs missing {missing}")
 good = sum(x <= 1 for x in every) >= 0.95 * len(every) and max(every) <= 2
 print("PASS" if good else "FAIL", "(at least 95% one refresh after the last, none longer than two)")
+sys.exit(not good)

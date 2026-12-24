@@ -13,7 +13,7 @@ test "opening, turning, menus and closing" {
     let t = open()
     assert shown(t).contains("\"book\":0,")
     t.tap("page/book2")
-    assert shown(t).contains("\"book\":2,\"place\":9")
+    assert shown(t).contains("\"book\":2,\"place\":9,\"leaves\":24,\"tall\":1.5,")
     t.tap("page/book3")
     assert t.app.state.book == 2
     t.message("page/reader", "{\"Turned\":{\"place\":12}}")
