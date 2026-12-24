@@ -45,6 +45,7 @@ pub enum Msg {
     Open(str)
     Close
     Start
+    Restart
     Direction(bool)
     Shift(bool)
     Said(Said)
@@ -121,6 +122,13 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         }
         .Close => { shelf.open = .None }
         .Start => {
+            let .Some(at) = shelf.library.at(shelf.open ?? "") else { return }
+            cmds.ask("Go to the start?", "Your place in this book, page ${shelf.library.books[at].page + 1}, is forgotten.", [
+                native.Choice { label: "Stay", msg: .Dismiss, cancel: true }
+                native.Choice { label: "Go to the start", msg: .Restart, danger: true }
+            ])
+        }
+        .Restart => {
             shelf.go += 1
             shelf.change_open(mut cmds) { b => b.page = 0 }
         }

@@ -104,16 +104,22 @@ test "another cover opens another book, without its menus" {
     assert !t.has("page/top")
 }
 
-test "going to the start is an order each time" {
+test "going to the start asks first, and is an order each time" {
     let t = shelved(2)
     t.tap("page/shelf/0/covers/b1")
     t.message("page/book", "{\"Middle\":{\"book\":\"b1\"}}")
     t.tap("page/bottom/start")
+    assert t.called("alert", "ask").contains("page 29, is forgotten")
+    t.reply("alert", 0, "")
+    assert shown(t).starts_with("{\"book\":\"b1\",\"page\":28,\"go\":0")
+    t.tap("page/bottom/start")
+    t.reply("alert", 1, "")
     assert shown(t).starts_with("{\"book\":\"b1\",\"page\":0,\"go\":1")
     t.message("page/book", "{\"At\":{\"book\":\"b1\",\"page\":1}}")
     assert shown(t).starts_with("{\"book\":\"b1\",\"page\":1,\"go\":1")
     t.message("page/book", "{\"At\":{\"book\":\"b1\",\"page\":4}}")
     t.tap("page/bottom/start")
+    t.reply("alert", 1, "")
     assert shown(t).starts_with("{\"book\":\"b1\",\"page\":0,\"go\":2")
 }
 

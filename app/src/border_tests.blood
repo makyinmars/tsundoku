@@ -11,6 +11,7 @@ test "what Blood says to the book view" {
     t.tap("page/bottom/ltr")
     t.tap("page/bottom/shift")
     t.tap("page/bottom/start")
+    t.reply("alert", 1, "")
     assert shown(t) == "{\"book\":\"b2\",\"page\":0,\"go\":1,\"rtl\":false,\"shift\":true,\"menus\":true}"
     t.tap("page/top/close")
     assert shown(t) == "{}"
