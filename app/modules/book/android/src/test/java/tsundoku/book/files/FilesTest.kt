@@ -7,7 +7,12 @@ import java.util.Random
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.CRC32
+import kotlin.concurrent.thread
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -70,6 +75,11 @@ class FilesTest {
     assertEquals(hex, picture == "yes", startsLikePicture(bytes, bytes.size))
   }
 
+  @Test fun `hidden files and what a Mac adds are no pictures`() {
+    val pictures = listOf("a/1.JPG", "2.jpeg", "3.webp")
+    assertEquals(pictures, (pictures + listOf("a/._1.jpg", "__MACOSX/a/1.jpg", "ComicInfo.xml", "jpg")).filter(::isPicture))
+  }
+
   @Test fun `an id depends on the pages alone`() {
     val pages = listOf(entry("a", 0x1234abcd, 10), entry("b", 0xff, 20))
     assertEquals("3078f15da23ebf1de7fb665e72c397d2", idOf(pages))
@@ -97,6 +107,20 @@ class FilesTest {
 
   @Test fun `awkward archives give what they hold`() {
     assertEquals(File(cases, "zips.txt").readText(), fixtures().listFiles()!!.sortedBy { it.name }.joinToString("", transform = ::told))
+  }
+
+  @Test fun `the first bytes can be read alone`() = Cbz(File(fixtures(), "plain.cbz")).use { cbz ->
+    for (e in cbz.entries()) {
+      val c = cbz.read(e, 32)
+      assertTrue("${c.length} of the ${e.size} bytes of ${e.name}", c.length < e.size && !c.whole && startsLikePicture(c.bytes, c.length))
+    }
+  }
+
+  @Test fun `several threads read at once`() = Cbz(File(fixtures(), "plain.cbz")).use { cbz ->
+    val entries = cbz.entries()
+    val wrong = AtomicInteger()
+    List(4) { thread { repeat(3000) { if (runCatching { cbz.read(entries[it % 3]).whole }.getOrNull() != true) wrong.incrementAndGet() } } }.forEach { it.join() }
+    assertEquals(0, wrong.get())
   }
 
   @Test fun `random damage never gives an unexpected error`() {
@@ -129,11 +153,37 @@ class FilesTest {
     assertEquals(127.5, shrunk { x, y -> if ((x + y) % 2 == 0) 255 else 0 }.average(), 1.0)
   }
 
+  /** The same filter written down as plainly as possible, and the picture somewhere inside a larger one, as in the book. */
+  @Test fun `every pixel counts for what it is worth`() {
+    fun weights(from: Int, to: Int) = List(to) { i ->
+      val scale = from.toDouble() / to
+      val far = List(from) { (it + 0.5 - (i + 0.5) * scale) / maxOf(1.0, scale) }
+      val raw = far.map { if (abs(it) >= 3) 0.0 else if (abs(it) < 1e-9) 1.0 else 3 * sin(PI * it) * sin(PI * it / 3) / (PI * it * PI * it) }
+      raw.map { it / raw.sum() }
+    }
+    val random = Random(5)
+    for ((fromWidth, fromHeight) in listOf(70 to 100, 24 to 36, 24 to 100, 9 to 14, 2 to 3)) for (step in listOf(1, 4)) {
+      val from = List(minOf(step, 3)) { List(fromHeight) { IntArray(fromWidth) { if (random.nextBoolean()) 255 else random.nextInt(256) } } }
+      val stride = 30 * step
+      val out = ByteBuffer.wrap(ByteArray(40 * stride) { 77 })
+      shrink({ y, into -> from.forEachIndexed { c, plane -> plane[y].copyInto(into[c]) } }, step == 1, fromWidth, fromHeight, 24, 36, out, stride, 2 * stride + 3 * step)
+      val across = weights(fromWidth, 24)
+      val down = weights(fromHeight, 36)
+      for (y in 0 until 40) for (x in 0 until 30) for (c in 0 until step) {
+        val inside = y in 2..37 && x in 3..26
+        val want = if (!inside) 77.0 else if (c == 3) 255.0 else
+          down[y - 2].withIndex().sumOf { (v, share) -> share * across[x - 3].withIndex().sumOf { (u, part) -> part * from[c][v][u] } }.coerceIn(0.0, 255.0)
+        assertEquals("$fromWidth x $fromHeight, byte $c at $x, $y", want, (out.get(y * stride + x * step + c).toInt() and 255).toDouble(), 1.0)
+      }
+    }
+  }
+
   @Test fun `a cover loses its edges, unless they are too much of it`() {
     assertEquals(939 to 1476, trimmed(984, 1476, 687, 1080)) // volume 100, whose pages are narrower than its cover
     assertEquals(780 to 1170, trimmed(780, 1200, 720, 1080))
     assertEquals(780 to 1200, trimmed(780, 1200, 702, 1080))
     assertEquals(1000 to 1000, trimmed(1000, 1000, 687, 1080))
+    assertEquals(780 to 1400, trimmed(780, 1400, 720, 1080))
   }
 
   @Test(timeout = 5000) fun `the newest list goes first`() {
@@ -164,5 +214,45 @@ class FilesTest {
       Thread.sleep(50)
       assertEquals(null, got.poll())
     }
+  }
+
+  @Test(timeout = 5000) fun `a page that comes back is loaded again`() {
+    val got = LinkedBlockingQueue<Int>()
+    PageLoader(2, {}, { page, _ -> got += page }).use { loader ->
+      for (page in listOf(1, 2, 1)) {
+        loader.want(listOf(page))
+        assertEquals(page, got.take())
+      }
+    }
+  }
+
+  @Test(timeout = 5000) fun `every worker wakes up for a new list, and one that finds nothing in it waits on`() {
+    val gate = Semaphore(0)
+    val started = LinkedBlockingQueue<Int>()
+    PageLoader(2, { started += it; gate.acquire() }, { _, _ -> }).use { loader ->
+      repeat(20) { round ->
+        val pages = if (round % 2 == 0) setOf(round) else setOf(round, round + 100)
+        Thread.sleep(5) // both wait now
+        loader.want(pages.toList())
+        assertEquals(pages, List(pages.size) { started.take() }.toSet())
+        gate.release(pages.size)
+      }
+    }
+  }
+
+  @Test(timeout = 5000) fun `after it is closed no page comes and its threads end`() {
+    val gate = Semaphore(0)
+    val threads = LinkedBlockingQueue<Thread>()
+    val got = LinkedBlockingQueue<Int>()
+    val loader = PageLoader(2, { threads += Thread.currentThread(); gate.acquire() }, { page, _ -> got += page })
+    loader.want(listOf(1, 2))
+    val both = List(2) { threads.take() }
+    gate.release()
+    got.take() // this worker waits for work now, and the other one is still at it
+    Thread.sleep(5)
+    loader.close()
+    gate.release()
+    both.forEach { it.join() }
+    assertEquals(null, got.poll())
   }
 }

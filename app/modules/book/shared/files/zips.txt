@@ -2,6 +2,9 @@ bad_crc.cbz
   1.png | 150 bytes c8774988
   2.png | 158 bytes ea707665 damaged
   3.png | 163 bytes 38dd84ab
+between.cbz
+  1.png | 150 bytes c8774988
+  2.png | 158 bytes ea707665
 bomb_40mb.cbz
   1.png | 150 bytes c8774988
   2.png | 41943040 bytes feeb63ea
@@ -23,6 +26,8 @@ duplicates.cbz
   002.png | 163 bytes 38dd84ab
 empty.cbz
   refused: This file is empty or damaged beyond reading.
+endless.cbz
+  1.png | 150 bytes c8774988
 half_directory.cbz
   000.png | 150 bytes c8774988
   001.png | 158 bytes ea707665
@@ -54,6 +59,9 @@ no_directory_descriptors.cbz
 no_extension.cbz
   page one | 150 bytes c8774988
   page two | 158 bytes ea707665
+notes.cbz
+  1.png | 150 bytes c8774988
+  2.png | 158 bytes ea707665
 nul_name.cbz
   001\0.png | 150 bytes c8774988
   002.png | 158 bytes ea707665
@@ -91,6 +99,8 @@ prefix.cbz
   2.png | 158 bytes ea707665
 really_7z.cbz
   refused: This is a 7-Zip archive with a different name. Only ZIP archives open.
+really_pdf.cbz
+  refused: This is a PDF with a different name.
 really_rar.cbz
   refused: This is a RAR archive with a different name. Only ZIP archives open.
 sjis.cbz
@@ -102,11 +112,22 @@ sjis_digits.cbz
   漫画 第2話.png | 150 bytes c8774988
   漫画 第10話.png | 158 bytes ea707665
   漫画 第1話.png | 163 bytes 38dd84ab
+torn_directory.cbz
+  000.png | 150 bytes c8774988
+  001.png | 158 bytes ea707665
+  002.png | 163 bytes 38dd84ab
+  003.png | 173 bytes f6fd49a9
+  004.png | 176 bytes 1530d339
+  005.png | 182 bytes dc3f02f8
+torn_page.cbz
+  1.png | 150 bytes c8774988
+  2.png | 100 bytes ee5f1d1c damaged
 trailing_junk.cbz
   1.png | 150 bytes c8774988
   2.png | 158 bytes ea707665
 unicode_extra.cbz
   第3話/001.png | 150 bytes c8774988
+  002.png | 150 bytes c8774988
 utf8_flag.cbz
   表紙.png | 150 bytes c8774988
   002.png | 158 bytes ea707665
@@ -116,6 +137,10 @@ utf8_noflag.cbz
 zero_bytes.cbz
   refused: This file is empty.
 zip64.cbz
+  000.png | 150 bytes c8774988
+  001.png | 158 bytes ea707665
+  002.png | 163 bytes 38dd84ab
+zip64_prefix.cbz
   000.png | 150 bytes c8774988
   001.png | 158 bytes ea707665
   002.png | 163 bytes 38dd84ab

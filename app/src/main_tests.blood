@@ -38,6 +38,7 @@ test "nothing is there before the library was read" {
     assert !t.has("page/problem")
     t.reply("Library", 200, disk(""))
     assert t.text("page/nothing/empty") == "No books yet"
+    assert t.prop("page/nothing", "pointerEvents") == "none" // it lies over the button that adds the first one
     assert t.called("Library", "save") == ""
 }
 
@@ -46,6 +47,44 @@ test "covers have a name, a full address and no fade" {
     assert t.prop("page/shelf/0/covers/b0/slot/cover", "nativeID") == "cover-b0"
     assert t.prop("page/shelf/0/covers/b0/slot/cover/image", "source") == "[{\"uri\":\"file:///data/books/b0/cover.jpg\"}]"
     assert t.prop("page/shelf/0/covers/b0/slot/cover/image", "fadeDuration") == "0.0"
+    assert t.prop("page/shelf/0/covers/b0", "accessibilityLabel") == "Book 0, 200 pages"
+}
+
+test "a cover keeps its shape, and a very narrow one gets smaller" {
+    let t = start()
+    t.reply("Library", 200, disk("{\"books\":[{\"id\":\"a\",\"cover_width\":200,\"cover_height\":200},{\"id\":\"b\",\"cover_width\":200,\"cover_height\":400}]}"))
+    let g = grid(LAND)
+    for (id, width, height) in [("a", g.slot, g.slot), ("b", g.tall / 2.0, g.tall)] {
+        let slot = "page/shelf/0/covers/$id/slot"
+        assert t.prop(slot, "height") == "${g.tall}"
+        assert t.prop(slot, "justifyContent") == "flex-end"
+        assert t.prop("$slot/cover", "width") == "$width"
+        assert t.prop("$slot/cover", "height") == "$height"
+    }
+}
+
+test "the first row has the head over it, and the next one the books after it" {
+    let t = shelved(7)
+    assert t.prop("page/shelf/0", "top") == "$HEAD"
+    assert t.has("page/shelf/0/head")
+    assert !t.has("page/shelf/1/head")
+    assert t.has("page/shelf/1/covers/b6")
+    assert !t.has("page/shelf/1/covers/b0")
+    assert !t.has("page/nothing")
+}
+
+test "the book lies over the shelf and under its menus" {
+    let t = shelved(1)
+    t.tap("page/shelf/0/covers/b0")
+    t.message("page/book", "{\"Middle\":{\"book\":\"b0\"}}")
+    let parts: Vec<str> = []
+    for part in t.sketch().split("ViewManagerAdapter_Book") { parts.push(part.clone()) }
+    assert parts[0].contains("Add books")
+    assert !parts[0].contains("Go to the start")
+    assert parts[1].contains("Go to the start")
+    // Neither bar reaches under the camera.
+    assert t.prop("page/top", "paddingHorizontal") == "84.0"
+    assert t.prop("page/bottom", "paddingHorizontal") == "84.0"
 }
 
 test "open, turn, menus, close" {
@@ -58,6 +97,9 @@ test "open, turn, menus, close" {
     assert !t.has("page/top")
     t.message("page/book", "{\"Middle\":{\"book\":\"b1\"}}")
     assert t.text("page/top/place") == "Page 31 of 200"
+    t.message("page/book", "{\"Middle\":{\"book\":\"b1\"}}")
+    assert !t.has("page/top")
+    t.message("page/book", "{\"Middle\":{\"book\":\"b1\"}}")
     t.tap("page/top/close")
     assert shown(t) == "{}"
     assert !t.has("page/top")
@@ -128,8 +170,13 @@ test "direction and pairs belong to one book" {
     t.tap("page/shelf/0/covers/b1")
     t.message("page/book", "{\"Middle\":{\"book\":\"b1\"}}")
     t.tap("page/bottom/ltr")
+    t.tap("page/bottom/ltr") // it is that already
     t.tap("page/bottom/shift")
     assert shown(t).ends_with("\"rtl\":false,\"shift\":true,\"menus\":true}")
+    // What holds is dark with light words, as the button that closes the book always is.
+    for name in ["ltr", "shift"] { assert t.prop("page/bottom/$name", "backgroundColor") == t.prop("page/top/close", "backgroundColor") }
+    for name in ["rtl", "start"] { assert t.prop("page/bottom/$name", "backgroundColor") == t.prop("page/top/close/label", "color") }
+    assert t.prop("page/top/close", "backgroundColor") == t.prop("page/top/title", "color")
     assert book(t, 0) == Book { id: "b0", title: "Book 0", cover: "b0/cover.jpg", pages: 200 }
     t.tap("page/bottom/rtl")
     t.tap("page/bottom/shift")
@@ -155,7 +202,7 @@ test "picked files come in one by one, and a refused one says why" {
     let t = shelved(0)
     t.reply("Library", 200, "[]")
     t.tap("page/shelf/0/head/add")
-    t.reply("Library", 200, "[\"content://a/1\",\"content://a/2\",\"content://a/3\"]")
+    t.reply("Library", 200, "[\"content://a/1\",\"content://a/2\",\"content://a/1\",\"content://a/3\"]")
     assert t.text("page/shelf/0/head/add") == "Adding, 3 to go"
     assert t.called("Library", "add") == "[\"content://a/1\",346]"
     t.reply("Library", 200, ONE)
@@ -178,6 +225,9 @@ test "a call that fails altogether says so and holds nothing up" {
     assert t.text("page/problem/text") == "No files could be chosen. no picker"
     t.tap("page/problem/again")
     assert !t.has("page/problem")
+    t.tap("page/shelf/0/head/add")
+    t.reply("Library", 200, "nonsense")
+    assert t.text("page/problem/text").starts_with("The list of files could not be read.")
     t.tap("page/shelf/0/head/add")
     t.reply("Library", 200, "[\"content://a/1\",\"content://a/2\"]")
     t.reply("Library", 500, "disk")
@@ -237,6 +287,7 @@ test "holding a cover asks, and only Remove removes" {
     assert !t.has("page/shelf/0/covers/b1")
     assert shelf_of(t).library.books.len() == 2
     assert t.called("Library", "remove") == "[\"b1\"]"
+    assert t.called("Library", "save").contains("b0")
     assert !t.called("Library", "save").contains("b1")
 }
 
@@ -289,6 +340,11 @@ test "whole covers fill the shelf, dot for dot" {
         for x in [g.side, g.gap, g.slot, g.tall, g.row] { assert ((x * e.scale).round() - x * e.scale).abs() < 0.01 }
     }
     assert grid(LAND).across == 5
+    assert grid(native.Env { width: 0.0, ..LAND }).across == 1
+    assert grid(native.Env { left: 0.0, right: 52.0, ..LAND }) == grid(LAND)
+    // Large text needs higher rows. Small text leaves them as they are.
+    assert grid(native.Env { font_scale: 2.0, ..LAND }).row == grid(LAND).row + CAPTION
+    assert grid(native.Env { font_scale: 0.85, ..LAND }) == grid(LAND)
 }
 
 test "the page has the size of the window from the start" {

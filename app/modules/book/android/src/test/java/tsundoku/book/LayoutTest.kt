@@ -74,13 +74,15 @@ class LayoutTest {
       val first = sheets.last { it.lower != null }
       return listOf(first to first.lower!!, sheets[0] to sheets[0].upper!!).joinToString(",") { (sheet, face) ->
         val page = layout.page(face)
+        val part = layout.part(face) // the drawing asks for blank paper too
         if (page == BLANK) return@joinToString "."
         val what = "${case.name}: page $page"
         assertTrue("$what is not loaded", page in loaded)
         assertEquals("$what is not as wide as a page", 1f, sheet.lie[0], 1e-5f)
         assertEquals("$what is not as tall as a page", 0.75f, sheet.lie[3], 1e-5f)
+        assertTrue("$what is not shaded like one", sheet.page)
         val left = (face == sheet.upper) == rightToLeft
-        assertEquals("$what shows the wrong half", if (!case.wide[page]) 0f to 1f else if (left) 0f to 0.5f else 0.5f to 0.5f, layout.part(face))
+        assertEquals("$what shows the wrong half", if (!case.wide[page]) 0f to 1f else if (left) 0f to 0.5f else 0.5f to 0.5f, part)
         "$page"
       }
     }
@@ -90,6 +92,8 @@ class LayoutTest {
     for (case in cases) for (rightToLeft in listOf(true, false)) {
       for ((i, spread) in case.spreads.withIndex()) assertEquals("${case.name} opened at $i", spread, Table(case, rightToLeft, i).spread())
       val table = Table(case, rightToLeft, 0)
+      val front = if (!case.wide[0]) 0f to 1f else if (rightToLeft) 0f to 0.5f else 0.5f to 0.5f
+      assertEquals("${case.name} closed", 0 to front, table.layout.run { page(Face.Cover) to part(Face.Cover) })
       // One tap more than there are leaves: the last one stays.
       for (i in 1..case.spreads.size) {
         table.next()

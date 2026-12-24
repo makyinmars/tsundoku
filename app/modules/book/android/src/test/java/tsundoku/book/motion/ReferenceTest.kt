@@ -1,5 +1,6 @@
 package tsundoku.book.motion
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.cos
@@ -79,6 +80,7 @@ class ReferenceTest {
 
   /** At its fastest a corner moves 147 pixels from one frame to the next, and the recording is up to half a frame off. */
   @Test fun theLeavesFlyAsInTheVideo() = check("leaves", 21.0, distances((1..5).map { "leaf$it" }) { row ->
+    assertEquals(5, Pace.LEAVES)
     val page = 2 * (9 - Pace.LEAVES + row.kind.last().digitToInt()) - 1
     listOf(corner(sheet { it.upper == Face.Page(page) } ?: return@distances emptyList(), true, true))
   })
@@ -91,6 +93,7 @@ class ReferenceTest {
       val page = row.time < 0.1
       val s = sheet { if (page) it.lower == Face.Page(18) else it.upper == Face.Cover }!!
       val (spine, top) = corner(s, false, true)
+      assertEquals("it folds like a flat drawing", listOf(0.0, top), listOf(shade.toDouble(), corner(s, true, true).second))
       // The pages in the video are stretched to fill its window, so only their height can be compared.
       listOf(spine to top, corner(s, false, false).second to if (page) row.at[3] else corner(s, true, true).first)
     })

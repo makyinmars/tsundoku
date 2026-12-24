@@ -28,13 +28,13 @@ class CalmTest {
     for (i in 0 until picture.sheets) for (a in picture.sheet(i).pose) assertTrue("a sheet stands at $a", a == 0f || a == PI.toFloat())
   }
 
-  private fun swipe(from: Double, to: Double) {
+  private fun swipe(from: Double, to: Double, lost: Boolean = false) {
     book.down(from, 600.0, now)
     for (i in 1..6) {
       book.move(from + (to - from) * i / 6, 600.0, now + 0.004)
       frame()
     }
-    book.up(now + 0.004)
+    if (lost) book.cancel(now + 0.004) else book.up(now + 0.004)
     frame()
   }
 
@@ -42,7 +42,9 @@ class CalmTest {
     book.down(x, 600.0, now)
     frame()
     book.up(now)
+    val asked = book.faces()
     frame()
+    assertEquals("the pages are asked for before the only frame that shows them", book.faces(), asked)
   }
 
   private fun news() = generateSequence { book.news.removeFirstOrNull() }.toList()
@@ -56,6 +58,7 @@ class CalmTest {
       tap(x(1540.0))
       tap(800.0)
       swipe(x(300.0), x(500.0))
+      swipe(x(300.0), x(500.0), lost = true)
       swipe(x(1300.0), x(1200.0))
       swipe(x(700.0), x(705.0))
       assertEquals(listOf(News.Place(10), News.Place(9), News.Middle, News.Place(10), News.Place(9), News.Middle), news())

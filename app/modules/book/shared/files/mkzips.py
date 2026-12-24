@@ -9,7 +9,7 @@ def png(w,h,shade=200):
     return b'\x89PNG\r\n\x1a\n'+ch(b'IHDR',struct.pack('>IIBBBBB',w,h,8,0,0,0,0))+ch(b'IDAT',zlib.compress(raw))+ch(b'IEND',b'')
 class Zip:
     def __init__(s): s.b=io.BytesIO(); s.cd=[]
-    def add(s,name,data=b'',method=0,flags=0,extra=b'',lextra=None,desc=False,zip64=False,lie=None,raw=None,name_local=None):
+    def add(s,name,data=b'',method=0,flags=0,extra=b'',lextra=None,desc=False,zip64=False,lie=None,raw=None,name_local=None,note=b'',gone=False):
         off=s.b.tell(); comp=raw if raw is not None else (deflate(data) if method==8 else data)
         c,cs,us=crc(data),len(comp),len(data)
         if lie: c,cs,us=lie.get('crc',c),lie.get('csize',cs),lie.get('usize',us)
@@ -21,20 +21,21 @@ class Zip:
         ln=name_local or name
         s.b.write(struct.pack('<IHHHHHIIIHH',0x04034b50,45 if zip64 else 20,flags,method,0,0x5921,lc,lcs,lus,len(ln),len(le))+ln+le+comp)
         if desc: s.b.write(struct.pack('<IIII',0x08074b50,c,cs,us))
+        if gone: return # deleted: still in the file, but not on the list
         f=0xffffffff
-        s.cd.append(struct.pack('<IHHHHHHIIIHHHHHII',0x02014b50,20,45 if zip64 else 20,flags,method,0,0x5921,c,f if zip64 else cs,f if zip64 else us,len(name),len(ce),0,0,0,0,f if zip64 else off)+name+ce)
-    def done(s,comment=b'',zip64=False,shift=0):
-        off=s.b.tell(); cd=b''.join(s.cd); s.b.write(cd); n=len(s.cd)
+        s.cd.append(struct.pack('<IHHHHHHIIIHHHHHII',0x02014b50,20,45 if zip64 else 20,flags,method,0,0x5921,c,f if zip64 else cs,f if zip64 else us,len(name),len(ce),len(note),0,0,0,f if zip64 else off)+name+ce+note)
+    def done(s,comment=b'',zip64=False,shift=0,between=b''):
+        off=s.b.tell(); cd=b''.join(s.cd); s.b.write(cd+between); n=len(s.cd)
         if zip64:
             e=s.b.tell(); s.b.write(struct.pack('<IQHHIIQQQQ',0x06064b50,44,45,45,0,0,n,n,len(cd),off)); s.b.write(struct.pack('<IIQI',0x07064b50,0,e,1))
             s.b.write(struct.pack('<IHHHHIIH',0x06054b50,0,0,0xffff,0xffff,0xffffffff,0xffffffff,len(comment))+comment)
         else: s.b.write(struct.pack('<IHHHHIIH',0x06054b50,0,0,n,n,len(cd),off+shift,len(comment))+comment)
         return s.b.getvalue()
 P=[png(8+i,12,100+i*20) for i in range(6)]
-def simple(names,**k):
+def simple(names,gone=(),done={},**k):
     z=Zip()
-    for i,n in enumerate(names): z.add(n,P[i%6],method=8 if i%2 else 0,**k)
-    return z.done()
+    for i,n in enumerate(names): z.add(n,P[i%6],method=8 if i%2 else 0,gone=n in gone,**k)
+    return z.done(**done)
 def make():
     o={}
     o['plain.cbz']=simple([b'1.png',b'2.png',b'10.png'])
@@ -43,14 +44,16 @@ def make():
     o['cp437.cbz']=simple(['café 1.png'.encode('cp437'),'café 2.png'.encode('cp437')])
     o['utf8_flag.cbz']=simple(['表紙.png'.encode(),'002.png'.encode()],flags=0x800)
     o['utf8_noflag.cbz']=simple(['表紙.png'.encode(),'002.png'.encode()])
-    z=Zip(); real='第3話/001.png'.encode(); raw='第3話/001.png'.encode('cp932')
-    z.add(raw,P[0],extra=struct.pack('<HHBI',0x7075,5+len(real),1,crc(raw))+real); o['unicode_extra.cbz']=z.done()
+    z=Zip()
+    for n,real,of in [(b'?3?/001.png','第3話/001.png',b'?3?/001.png'),(b'002.png','renamed since.png',b'old.png')]:
+        real=real.encode(); z.add(n,P[0],extra=struct.pack('<HHBI',0x7075,5+len(real),1,crc(of))+real)
+    o['unicode_extra.cbz']=z.done()
     z=Zip()
     for i in range(3): z.add(b'%03d.png'%i,P[i],method=8,desc=True)
     o['descriptors.cbz']=z.done()
     z=Zip()
     for i in range(3): z.add(b'%03d.png'%i,P[i],method=8 if i else 0,zip64=True)
-    o['zip64.cbz']=z.done(zip64=True)
+    z.add(b'gone.png',P[3],gone=True); o['zip64.cbz']=z.done(zip64=True); o['zip64_prefix.cbz']=b'MZ'+b'\x90'*500+o['zip64.cbz']
     z=Zip(); z.add(b'001.png',P[0]); z.add(b'002.png',P[1],flags=1,raw=b'\x55'*12+P[1]); z.add(b'003.png',P[2],method=8); o['one_encrypted.cbz']=z.done()
     z=Zip(); z.add(b'001.png',P[0]); z.add(b'002.png',P[1],method=14,raw=b'\x09\x14\x05\x00'+b'\x11'*40); z.add(b'003.png',P[2],method=8); o['one_lzma.cbz']=z.done()
     z=Zip()
@@ -63,14 +66,22 @@ def make():
     for i in range(5): d.add(b'%03d.png'%i,P[i],method=8,desc=True)
     f2=d.done(); o['no_directory_descriptors.cbz']=f2[:f2.index(b'PK\1\2')-5]
     o['half_directory.cbz']=full[:cut+80]
-    o['prefix.cbz']=b'MZ'+b'\x90'*500+simple([b'1.png',b'2.png'])
-    z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',P[1]); o['comment_trap.cbz']=z.done(comment=b'x'*30+b'PK\5\6'+b'\0'*18+b'tail')
-    o['trailing_junk.cbz']=simple([b'1.png',b'2.png'])+b'\0'*300
+    third=full.index(b'PK\1\2',full.index(b'PK\1\2',cut+1)+1); o['torn_directory.cbz']=full[:third]+b'\0'*9+full[third+9:]
+    # A deleted file is found by its header, but not on the list. It shows up as soon as the list isn't read.
+    names=dict(names=[b'1.png',b'2.png',b'gone.png'],gone=[b'gone.png'])
+    o['prefix.cbz']=b'MZ'+b'\x90'*500+simple(**names)
+    o['comment_trap.cbz']=simple(**names,done=dict(comment=b'x'*3000+b'PK\5\6'+b'\0'*18+b'tail'))
+    o['trailing_junk.cbz']=simple(**names)+b'\0'*300
+    o['between.cbz']=simple(**names,done=dict(between=b'\0'*30))
+    o['notes.cbz']=simple(**names,note=b'scanned at home')
     z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',P[1],method=8,lie={'crc':0x12345678}); z.add(b'3.png',P[2]); o['bad_crc.cbz']=z.done()
+    z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',P[1],method=8,raw=b'\0'+struct.pack('<HH',100,0xffff-100)+P[1][:100]+b'\7'); o['torn_page.cbz']=z.done()
+    z=Zip(); z.add(b'1.png',P[0],zip64=True,lie={'csize':(1<<64)-1}); b=z.done(); o['endless.cbz']=b[:b.index(b'PK\1\2')]
     big=b'\0'*(40<<20); z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',big,method=8); o['bomb_40mb.cbz']=z.done()
     z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',big[:4<<20],method=8,lie={'usize':1000}); o['bomb_lying_size.cbz']=z.done()
     z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',P[1],lie={'csize':0x7fffff00,'usize':0x7fffff00}); o['past_end.cbz']=z.done()
     o['empty.cbz']=Zip().done(); o['zero_bytes.cbz']=b''
+    o['really_pdf.cbz']=b'%PDF-1.7\n'+b'\x44'*200
     o['really_rar.cbz']=b'Rar!\x1a\x07\x01\x00'+b'\x33'*200; o['really_7z.cbz']=b"7z\xbc\xaf'\x1c\0\4"+b'\x22'*200
     o['no_extension.cbz']=simple([b'page one',b'page two'])
     o['nul_name.cbz']=simple([b'001\0.png',b'002.png'])

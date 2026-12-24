@@ -4,8 +4,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
+import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlin.random.Random
 
 private const val FRAME = 1.0 / 60
@@ -20,11 +22,12 @@ private val SLOT = Slot(100.0, 100.0, 200.0, 300.0)
 private val RATES = listOf(60, 120, 240)
 
 /** A book on a Pixel 9 in landscape, driven by a clock of its own. */
-private class Desk(leaves: Int = 24, place: Int = 9, mirror: Double = 1.0, open: Boolean = true) {
+private class Desk(private val leaves: Int = 24, place: Int = 9, mirror: Double = 1.0, tall: Double = 1.5, open: Boolean = true) {
+  val slot = if (mirror > 0) SLOT else SLOT.copy(x = WIDE - SLOT.x - SLOT.wide)
   val book = Book(DP, SLOP).also {
     it.mirror = mirror
-    it.room(WIDE, HIGH, 1.5)
-    it.open(SLOT, leaves, place)
+    it.room(WIDE, HIGH, tall)
+    it.open(slot, leaves, place)
   }
   val picture = Picture()
   val news = ArrayList<News>()
@@ -38,17 +41,19 @@ private class Desk(leaves: Int = 24, place: Int = 9, mirror: Double = 1.0, open:
     }
   }
 
-  fun frame() {
+  /** Says whether the book asks for another one. */
+  fun frame(ready: Boolean = true): Boolean {
     now += FRAME
-    book.advance(FRAME, now, true)
+    val more = book.advance(FRAME, now, ready)
     book.draw(picture)
     while (book.news.isNotEmpty()) news.add(book.news.removeFirst())
     check()
+    return more
   }
 
   fun run(seconds: Double) = repeat((seconds / FRAME).toInt()) { frame() }
 
-  /** What must hold in every frame: real numbers, no paper under the page. */
+  /** What must hold in every frame: real numbers, no paper under the page or through another, and sheets that belong together. */
   private fun check() {
     for (i in 0 until picture.sheets) for (corner in 1..2) {
       val s = picture.sheet(i)
@@ -60,6 +65,36 @@ private class Desk(leaves: Int = 24, place: Int = 9, mirror: Double = 1.0, open:
       }
     }
     for (c in picture.camera) if (!c.isFinite()) fail("the camera is not a number at $now")
+    if (!book.out) return
+    // Between two sheets lies a spread, and each side is shaded by the sheet it faces. The drawing relies on that.
+    val sheets = List(picture.sheets, picture::sheet)
+    var leaf = if (sheets[0].upper == Face.Inside) leaves else (sheets[0].upper as Face.Page).index / 2
+    for ((i, sheet) in sheets.withIndex()) {
+      val right = when (i) {
+        0 -> sheet.lower == null && sheet.page == sheet.upper is Face.Page
+        sheets.size - 1 -> sheet.upper == Face.Cover && sheet.lower == null && !sheet.page
+        sheets.size - 2 -> sheet.upper == null && (sheet.lower == Face.Page(2 * leaf) && sheet.page || sheet.lower == Face.Inside && !sheet.page)
+        else -> sheet.upper == Face.Page(2 * leaf - 1) && sheet.lower == Face.Page(2 * leaf--) && sheet.page
+      }
+      if (!right) fail("sheet $i of ${sheets.size} shows ${sheet.upper} and ${sheet.lower} at $now")
+      if (i > 0 && gap(pose(sheet), pose(sheets[i - 1])) < -1e-5) fail("sheet $i goes through the one before it at $now")
+    }
+    val flat = sheets[0].lie[2] == 0f
+    if (picture.slabs > 5 || flat && (picture.slabs > 0 || picture.shadow[5] > 0)) fail("${picture.slabs} boards and stacks at $now, and a shadow of ${picture.shadow[5]}")
+  }
+
+  private fun pose(sheet: Sheet) = sheet.pose.map { it.toDouble() }.let { (root, top, bottom) -> Pose(root, top, bottom) }
+
+  /** The spine's ends and the free corners of every sheet on the screen. */
+  fun corners() = List(picture.sheets, picture::sheet).flatMap { listOf(seen(it, 0.0, 0.0), seen(it, 0.0, 1.0), seen(it, 1.0, 0.0), seen(it, 1.0, 1.0)) }
+
+  /** Where a spot of a sheet is on the screen, and how deep: [s] of the way from the spine to the free edge, and [row] of the way down. */
+  fun seen(sheet: Sheet, s: Double, row: Double): List<Double> {
+    val (length, x, z, half) = sheet.lie
+    val at = point(cut(pose(sheet), row), s)
+    val spot = doubleArrayOf(x - length * at.x, half * (1 - 2 * row), z + length * at.z, 1.0)
+    fun line(i: Int) = (0..3).sumOf { picture.camera[it * 4 + i] * spot[it] }
+    return listOf((line(0) / line(3) + 1) * WIDE / 2, (1 - line(1) / line(3)) * HIGH / 2, line(2) / line(3))
   }
 
   /** The last place that was told, and the one that can be seen: the page on the left says which one it is. */
@@ -99,6 +134,12 @@ private class Desk(leaves: Int = 24, place: Int = 9, mirror: Double = 1.0, open:
         frame()
       }
     }
+  }
+
+  /** The finger that is down goes on to these places, one in each frame. */
+  fun pull(vararg places: Double) = places.forEach {
+    book.move(it, 600.0, now + 0.004)
+    frame()
   }
 }
 
@@ -305,6 +346,7 @@ class BookTest {
       assertTrue(what, desk.book.out)
       desk.frame()
       assertEquals(what, listOf(28, 29), desk.picture.run { listOf(sheet(1).lower, sheet(0).upper).map { (it as Face.Page).index } })
+      assertEquals("$what its cover is not open", PI.toFloat(), desk.picture.sheet(2).pose[0], 1e-6f)
       assertTrue(what, News.Home !in desk.news && desk.news.none { it is News.Place })
       desk.tap(540.0)
       desk.run(1.0)
@@ -320,7 +362,7 @@ class BookTest {
     assertTrue(!book.advance(FRAME, 1.0, false))
     book.close { SLOT }
     assertEquals(listOf<News>(News.Home), book.news.toList())
-    assertTrue(!book.out && !book.advance(FRAME, 2.0, true))
+    assertTrue(!book.out && !book.advance(FRAME, 2.0, true) && !book.out)
   }
 
   /** The point that was grabbed stays under the finger, wherever it was grabbed and however the page is pulled. */
@@ -733,6 +775,293 @@ class BookTest {
       }
       assertEquals("$leaves leaves, opened at $place", shown, waits)
     }
+  }
+
+  /** Through the eye and the camera too, a page stays where the finger took hold of it, at any height of the screen. */
+  @Test fun thePageOnTheScreenStaysUnderTheFinger() {
+    for (mirror in listOf(1.0, -1.0)) for (y in listOf(150.0, 540.0, 960.0)) for (from in listOf(250.0, 600.0)) {
+      val desk = Desk(place = 9, mirror = mirror)
+      desk.book.down(SPINE - mirror * from, y, desk.now)
+      for (way in 40..2 * from.toInt() - 40 step 80) {
+        val x = SPINE + mirror * (way - from)
+        desk.book.move(x, y, desk.now)
+        desk.run(0.2)
+        val page = desk.picture.sheet(1)
+        val (atX, atY, depth) = desk.seen(page, from / PAGE, y / HIGH)
+        assertEquals("taken at $from, $y, mirror $mirror", x, atX, 1.0)
+        assertEquals("taken at $from, $y, mirror $mirror", y, atY, 1.0)
+        assertTrue("a page in the air is drawn behind the ones that lie", depth < desk.seen(page, 0.0, 0.5)[2])
+      }
+    }
+  }
+
+  /** The finger sends its places when it likes. A page goes with the finger, and not from sample to sample. */
+  @Test fun thePageGoesAsEvenlyAsTheFinger() {
+    val desk = Desk(place = 9)
+    val start = desk.now
+    fun x(time: Double) = 612 + 1000 * (time - start)
+    desk.book.down(612.0, 540.0, start)
+    var samples = 0
+    for (i in 1..60) {
+      while (++samples * 0.0087 < i * FRAME) (start + samples * 0.0087).let { desk.book.move(x(it), 540.0, it) }
+      samples--
+      desk.frame()
+      if (i > 12) assertEquals("frame $i", x(desk.now), desk.seen(desk.picture.sheet(1), 600 / PAGE, 0.5)[0], 6.0)
+    }
+  }
+
+  /** A book that reads the other way is the mirror image in every frame, from the shelf and back, with a finger on it or not. */
+  @Test fun theOtherDirectionLooksTheSameInAMirror() {
+    val desks = listOf(1.0, -1.0).map { it to Desk(place = 9, mirror = it, open = false) }
+    fun both(frames: Int = 1, change: (Double, Desk) -> Unit = { _, _ -> }) = repeat(frames) {
+      val (one, other) = desks.map { (mirror, desk) ->
+        change(mirror, desk)
+        desk.frame()
+        desk.corners()
+      }
+      for ((a, b) in one.zip(other)) {
+        assertEquals("from side to side at ${desks[0].second.now}", a[0], WIDE - b[0], 0.01)
+        assertEquals("up and down at ${desks[0].second.now}", a[1], b[1], 0.01)
+      }
+    }
+    both(120)
+    both { mirror, desk -> desk.book.down(SPINE - mirror * 500, 300.0, desk.now) }
+    for (way in 0..700 step 25) both { mirror, desk -> desk.book.move(SPINE + mirror * (way - 500), 300.0, desk.now) }
+    both { _, desk -> desk.book.up(desk.now) }
+    both(4)
+    both { _, desk -> desk.book.close { desk.slot } }
+    both(60)
+  }
+
+  /** The book sets out, lands and turns back from exactly where it is. So in a ten thousandth of a second next to nothing changes. */
+  @Test fun theBookNeverJumps() {
+    /** Where each sheet is in screen heights, how high it lies and how dark it gets as it stands up. And how dark the shelf is. */
+    fun Desk.look(): Map<Any, List<Double>> {
+      book.draw(picture)
+      return List(picture.sheets, picture::sheet).associate { sheet ->
+        val spots = listOf(0.0, 1.0).flatMap { s -> listOf(0.0, 1.0).flatMap { row -> seen(sheet, s, row).take(2).map { it / HIGH } } }
+        (sheet.upper to sheet.lower) to spots + listOf(sheet.lie[2], picture.shade * sin(sheet.pose[0])).map { it.toDouble() }
+      } + ("shelf" to listOf(picture.dim.toDouble()))
+    }
+    fun Desk.jump(change: Book.() -> Unit = {}): Double {
+      val before = look()
+      now += 1e-4
+      book.change()
+      book.advance(1e-4, now, true)
+      // A leaf that sets out or comes down is not in both, and the others make room for it. The cover and the shelf always are.
+      return look().maxOf { (what, after) -> before[what]?.zip(after)?.maxOf { (a, b) -> abs(a - b) } ?: 0.0 }
+    }
+    val desk = Desk(place = 9, open = false)
+    while (desk.now < 101.35) desk.jump().let { assertTrue("it jumps by $it ${desk.now - 100} s after the tap", it < 0.005) }
+    assertTrue(News.Opened in desk.book.news)
+    for (frames in 0..90 step 2) for (pull in listOf(false, true)) {
+      val other = Desk(place = 9, open = false)
+      other.run(frames * FRAME)
+      if (pull) other.drag(600.0, 1000.0, 0.2)
+      other.jump { close { SLOT } }.let { assertTrue("it jumps by $it when it is closed after $frames frames", it < 0.001) }
+    }
+  }
+
+  /** One Book serves all books, so nothing of the last one may be left in it. */
+  @Test fun theNextBookStartsAfresh() {
+    val used = Desk(place = 20)
+    used.book.close { SLOT }
+    used.run(1.0)
+    used.book.putAway()
+    used.book.open(SLOT, 24, 9)
+    val fresh = Desk(place = 9, open = false)
+    for (frame in 0..90) {
+      val (one, other) = listOf(fresh, used).map { listOf(it.book.small, it.book.faces(), it.picture.dim) + if (frame > 0) it.corners() else emptyList() }
+      assertEquals("frame $frame", one, other)
+      fresh.frame()
+      used.frame()
+    }
+  }
+
+  /** After a frame that asks for no other, none is drawn before the next touch or page comes. So nothing may be on its way by then. */
+  @Test fun itAsksForEveryFrameItNeeds() {
+    fun Desk.rest(what: String) {
+      var frames = 0
+      while (frame()) assertTrue("$what: it never comes to rest", frames++ < 300)
+      val rests = corners()
+      run(0.5)
+      assertEquals("$what: it had not come to rest", rests.size, corners().size)
+      for ((a, b) in rests.zip(corners())) for (i in 0..1) assertEquals("$what: it had not come to rest", b[i], a[i], 0.5)
+    }
+    val desk = Desk(place = 9, open = false)
+    repeat(60) { assertTrue("it is in the air and waits for its pages", desk.frame(ready = false)) }
+    desk.rest("opened")
+    assertEquals(listOf<News>(News.Opened), desk.news)
+    desk.tap(540.0)
+    desk.rest("tapped")
+    desk.tap(540.0)
+    desk.book.down(560.0, 600.0, desk.now)
+    desk.book.move(600.0, 600.0, desk.now) // it pulls the next page a little and rests, and the first one still flies
+    desk.rest("pulled")
+    desk.book.cancel(desk.now)
+    desk.rest("let go")
+    desk.tap(540.0)
+    desk.run(0.1)
+    desk.book.down(1200.0, 100.0, desk.now)
+    desk.rest("caught in the air, far from where the eye was")
+    desk.book.up(desk.now)
+    desk.book.close { SLOT }
+    desk.rest("closed")
+    assertEquals(News.Home, desk.news.last())
+  }
+
+  /** The cover stays shut until the pages behind it are there, and opens no sooner than it always does. */
+  @Test fun theCoverWaitsForThePages() {
+    for (there in listOf(0.0, 0.3, 0.49, 0.7, 2.0)) {
+      val desk = Desk(place = 9, open = false)
+      do desk.frame(ready = desk.now >= 100 + there) while (desk.picture.sheet(desk.picture.sheets - 1).pose[0] == 0f)
+      assertEquals("the pages come after $there s", maxOf(there, Pace().hold), desk.now - 100, 0.05)
+    }
+  }
+
+  /** In the hand the whole book is on the screen, however tall it is, and the shelf behind it is dark. */
+  @Test fun theHeldBookIsSeenWhole() {
+    for (tall in listOf(1.0, 1.5, 3.0)) {
+      val desk = Desk(tall = tall, open = false)
+      desk.run(0.5)
+      for ((x, y) in desk.corners()) assertTrue("a corner of a book $tall as tall as wide is at $x, $y", x > 0 && x < WIDE && y > 0 && y < HIGH)
+      assertEquals(DIM.toFloat(), desk.picture.dim, 1e-3f)
+    }
+  }
+
+  /** The cover wears the shelf's own picture for as long as it is about as big as there. */
+  @Test fun itIsSmallNearItsSlot() {
+    val desk = Desk(place = 9, open = false)
+    val small = listOf(desk.book.small) + listOf(0.4, 2.0).map { desk.run(it); desk.book.small }
+    desk.book.close { SLOT }
+    desk.run(1.0)
+    assertEquals("as it sets out, in the hand, open and home", listOf(true, false, false, true), small + desk.book.small)
+  }
+
+  /**
+   * First what lies open, then what comes next, then what lies behind, three leaves each way. The cover stays, because the book can be
+   * closed at any moment. All this is known as soon as something changes: the frame after that may be the last.
+   */
+  @Test fun thePagesAroundTheReaderAreLoaded() {
+    fun Desk.numbers() = book.faces().map { if (it is Face.Page) it.index else it }
+    val desk = Desk(place = 9)
+    assertEquals(listOf(Face.Cover, 17, 18, 19, 20, 21, 22, 15, 16, 23, 24, 13, 14, 25, 26, 11, 12), desk.numbers())
+    desk.book.lay(24, 1)
+    assertEquals(listOf(Face.Cover, 1, 2, 3, 4, 5, 6, Face.Inside, 7, 8, 9, 10), desk.numbers())
+  }
+
+  /** While the book has any thickness, its boards and stacks go along with the sheets on them, and the right stack grows as the book is read. */
+  @Test fun theBoardsGoWithTheirSheets() {
+    val read = listOf(2, 22).map { place ->
+      val desk = Desk(place = place, open = false)
+      desk.run(1.04) // the camera comes round, and the first leaf has landed
+      val (_, unread, _, front, read) = List(desk.picture.slabs, desk.picture::slab)
+      val cover = desk.picture.sheet(desk.picture.sheets - 1)
+      assertEquals(listOf(cover.pose[0], cover.pose[0]), listOf(front.angle, read.angle))
+      assertEquals("the page on the left lies on its stack", desk.picture.sheet(0).lie[2], unread.to, 1e-6f)
+      assertTrue("the shadow reaches under the open cover", desk.picture.shadow[1] > 0.5)
+      val thick = desk.picture.shadow[4] / 0.1f
+      assertEquals("the two stacks are one book", PAGES.toFloat() * thick, unread.to - unread.from + read.to - read.from, 1e-5f)
+      -read.from / thick
+    }
+    assertTrue("the stack on the right is ${read[0]} thick at the start and ${read[1]} at the end", read[0] > 0 && read[1] > 5 * read[0])
+  }
+
+  /** What a finger wants when it does something that is easily taken for something else. */
+  @Test fun aFingerIsTakenAtItsWord() {
+    fun after(what: String, vararg news: News, place: Int = 9, finger: Desk.() -> Unit) {
+      val desk = Desk(place = place)
+      desk.finger()
+      desk.run(1.5)
+      assertEquals(what, news.toList(), desk.news)
+    }
+    after("a flick right after a tap turns a page of its own", News.Place(10), News.Place(11)) {
+      tap(540.0)
+      drag(540.0, 1040.0, 0.09)
+      book.up(now)
+    }
+    after("a page caught and held still falls to the nearer side", News.Place(10), News.Place(9)) {
+      tap(540.0)
+      book.down(1000.0, 600.0, now)
+      run(0.5)
+      book.up(now)
+    }
+    after("a tap in the middle lets the page there fly on", News.Place(10), News.Middle) {
+      tap(540.0)
+      tap(1100.0)
+    }
+    after("a finger that only rests means nothing") {
+      for (x in listOf(540.0, 1212.0, 1880.0)) {
+        book.down(x, 600.0, now)
+        run(0.5)
+        book.up(now)
+      }
+    }
+    after("a flick that the system takes away turns nothing") {
+      drag(600.0, 1100.0, 0.09)
+      book.cancel(now)
+    }
+    after("a page pulled out a little and flicked back turns no other") {
+      book.down(700.0, 600.0, now)
+      pull(705.0, 710.0, 715.0, 720.0, 725.0, 730.0, 710.0, 688.0)
+      book.up(now)
+    }
+    after("a finger that starts where there is no page gets the one behind it", News.Place(1), place = 0) {
+      drag(900.0, 830.0, 0.1)
+      pull(950.0, 1100.0, 1250.0, 1400.0)
+      book.up(now)
+    }
+  }
+
+  /** Where two pages lie over each other, the finger gets the one that it sees. */
+  @Test fun theFingerCatchesTheUpperPage() {
+    val leaves = Leaves(5, 5, Paper())
+    for (steps in listOf(4, 6)) {
+      leaves.turn(1.0, 0.36)
+      repeat(steps) { leaves.step(0.0, FRAME) }
+    }
+    // The first page stands and hides the next one near the spine. Further out only the next one is there.
+    assertEquals(listOf(0, 1), listOf(0.3, 0.9).map { leaves.touched(it, 0.0, 1.5) })
+  }
+
+  /** The page in the hand keeps to the finger. It takes the one ahead along, which goes on by itself, and holds up the one behind. */
+  @Test fun thePageInTheHandLeads() {
+    fun Leaves.follow(x: Double) {
+      step(x, FRAME)
+      val held = held!!
+      val at = point(cut(air[held.i].pose, held.grip.row), held.grip.s)
+      assertEquals("the page left the finger", x, seen(at.x, at.z, eye.x, eye.h), 0.05)
+    }
+    val slow = Leaves(5, 5, Paper())
+    slow.turn(1.0, 3.0)
+    repeat(20) { slow.step(0.0, FRAME) }
+    slow.hold(slow.meant(1.0)!!, 0.9, 0.0, 1.5)
+    for (i in 0..35) slow.follow(0.9 - 0.04 * i)
+    for (i in 0..25) slow.follow(-0.5 + 0.04 * i)
+    assertEquals("the page ahead has landed, the one in the hand came back alone", listOf(6, 1), listOf(slow.end, slow.air.size))
+    val three = Leaves(5, 5, Paper())
+    repeat(3) {
+      three.turn(1.0, 0.6)
+      repeat(8) { three.step(0.0, FRAME) }
+    }
+    three.hold(1, 0.35, 0.0, 1.5)
+    repeat(60) { three.follow(0.35) }
+    assertEquals("the first has landed, the last leans on the one in the hand", listOf(6, 2), listOf(three.end, three.air.size))
+  }
+
+  /** Between its samples a finger is on its way, past the newest it runs on for a moment, and at rest it is where it stopped. */
+  @Test fun aFingerIsWhereItsSamplesSay() {
+    val track = Track()
+    for (ms in 0..80 step 8) track.add(ms / 1000.0, 2.0 * ms)
+    for (ms in 1..84) assertEquals("after $ms ms", 2.0 * ms, track.at(ms / 1000.0), 1e-6)
+    assertEquals("it runs on for half a sample at most", 168.0, track.at(0.095), 1e-6)
+    assertTrue(!track.rests(0.095))
+    assertEquals("it rests", 160.0, track.at(0.101), 1e-6)
+    assertTrue(track.rests(0.101))
+    track.add(0.2, 200.0)
+    assertEquals("it has just set off again, and nobody knows how fast", 200.0, track.at(0.203), 1e-6)
+    track.add(0.2, 210.0)
+    assertEquals("the later one of two in the same millisecond", 210.0, track.at(0.2), 1e-6)
   }
 
   /** After how many frames a book lies open. */
