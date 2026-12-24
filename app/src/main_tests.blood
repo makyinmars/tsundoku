@@ -1,81 +1,242 @@
 namespace app
 
-priv fn open() -> native.Test<State, Msg> { native.Test.open_in<State, Msg>(State {}, native.Env { platform: .Android }, draw, on) }
+/// A Pixel 9 on its side.
+const LAND: native.Env = native.Env { platform: .Android, width: 923.0, height: 411.0, scale: 2.625, top: 24.0, bottom: 24.0, left: 52.0, right: 0.0, os: 36 }
 
-priv fn shown(t: native.Test<State, Msg>) -> str { t.prop("page/reader", "value").clone() }
+priv fn disk(library: str) -> str { std.json.encode(Disk { root: "file:///data/books/", library: library.clone() }) }
 
-test "the book view can find a cover by its name" {
-    let t = open()
-    assert t.prop("page/book3/cover", "nativeID") == "cover-3"
+priv fn start() -> native.Test<State, Msg> { native.Test.open_in<State, Msg>(State {}, LAND, draw, on) }
+
+/// The app with some books on its shelf.
+priv fn shelved(n: u32) -> native.Test<State, Msg> {
+    let l = Library {}
+    for i in 0..n { l.books.push(Book { id: "b$i", title: "Book $i", cover: "b$i/cover.jpg", pages: 40, page: 6 }) }
+    let t = start()
+    t.reply("Library", 200, disk(std.json.encode(l)))
+    t
 }
 
-test "opening, turning, menus and closing" {
-    let t = open()
-    assert shown(t).contains("\"book\":0,")
-    t.tap("page/book2")
-    assert shown(t).contains("\"book\":2,\"place\":9,\"leaves\":24,\"tall\":1.5,")
-    t.tap("page/book3")
-    assert t.app.state.book == 2
-    t.message("page/reader", "{\"Turned\":{\"place\":12}}")
-    assert shown(t).contains("\"place\":12")
-    assert t.app.state.places[0] == 9 && t.app.state.places[1] == 12
-    t.message("page/reader", "\"Middle\"")
-    assert shown(t).contains("\"menus\":true")
-    t.tap("page/top/close")
+priv fn shown(t: native.Test<State, Msg>) -> Showing { std.json.decode<Showing>(t.prop("page/book", "value")) catch { _ => Showing { book: "BAD" } } }
+
+test "nothing is saved before the library was read" {
+    let t = start()
+    assert t.called("Library", "load") == "[]"
+    t.reply("Library", 500, "disk")
+    assert !t.app.state.ready
+    assert !t.has("page/shelf/0/head/add")
+    assert t.called("Library", "save") == ""
+    t.tap("page/problem/again")
+    t.reply("Library", 200, disk(""))
+    assert t.app.state.ready
+    assert t.text("page/nothing/empty") == "No books yet"
+}
+
+test "a damaged library is reported and never overwritten" {
+    let t = start()
+    t.reply("Library", 200, disk("{\"version\":1,\"books\":[{\"id\":\"a\",\"ti"))
+    assert !t.app.state.ready
+    assert t.app.state.problem.starts_with("The library file is damaged")
+    assert t.called("Library", "save") == ""
+}
+
+test "an older file without the new fields still opens" {
+    let t = start()
+    t.reply("Library", 200, disk("{\"books\":[{\"id\":\"a\",\"gone\":true}]}"))
+    assert t.app.state.ready
+    assert t.app.state.library.books[0].rtl
+}
+
+test "covers have a name, a full address and no fade" {
+    let t = shelved(1)
+    assert t.prop("page/shelf/0/covers/b0/slot/cover", "nativeID") == "cover-b0"
+    assert t.prop("page/shelf/0/covers/b0/slot/cover/image", "source") == "[{\"uri\":\"file:///data/books/b0/cover.jpg\"}]"
+    assert t.prop("page/shelf/0/covers/b0/slot/cover/image", "fadeDuration") == "0.0"
+}
+
+test "open, turn, menus, close" {
+    let t = shelved(3)
+    assert shown(t).book == ""
+    t.tap("page/shelf/0/covers/b1")
+    assert shown(t).book == "b1"
+    assert shown(t).page == 6
+    t.tap("page/shelf/0/covers/b2")
+    assert t.app.state.open == "b1"
+    t.message("page/book", "\"Opened\"")
+    t.message("page/book", "{\"Turned\":{\"page\":8}}")
+    assert t.app.state.library.books[1].page == 8
+    assert shown(t).go == 0
+    assert t.called("Library", "save").contains("\\\"page\\\":8")
+    t.message("page/book", "\"Middle\"")
+    assert t.text("page/top/place") == "Page 9 of 40"
+    assert shown(t).menus
+    t.tap("page/bottom/start")
+    assert shown(t).page == 0
+    assert shown(t).go == 1
+    t.back()
+    assert t.app.state.closing
     assert !t.has("page/top")
-    assert shown(t).contains("\"book\":0,")
-    t.tap("page/book3")
-    assert t.app.state.closing && t.app.state.book == 2
-    t.message("page/reader", "\"Closed\"")
-    t.tap("page/book3")
-    assert shown(t).contains("\"book\":3,")
+    assert !t.has("page/bottom")
+    assert shown(t).book == ""
+    assert !shown(t).menus
+    t.message("page/book", "{\"Turned\":{\"page\":10}}")
+    t.message("page/book", "{\"Closed\":{\"page\":10}}")
+    assert t.app.state.open == ""
+    assert t.app.state.library.books[1].page == 10
+    t.tap("page/shelf/0/covers/b2")
+    assert shown(t).book == "b2"
 }
 
-test "back closes the book once, and is free again on the shelf" {
-    let t = open()
-    assert !t.screen.back
-    t.tap("page/book1")
-    t.message("page/reader", "\"Middle\"")
-    t.back()
-    assert t.app.state.closing && !t.app.state.menus
-    t.back()
-    assert t.app.state.closing && t.screen.back
-    t.message("page/reader", "\"Closed\"")
-    assert t.app.state.book == 0 && !t.screen.back
+test "the reading direction belongs to one book" {
+    let t = shelved(2)
+    t.tap("page/shelf/0/covers/b0")
+    t.message("page/book", "\"Middle\"")
+    t.tap("page/bottom/ltr")
+    assert !shown(t).rtl
+    assert !t.app.state.library.books[0].rtl
+    assert t.app.state.library.books[1].rtl
 }
 
-test "a message we do not know changes nothing" {
-    let t = open()
-    t.tap("page/book1")
-    t.message("page/reader", "{\"Later\":1}")
-    assert t.app.state.book == 1
+test "a book that cannot be opened goes back to the shelf with a reason" {
+    let t = shelved(1)
+    t.tap("page/shelf/0/covers/b0")
+    t.message("page/book", "{\"Failed\":{\"why\":\"No pages.\"}}")
+    assert t.app.state.open == ""
+    assert t.text("page/problem/text") == "This book could not be opened. No pages."
 }
 
-/// The bars hide at the tap and come back at the end, and each time Android tells us new safe edges.
-priv fn bars(mut t: native.Test<State, Msg>, top: f32) {
-    let w = native.Wire {}
-    w.word(native.EV_ENV)
-    native.Env { top, ..t.app.env }.write(mut w)
-    t.feed(w)
+test "a message we do not understand is logged and changes nothing" {
+    let t = shelved(1)
+    t.tap("page/shelf/0/covers/b0")
+    t.message("page/book", "{\"Later\":1}")
+    assert t.called("console", "log").contains("Later")
+    t.message("page/book", "{\"Turned\":{\"page\":8.0}}")
+    assert t.called("console", "log").contains("8.0")
+    assert t.app.state.open == "b0"
+    assert t.app.state.library.books[0].page == 6
 }
 
-priv fn place(t: native.Test<State, Msg>) -> str {
-    "${t.prop("page/book9", "left")} ${t.prop("page/book9", "top")} ${t.prop("page/book9/cover", "height")} ${t.prop("page/title", "top")}"
+const ONE: str = "{\"id\":\"x1\",\"title\":\"Uno \\\"1\\\" 一\",\"rtl\":true,\"pages\":12,\"cover\":\"x1/cover.png\",\"cover_width\":200,\"cover_height\":286}"
+const TWO: str = "{\"id\":\"x2\",\"title\":\"Dos\",\"rtl\":false,\"pages\":9,\"cover\":\"x2/cover.png\",\"cover_width\":200,\"cover_height\":300}"
+
+test "picked files come in one by one, and a refused one says why" {
+    let t = shelved(0)
+    t.reply("Library", 200, "[]")
+    t.tap("page/shelf/0/head/add")
+    t.reply("Library", 200, "[\"content://a/1\",\"content://a/2\",\"content://a/3\"]")
+    assert t.text("page/shelf/0/head/add") == "Adding, 3 to go"
+    assert t.called("Library", "add") == "[\"content://a/1\",346]"
+    t.reply("Library", 200, ONE)
+    assert t.has("page/shelf/0/covers/x1")
+    assert t.called("Library", "save").contains("x1")
+    assert t.called("Library", "add").contains("content://a/2")
+    t.reply("Library", 200, "{\"error\":\"b.cbz: This file is empty.\"}")
+    t.reply("Library", 200, "{\"error\":\"c.cbz: This file is empty.\"}")
+    assert t.text("page/problem/text") == "b.cbz: This file is empty.\nc.cbz: This file is empty."
+    assert t.text("page/shelf/0/head/add") == "Add books"
+    assert t.app.state.library.books[0].cover_height == 286
+    t.tap("page/shelf/0/head/add")
+    assert !t.has("page/problem")
 }
 
-test "the shelf stays where it is while a book is out" {
-    let t = native.Test.open_in<State, Msg>(State {}, native.Env { platform: .Android, width: 924.0, height: 411.0, top: 52.0, bottom: 24.0 }, draw, on)
-    let before = place(t)
-    t.tap("page/book2")
-    bars(mut t, 0.0)
-    assert place(t) == before
-    t.message("page/reader", "\"Middle\"")
-    bars(mut t, 52.0)
-    assert place(t) == before
-    t.tap("page/top/close")
-    bars(mut t, 0.0)
-    t.message("page/reader", "\"Closed\"")
-    assert place(t) == before
-    bars(mut t, 52.0)
-    assert place(t) == before
+test "the same book twice keeps its place, and cancelling adds nothing" {
+    let t = shelved(1)
+    t.reply("Library", 200, "[]")
+    t.tap("page/shelf/0/head/add")
+    t.reply("Library", 200, "[\"content://a/1\"]")
+    t.reply("Library", 200, "{\"id\":\"b0\",\"title\":\"Book 0\",\"pages\":40}")
+    assert t.app.state.library.books.len() == 1
+    assert t.app.state.library.books[0].page == 6
+    t.tap("page/shelf/0/head/add")
+    t.reply("Library", 200, "[]")
+    assert !t.app.state.picking
+    assert t.app.state.adding.len() == 0
+}
+
+test "a book that was copied in just before a crash is found again" {
+    let t = shelved(1)
+    t.reply("Library", 200, "[$TWO,{\"id\":\"b0\",\"pages\":40}]")
+    assert t.app.state.library.books.len() == 2
+    assert t.app.state.library.books[0].page == 6
+    assert !t.app.state.library.books[1].rtl
+    assert t.called("Library", "save").contains("x2")
+}
+
+test "moving the pages by one belongs to one book" {
+    let t = shelved(2)
+    t.tap("page/shelf/0/covers/b1")
+    t.message("page/book", "\"Middle\"")
+    t.tap("page/bottom/shift")
+    assert shown(t).shift
+    assert shown(t).page == 6
+    assert !t.app.state.library.books[0].shift
+}
+
+test "reduce motion reaches the book" {
+    let still = native.Test.open_in<State, Msg>(State {}, native.Env { reduce_motion: true, ..LAND }, draw, on)
+    assert shown(still).calm
+}
+
+test "new books stand by title, whatever order they came in" {
+    let t = shelved(0)
+    t.reply("Library", 200, "[{\"id\":\"c\",\"title\":\"Vol 10\"},{\"id\":\"a\",\"title\":\"Vol 2\"},{\"id\":\"b\",\"title\":\"Vol 1\"}]")
+    assert t.app.state.library.books[0].id == "b"
+    assert t.app.state.library.books[2].id == "c"
+}
+
+/// Keeps a finger on a cover until the app asks, then lets go.
+priv fn hold(mut t: native.Test<State, Msg>, path: str) {
+    t.press(path)
+    t.wait(600.0)
+    t.release(path)
+}
+
+test "holding a cover asks, and only Remove removes" {
+    let t = shelved(3)
+    hold(mut t, "page/shelf/0/covers/b1")
+    assert t.called("alert", "ask").contains("Remove Book 1?")
+    assert t.app.state.open == ""
+    t.reply("alert", 0, "")
+    assert t.app.state.library.has("b1")
+    assert t.called("Library", "remove") == ""
+    hold(mut t, "page/shelf/0/covers/b1")
+    t.reply("alert", 1, "")
+    assert !t.has("page/shelf/0/covers/b1")
+    assert t.app.state.library.books.len() == 2
+    assert t.called("Library", "remove") == "[\"b1\"]"
+    assert !t.called("Library", "save").contains("b1")
+}
+
+test "an open book is never removed" {
+    let t = shelved(2)
+    hold(mut t, "page/shelf/0/covers/b0")
+    t.tap("page/shelf/0/covers/b0")
+    t.reply("alert", 1, "")
+    assert t.app.state.library.has("b0")
+    assert shown(t).book == "b0"
+    hold(mut t, "page/shelf/0/covers/b1")
+    assert !t.called("alert", "ask").contains("Book 1")
+}
+
+test "whole covers fill the shelf, dot for dot" {
+    let screens = [
+        LAND
+        native.Env { width: 1066.7, height: 800.0, scale: 1.5, top: 24.0, ..LAND }
+        native.Env { width: 1280.0, height: 960.0, scale: 1.25, top: 24.0, left: 0.0, ..LAND }
+        native.Env { width: 1180.0, height: 820.0, scale: 2.0, left: 0.0, ..LAND }
+        native.Env { width: 200.0, height: 300.0, scale: 1.0, left: 0.0, ..LAND }
+    ]
+    for e in screens {
+        let g = grid(e)
+        let used = g.side * 2.0 + g.slot * g.across.to_f32() + g.gap * (g.across - 1).to_f32()
+        assert used <= e.width + 0.01
+        assert e.width - used < g.across.to_f32() / e.scale + 0.01
+        for x in [g.side, g.gap, g.slot, g.tall, g.row] { assert ((x * e.scale).round() - x * e.scale).abs() < 0.01 }
+    }
+    assert grid(LAND).across == 5
+}
+
+test "the page has the size of the window from the start" {
+    let t = start()
+    assert t.prop("page", "width") == "923.0"
+    assert t.prop("page", "height") == "411.0"
 }

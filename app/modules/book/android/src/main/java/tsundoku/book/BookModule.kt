@@ -1,5 +1,6 @@
 package tsundoku.book
 
+import android.content.pm.ActivityInfo
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.records.Field
@@ -7,22 +8,28 @@ import expo.modules.kotlin.records.Record
 
 /** What Blood wants to see. */
 class BookValue : Record {
-  /** The number of the open book, or 0 for the shelf. */
-  @Field val book: Int = 0
-  /** The leaf to open it at. */
-  @Field val place: Int = 0
-  @Field val leaves: Int = 24
-  /** How many times as high as wide its pages are. */
-  @Field val tall: Double = 1.5
+  /** The id of the open book, or nothing for the shelf. */
+  @Field val book: String = ""
+  /** The page to open it at. */
+  @Field val page: Int = 0
+  /** Goes up by one each time Blood moves the page. A [page] that changes alone is only the echo of our own news. */
+  @Field val go: Int = 0
+  /** It reads from right to left. */
+  @Field val rtl: Boolean = true
+  /** Its pages sit one side further on than usual. */
+  @Field val shift: Boolean = false
   /** Bars with buttons lie over the open book. */
   @Field val menus: Boolean = false
-  @Field val paper: Int = 0
-  @Field val pace: Int = 0
+  /** Reduce motion is on. */
+  @Field val calm: Boolean = false
 }
 
 class BookModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("Book")
+
+    // Either way up, as long as the screen may turn. The manifest's "landscape" is only one of the two.
+    OnActivityEntersForeground { appContext.currentActivity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE }
 
     View(BookView::class) {
       Events("onMessage")

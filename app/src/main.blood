@@ -1,165 +1,263 @@
 namespace app
 
-/// PROTOTYPE for gate 3: a shelf of drawn covers, one book view, and a switcher to compare how the paper feels.
 @derive(Eq, std.Json)
 pub struct State {
-    /// The book in the book view, from the tap until its cover is back in its slot. 0 is none.
-    book: u32 = 0
-    closing: bool = false
-    /// Leaves already turned in each book.
-    places: Vec<u32> = [9, 9, 0, 3, 23, 24, 12, 9, 9, 9, 9, 9, 9, 9, 23, 20, 37]
-    menus: bool = false
-    /// How far down the status bar reached when a book was opened. It hides while reading, and the shelf must not move.
-    bar: f32 = 0.0
-    paper: u64 = 1
-    pace: u64 = 1
+    /// The library was read. Nothing is saved before that.
+    pub ready: bool = false
+    /// Where the books folder is today, "file:///…/books/". Never saved.
+    pub root: str = ""
+    pub library: Library = Library {}
+    /// The book in the book view, from the tap until its cover has landed again.
+    pub open: str = ""
+    pub closing: bool = false
+    /// Goes up by one each time Blood, not the finger, moves the page.
+    pub go: u32 = 0
+    pub menus: bool = false
+    /// The file picker is open.
+    pub picking: bool = false
+    /// Files to copy in. The first one is on its way.
+    pub adding: Vec<str> = []
+    /// Books on the disk that the library did not know are in it now.
+    pub checked: bool = false
+    pub problem: str = ""
 }
 
 @derive(Eq)
 pub enum Msg {
-    Open(u32, f32)
-    Close
-    Paper(u64)
-    Pace(u64)
+    Loaded(bool, str)
+    Retry
+    Import
+    Picked(bool, str)
+    Added(bool, str)
+    Found(bool, str)
+    Dismiss
+    Hold(str)
+    Remove(str)
+    Open(str)
     Said(Said)
+    Close
+    GoTo(u32)
+    Direction(bool)
+    Shift(bool)
 }
 
 /// What the book view tells us.
 @derive(Eq, std.Json)
-pub enum Said { Turned { place: u32 }, Middle, Closed, Unknown }
+pub enum Said { Opened, Turned { page: u32 }, Middle, Closed { page: u32 }, Failed { why: str = "" }, Unknown { text: str = "" } }
 
-/// Books drawn by a script, with a number on every page. Real volumes stand before them and have the numbers after theirs.
-const DRAWN: u32 = 14
-const REAL: u32 = 3
-const BOOKS: u32 = 16 // two full rows on a phone, so the last drawn one stays away
-
-priv fn number(place: u32) -> u32 { if place < REAL { DRAWN + 1 + place } else { place + 1 - REAL } }
-
-/// What scripts/real-book.py said about the three volumes.
-struct Volume {
-    name: str
-    leaves: u32 = 24
-    /// How many times as high as wide its pages are.
-    tall: f32 = 1.5
+/// What the book view should show. An empty `book` means the shelf.
+@derive(std.Json)
+pub struct Showing {
+    pub book: str = ""
+    pub page: u32 = 0
+    pub go: u32 = 0
+    pub rtl: bool = true
+    pub shift: bool = false
+    pub menus: bool = false
+    pub calm: bool = false
 }
 
-priv fn volume(book: u32) -> Volume {
-    match book {
-        15 => Volume { name: "Volume 1", leaves: 103, tall: 1.5385 }
-        16 => Volume { name: "Volume 22", leaves: 103, tall: 1.5 }
-        17 => Volume { name: "Volume 100", leaves: 105, tall: 1.5711 }
-        _ => Volume { name: "Test $book" }
-    }
+/// The answer of Book.load.
+@derive(std.Json)
+pub struct Disk {
+    pub root: str = ""
+    pub library: str = ""
 }
+
+/// What Library.add answers instead of a book when it can't take a file.
+@derive(std.Json)
+pub struct Refused { pub error: str = "" }
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
-        .Open(book, bar) => {
-            if s.book == 0 {
-                s.book = book
-                s.bar = bar
-            }
+        .Loaded(ok, body) => s.load(ok, body)
+        .Retry => { s.problem = "" }
+        .Import => {
+            if !s.ready || s.picking || s.open != "" { return }
+            s.problem = ""
+            s.picking = true
         }
+        .Picked(ok, body) => {
+            s.picking = false
+            if ok { s.queue(body) }
+        }
+        .Added(ok, body) => {
+            s.adding.remove(0) catch { _ => return }
+            s.add(ok, body, mut cmds)
+        }
+        .Found(ok, body) => {
+            s.checked = true
+            if ok { s.keep(std.json.decode<Vec<Book>>(body) catch { _ => return }, mut cmds) }
+        }
+        .Dismiss => { s.problem = "" }
+        .Hold(id) => {
+            let at = s.library.at(id)
+            if s.open != "" || at == s.library.books.len() { return }
+            cmds.ask("Remove ${s.library.books[at].title}?", "The app's own copy and your place in it are deleted. The file you added it from stays.", [
+                native.Choice { label: "Keep", msg: .Dismiss, cancel: true }
+                native.Choice { label: "Remove", msg: .Remove(move id), danger: true }
+            ])
+        }
+        .Remove(id) => {
+            let at = s.library.at(id)
+            if s.open == id { return }
+            s.library.books.remove(at) catch { _ => return }
+            s.save(mut cmds)
+            cmds.call("Library", "remove", "[${native.quoted(id)}]")
+        }
+        .Open(id) => {
+            if s.open != "" || !s.library.has(id) { return }
+            s.open = move id
+        }
+        .Said(said) => s.hear(move said, mut cmds)
         .Close => {
+            if s.open == "" { return }
             s.menus = false
-            s.closing = s.book != 0
+            s.closing = true
         }
-        .Paper(kind) => { s.paper = kind }
-        .Pace(kind) => { s.pace = kind }
-        .Said(said) => match move said {
-            .Turned { place } => { if s.book != 0 { s.places[s.book.to_u64() - 1] = place } }
-            .Middle => { if !s.closing { s.menus = !s.menus } }
-            .Closed => {
-                s.book = 0
-                s.closing = false
-            }
-            .Unknown => ()
+        .GoTo(page) => {
+            let at = s.library.at(s.open)
+            if at == s.library.books.len() || page >= s.library.books[at].pages { return }
+            s.go += 1
+            s.place(at, page, mut cmds)
+        }
+        .Direction(rtl) => {
+            let at = s.library.at(s.open)
+            if at == s.library.books.len() { return }
+            s.library.books[at].rtl = rtl
+            s.save(mut cmds)
+        }
+        .Shift(shift) => {
+            let at = s.library.at(s.open)
+            if at == s.library.books.len() { return }
+            s.library.books[at].shift = shift
+            s.save(mut cmds)
         }
     }
 }
 
-const PAPER: native.Color = native.rgb(0xF1EFE9)
-const INK: native.Color = native.rgb(0x141414)
-const FILL: native.Style = native.Style { position: .Absolute, top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 }
-
-struct Grid {
-    left: f32
-    top: f32
-    wide: f32
-    tall: f32
-    gap: f32
-    line: f32
-    across: u32
+priv fn State.load(mut s: State, ok: bool, body: str) {
+    if !ok {
+        s.problem = "The library could not be read. $body"
+        return
+    }
+    let disk = std.json.decode<Disk>(body) catch { e => {
+        s.problem = "The library could not be read. $e"
+        return
+    } }
+    if disk.library.len() > 0 {
+        s.library = std.json.decode<Library>(disk.library) catch { e => {
+            s.problem = "The library file is damaged. $e"
+            return
+        } }
+    }
+    s.root = disk.root.clone()
+    s.ready = true
 }
 
-priv fn grid(e: native.Env, bar: f32) -> Grid {
-    let rows: f32 = if e.height < 600.0 { 2.0 } else { 3.0 }
-    let left = std.num.max(e.left, 24.0) + 8.0
-    let top = std.num.max(bar, 16.0) + 48.0
-    let line: f32 = 34.0
-    let tall = ((e.height - top - 12.0) / rows - line).floor()
-    let wide = (tall / 1.5).floor()
-    let gap: f32 = 20.0
-    let across = ((e.width - left - 24.0 + gap) / (wide + gap)).to_u32()
-    Grid { left, top, wide, tall, gap, line, across }
+/// Takes the addresses of files from the picker. One that waits already is not taken twice: the
+/// same call again would not start.
+priv fn State.queue(mut s: State, body: str) {
+    let files = std.json.decode<Vec<str>>(body) catch { _ => return }
+    for file in files { if !s.adding.contains(file) { s.adding.push(file.clone()) } }
 }
 
-priv fn two(n: u32) -> str { if n < 10 { "0$n" } else { "$n" } }
+priv fn State.add(mut s: State, ok: bool, body: str, mut cmds: native.Cmds<Msg>) {
+    let refused = if ok { (std.json.decode<Refused>(body) catch { _ => Refused {} }).error.clone() } else { body.clone() }
+    if refused != "" {
+        s.problem = if s.problem == "" { refused } else { "${s.problem}\n$refused" }
+        return
+    }
+    let book = std.json.decode<Book>(body) catch { e => {
+        s.problem = "The import answer could not be read. $e"
+        return
+    } }
+    s.keep([move book], mut cmds)
+}
+
+/// Puts new books on the shelf. One that is there already keeps its place.
+priv fn State.keep(mut s: State, move books: Vec<Book>, mut cmds: native.Cmds<Msg>) {
+    let before = s.library.books.len()
+    for b in move books {
+        if !s.library.has(b.id) { s.library.books.push(Book { added: cmds.time(), ..move b }) }
+    }
+    if s.library.books.len() == before { return }
+    s.library.books.sort_by { a, b => by_name(a.title, b.title) }
+    s.save(mut cmds)
+}
+
+priv fn State.hear(mut s: State, move said: Said, mut cmds: native.Cmds<Msg>) {
+    let at = s.library.at(s.open)
+    if at == s.library.books.len() { return }
+    match move said {
+        .Opened => ()
+        .Turned { page } => s.place(at, page, mut cmds)
+        .Middle => { if !s.closing { s.menus = !s.menus } }
+        .Closed { page } => {
+            s.place(at, page, mut cmds)
+            s.shelve()
+        }
+        .Failed { why } => {
+            s.shelve()
+            s.problem = "This book could not be opened. $why"
+        }
+        .Unknown { text } => cmds.log("The book view sent something we do not understand: $text")
+    }
+}
+
+priv fn State.place(mut s: State, at: u64, page: u32, mut cmds: native.Cmds<Msg>) {
+    if s.library.books[at].page == page { return }
+    s.library.books[at].page = page
+    s.save(mut cmds)
+}
+
+priv fn State.shelve(mut s: State) {
+    s.open = ""
+    s.closing = false
+    s.menus = false
+}
+
+priv fn State.save(s: State, mut cmds: native.Cmds<Msg>) {
+    if !s.ready { return }
+    let text = native.quoted(std.json.encode(s.library))
+    cmds.call("Library", "save", "[$text]")
+}
 
 pub fn draw(s: State, mut v: native.View<Msg>) {
-    let bar = std.num.max(v.env.top, s.bar)
-    let g = grid(v.env, bar)
-    // Its size is stated, not stretched. Android may size the window after the first layout, and a stretched page would fall back
-    // to what it was in that one, which is no width at all, at the next change.
-    v.col("page", native.Style { width: v.env.width, height: v.env.height, background: PAPER }) { v =>
-        v.text("title", "Tsundoku", native.Style { position: .Absolute, left: g.left, top: g.top - 42.0, font_size: 26.0, weight: .Bold, color: INK })
-        for i in 0..BOOKS {
-            let book = number(i)
-            let volume = volume(book)
-            let wide = (g.tall / volume.tall).floor()
-            let left = g.left + (i % g.across).to_f32() * (g.wide + g.gap)
-            let top = g.top + (i / g.across).to_f32() * (g.tall + g.line)
-            v.col("book$book", native.Style { position: .Absolute, left, top, width: g.wide }) { v =>
-                v.on_press(.Open(book, bar))
-                // The book view looks for this name, and for exactly this rectangle.
-                v.col("cover", native.Style { width: wide, height: g.tall, margin_left: ((g.wide - wide) / 2.0).floor() }) { v =>
-                    v.set_str(v.parent(), native.K_NATIVE_ID, "cover-$book")
-                    v.image("image", "asset:covers/${two(book)}.jpg", .Stretch, native.Style { flex: 1.0 })
-                }
-                v.lines("name", volume.name, 1, native.Style { margin_top: 5.0, font_size: 13.0, color: INK.fade(0.7) })
-            }
-        }
-        v.custom("reader", "ViewManagerAdapter_Book", s.value(), FILL) { move data => .Said(read(data)) }
+    if !s.ready && s.problem == "" { v.call("load", "Library", "load", "[]") { move r => .Loaded(r.ok, r.body.clone()) } }
+    if s.ready { files(s, mut v) }
+    if s.open != "" { v.on_back(.Close) }
+    // Its size is stated, not stretched. Android may size the window after the first layout, and a stretched page would fall back to what
+    // it was in that one, which is no width at all, at the next change.
+    v.col("page", native.Style { width: v.env.width, height: v.env.height }) { v =>
+        shelf(s, mut v)
+        v.custom("book", "ViewManagerAdapter_Book", s.showing(v.env.reduce_motion), FILL) { move data => .Said(read(data)) }
         if s.menus { menus(s, mut v) }
-        // Held until the book is back in its slot, so a second press doesn't leave the app.
-        if s.book != 0 { v.on_back(.Close) }
     }
 }
 
-priv fn State.place(s: State) -> u32 { if s.book == 0 { 0 } else { s.places[s.book.to_u64() - 1] } }
-
-priv fn State.value(s: State) -> str {
-    let book = if s.closing { 0 } else { s.book }
-    let volume = volume(s.book)
-    "{\"book\":$book,\"place\":${s.place()},\"leaves\":${volume.leaves},\"tall\":${volume.tall},\"menus\":${s.menus},\"paper\":${s.paper},\"pace\":${s.pace}}"
-}
-
-priv fn menus(s: State, mut v: native.View<Msg>) {
-    let bar = native.Style { position: .Absolute, left: v.env.left + 24.0, right: 24.0, padding: 10.0, radius: 14.0, background: INK, gap: 10.0 }
-    v.row("top", native.Style { top: 34.0, justify: .Between, ..bar }) { v =>
-        v.button("close", "Close the book", .Close, chip(false))
-        v.text("place", "${volume(s.book).name}, leaf ${s.place()} of ${volume(s.book).leaves}", native.Style { color: native.WHITE, font_size: 15.0 })
-    }
-    v.row("bottom", native.Style { bottom: 14.0, wrap: true, ..bar }) { v =>
-        v.text("paper", "Paper", native.Style { color: native.WHITE.fade(0.7), font_size: 14.0 })
-        for kind in 0..3 { v.button("paper$kind", ["Soft", "Medium", "Stiff"][kind], .Paper(kind), chip(s.paper == kind)) }
-        v.text("pace", "Opening", native.Style { color: native.WHITE.fade(0.7), font_size: 14.0, margin_left: 16.0 })
-        for kind in 0..4 { v.button("pace$kind", ["As in the video", "No pause", "Quick", "Slow motion"][kind], .Pace(kind), chip(s.pace == kind)) }
+/// Everything that brings books in. One file at a time, so that each book shows up as soon as it is there.
+priv fn files(s: State, mut v: native.View<Msg>) {
+    if !s.checked { v.call("list", "Library", "list", "[]") { move r => .Found(r.ok, r.body.clone()) } }
+    if s.picking { v.call("pick", "Library", "pick", "[]") { move r => .Picked(r.ok, r.body.clone()) } }
+    if s.adding.len() > 0 {
+        let width = (grid(v.env).slot * v.env.scale).round().to_u32()
+        v.call("add", "Library", "add", "[${native.quoted(s.adding[0])},$width]") { move r => .Added(r.ok, r.body.clone()) }
     }
 }
 
-priv fn chip(on: bool) -> native.Style {
-    native.Style { padding_x: 14.0, padding_y: 8.0, radius: 9.0, background: if on { native.WHITE } else { native.WHITE.fade(0.16) }, color: if on { INK } else { native.WHITE }, font_size: 14.0, weight: .Semibold }
-}
+priv fn read(data: str) -> Said { std.json.decode<Said>(data) catch { e => .Unknown { text: "$data, $e" } } }
 
-priv fn read(data: str) -> Said { std.json.decode<Said>(data) catch { _ => .Unknown } }
+priv fn State.showing(s: State, calm: bool) -> str {
+    let at = s.library.at(s.open)
+    if s.closing || at == s.library.books.len() { return std.json.encode(Showing { calm }) }
+    std.json.encode(Showing {
+        book: s.open.clone()
+        page: s.library.books[at].page
+        go: s.go
+        rtl: s.library.books[at].rtl
+        shift: s.library.books[at].shift
+        menus: s.menus
+        calm
+    })
+}

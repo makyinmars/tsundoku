@@ -1,0 +1,127 @@
+namespace app
+
+const PAPER: native.Color = native.WHITE
+const INK: native.Color = native.rgb(0x141414)
+const SOFT: native.Color = native.rgb(0x5C5C5C)
+const FILL: native.Style = native.Style { position: .Absolute, top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 }
+
+/// Below every status bar. A fixed number: the bar comes and goes with the book, and the shelf must not move with it.
+const TOP: f32 = 56.0
+const HEAD: f32 = 112.0
+const GAP: f32 = 24.0
+/// About how wide a cover is. It gets a little more or less, so that whole covers fill the shelf.
+const WIDE: f32 = 144.0
+/// Room for two lines of title, one for the place, and the gap to the next row.
+const CAPTION: f32 = 88.0
+
+/// How the shelf is divided, in whole pixels, so that a cover is shown dot for dot.
+@derive(Copy, Eq)
+pub struct Grid {
+    /// The same on both sides, so that a camera cut-out on one of them does not push the covers off centre.
+    pub side: f32
+    pub across: u64
+    pub gap: f32
+    pub slot: f32
+    /// The tallest cover there is. All stand on the bottom line of their row.
+    pub tall: f32
+    pub row: f32
+}
+
+priv fn whole(x: f32, e: native.Env) -> f32 { (x * e.scale).floor() / e.scale }
+
+pub fn grid(e: native.Env) -> Grid {
+    let gap = whole(GAP, e)
+    let side = whole(32.0 + std.num.max(e.left, e.right), e)
+    let room = e.width - side * 2.0 + gap
+    let across = std.num.max((room / (WIDE + gap)).round(), 1.0)
+    let slot = whole(room / across - gap, e)
+    let tall = whole(slot * 1.6, e)
+    Grid { side, across: across.to_u64(), gap, slot, tall, row: whole(tall + CAPTION * std.num.max(e.font_scale, 1.0), e) }
+}
+
+pub fn shelf(s: State, mut v: native.View<Msg>) {
+    let g = grid(v.env)
+    let count = s.library.books.len()
+    let rows = std.num.max((count + g.across - 1) / g.across, 1)
+    v.list("shelf", rows, g.row, native.Style { background: PAPER, padding_x: g.side, padding_top: HEAD, ..FILL }) { v, row =>
+        // The head scrolls away with the first row. A half visible cover is then cut by the screen's edge and by nothing else, and the
+        // book view, which draws over everything, puts a book back to exactly what can be seen.
+        if row == 0 { head(s, mut v) }
+        v.row("covers", native.Style { gap: g.gap, align: .Start }) { v =>
+            for at in row * g.across..(row + 1) * g.across {
+                if at < count { cover(s.library.books[at], s.root, g, mut v) }
+            }
+        }
+    }
+    if s.ready && count == 0 { nothing(mut v) }
+    if s.problem != "" { problem(s, g, mut v) }
+}
+
+priv fn head(s: State, mut v: native.View<Msg>) {
+    v.row("head", native.Style { position: .Absolute, top: TOP - HEAD, left: 0.0, right: 0.0, height: 40.0, align: .Center, justify: .Between }) { v =>
+        v.text("name", "Tsundoku", native.Style { font_size: 28.0, weight: .Bold, color: INK })
+        if s.ready { v.button("add", if s.adding.len() > 0 { "Adding, ${s.adding.len()} to go" } else { "Add books" }, .Import, chip(true)) }
+    }
+}
+
+priv fn chip(on: bool) -> native.Style {
+    native.Style { height: 40.0, padding_x: 16.0, radius: 20.0, border_width: 1.5, border_color: INK, background: if on { INK } else { PAPER }, color: if on { PAPER } else { INK }, font_size: 15.0, weight: .Semibold }
+}
+
+priv fn cover(b: Book, root: str, g: Grid, mut v: native.View<Msg>) {
+    // Made for this slot, dot for dot. Only a book much narrower than a manga is too tall for it, and gets smaller.
+    let shape = b.cover_width.to_f32() / b.cover_height.to_f32()
+    let height = std.num.min(g.slot / shape, g.tall)
+    v.col(b.id, native.Style { width: g.slot }) { v =>
+        v.on_press(.Open(b.id.clone()))
+        v.on_long_press(.Hold(b.id.clone()))
+        v.label("${b.title}, ${place(b)}")
+        v.col("slot", native.Style { height: g.tall, justify: .End }) { v =>
+            // The book view looks for this name and for exactly this rectangle.
+            v.col("cover", native.Style { width: height * shape, height }) { v =>
+                v.set_str(v.parent(), native.K_NATIVE_ID, "cover-${b.id}")
+                v.image("image", "$root${b.cover}", .Stretch, native.Style { flex: 1.0 })
+            }
+        }
+        v.lines("title", b.title, 2, native.Style { margin_top: 8.0, font_size: 14.0, line_height: 18.0, weight: .Medium, color: INK })
+        v.lines("place", place(b), 1, native.Style { margin_top: 2.0, font_size: 12.0, line_height: 16.0, color: SOFT })
+    }
+}
+
+priv fn place(b: Book) -> str {
+    if b.page == 0 { "${b.pages} pages" } else if b.page + 2 >= b.pages { "Read" } else { "Page ${b.page + 1} of ${b.pages}" }
+}
+
+priv fn nothing(mut v: native.View<Msg>) {
+    v.col("nothing", native.Style { justify: .Center, align: .Center, gap: 6.0, ..FILL }) { v =>
+        v.set_name(v.parent(), native.K_POINTER_EVENTS, native.S_NONE)
+        v.text("empty", "No books yet", native.Style { font_size: 20.0, weight: .Semibold, color: INK })
+        v.text("how", "Add CBZ files that are on this device.", native.Style { font_size: 15.0, color: SOFT })
+    }
+}
+
+priv fn problem(s: State, g: Grid, mut v: native.View<Msg>) {
+    v.row("problem", native.Style { position: .Absolute, left: g.side, right: g.side, bottom: 32.0, padding: 16.0, gap: 16.0, radius: 12.0, align: .Center, background: INK }) { v =>
+        v.lines("text", s.problem, 6, native.Style { flex: 1.0, font_size: 15.0, line_height: 20.0, color: PAPER })
+        v.button("again", if s.ready { "OK" } else { "Try again" }, if s.ready { .Dismiss } else { .Retry }, chip(false))
+    }
+}
+
+pub fn menus(s: State, mut v: native.View<Msg>) {
+    let at = s.library.at(s.open)
+    if at == s.library.books.len() { return }
+    let b = s.library.books[at].clone()
+    let bar = native.Style { position: .Absolute, left: 0.0, right: 0.0, padding_x: 32.0 + std.num.max(v.env.left, v.env.right), gap: 12.0, align: .Center, background: PAPER, border_color: INK }
+    v.row("top", native.Style { top: 0.0, padding_top: TOP, padding_bottom: 12.0, border_bottom: 1.5, ..bar }) { v =>
+        v.button("close", "Close", .Close, chip(true))
+        v.lines("title", b.title, 1, native.Style { flex: 1.0, margin_left: 8.0, font_size: 17.0, weight: .Semibold, color: INK })
+        v.text("place", "Page ${b.page + 1} of ${b.pages}", native.Style { font_size: 15.0, tabular: true, color: INK })
+    }
+    v.row("bottom", native.Style { bottom: 0.0, padding_top: 12.0, padding_bottom: 32.0, border_top: 1.5, ..bar }) { v =>
+        v.button("rtl", "Right to left", .Direction(true), chip(b.rtl))
+        v.button("ltr", "Left to right", .Direction(false), chip(!b.rtl))
+        v.space("between", native.Style { flex: 1.0 })
+        v.button("shift", "Shift by one page", .Shift(!b.shift), chip(b.shift))
+        v.button("start", "Go to the start", .GoTo(0), chip(false))
+    }
+}

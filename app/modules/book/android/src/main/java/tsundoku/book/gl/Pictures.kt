@@ -1,8 +1,6 @@
 package tsundoku.book.gl
 
-import android.content.res.AssetManager
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
 import android.opengl.EGL14
 import android.opengl.GLES11Ext
 import android.opengl.GLES30.*
@@ -12,8 +10,10 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.util.Log
 import tsundoku.book.Egl
-import java.io.File
-import java.util.concurrent.Executors
+import tsundoku.book.files.PageLoader
+import tsundoku.book.files.Pixels
+import tsundoku.book.files.Volume
+import tsundoku.book.files.Want
 import kotlin.math.max
 import kotlin.math.min
 
@@ -21,28 +21,31 @@ import kotlin.math.min
  * Page pictures as textures, made for the size a page has on screen. No frame ever waits for one: two threads decode,
  * a third with a GL context of its own puts them on the GPU, and the drawing thread only picks up finished names.
  */
-class Pictures(private val assets: AssetManager, private val arrived: () -> Unit) {
-  private val decoders = Executors.newFixedThreadPool(2) { Thread(it, "pages") }
+class Pictures(private val arrived: () -> Unit) {
+  private var loader: PageLoader<Pixels>? = null
   private val gpu = Handler(HandlerThread("page upload").apply { start() }.looper)
   private val ui = Handler(Looper.getMainLooper())
   private var shared: Egl? = null
 
-  /** The texture of every picture that is wanted, 0 while it is on its way. */
-  private val textures = HashMap<String, Int>()
-  @Volatile private var wanted = emptySet<String>()
+  /** The pages that have come. Both halves of a wide page are in one picture. */
+  private val textures = HashMap<Int, Int>()
+  private var wanted = emptySet<Int>()
   /** Goes up with every new GL context. The names of an old one mean nothing any more. */
   private var life = 0
-  /** Goes up with every new page size. Pictures still on their way are the wrong size then. */
+  /** The life that the upload thread's own context belongs to. Only that thread uses it. */
+  private var uploading = 0
+  /** Goes up with every new book and page size. Pictures still on their way are the wrong ones then. */
   private var round = 0
-  private var width = 0
-  private var height = 0
   private var blank = 0
-  private var lent = 0
+  /** The shelf's own picture of the cover. It is there at once, and at the size of the slot it is the better one. */
+  var lent = 0
+    private set
   private var sharpness = 1f
 
   fun created() {
-    life++
+    val born = ++life
     textures.clear()
+    loader?.forget()
     lent = 0
     blank = texture(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFF4F2EC.toInt()) })
     if (glGetString(GL_EXTENSIONS)?.contains("texture_filter_anisotropic") == true) {
@@ -54,86 +57,84 @@ class Pictures(private val assets: AssetManager, private val arrived: () -> Unit
     gpu.post {
       shared?.release()
       shared = Egl(share = context).also { it.attachNothing() }
+      uploading = born
     }
   }
 
-  /** Every picture is made for this page size. A new size starts over. */
-  fun size(width: Int, height: Int) {
-    if (width == this.width && height == this.height) return
-    this.width = width
-    this.height = height
-    round++
+  /** Another book, another page size, or no book: everything starts over. */
+  fun show(volume: Volume?, width: Int, height: Int) {
+    loader?.close()
     textures.values.forEach(::delete)
     textures.clear()
-  }
-
-  /** The pictures needed now, most urgent first. The rest is let go. */
-  fun want(names: List<String>) {
-    wanted = names.toHashSet()
-    textures.entries.removeAll { (name, texture) -> (name !in wanted).also { if (it) delete(texture) } }
-    for (name in names) if (name !in textures) {
-      textures[name] = 0
-      load(name)
+    val made = ++round
+    loader = volume?.let { book ->
+      PageLoader(2, { book.page(it.page, width, height, it.quick) }, { want, pixels -> gpu.post { upload(want.page, pixels, made) } })
     }
   }
 
-  private fun load(name: String) {
-    val (w, h) = width to height
-    val (born, made) = life to round
-    decoders.execute {
-      if (name !in wanted) return@execute // the reader has moved on, and [want] has dropped it
-      val picture = decode(name, w, h)
-      gpu.post {
-        val texture = texture(picture)
-        picture.recycle()
-        // The drawing thread may use the name only once the GPU has really finished the picture.
-        val done = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0)
-        while (glClientWaitSync(done, GL_SYNC_FLUSH_COMMANDS_BIT, 1_000_000_000) == GL_TIMEOUT_EXPIRED) Log.w("tsundoku", "$name: the GPU takes its time")
-        glDeleteSync(done)
-        ui.post {
-          if (born == life) if (made == round && textures[name] == 0) {
-            textures[name] = texture
-            arrived()
-          } else delete(texture)
-        }
-      }
+  /** Nothing is drawn any more. The context of the drawing thread may be gone already. */
+  fun quit() {
+    show(null, 0, 0)
+    gpu.post { shared?.release() }
+    gpu.looper.quitSafely()
+  }
+
+  /** The pages needed now, most urgent first. The rest is let go. */
+  fun want(pages: List<Want>) {
+    wanted = pages.mapTo(HashSet()) { it.page }
+    textures.entries.removeAll { (page, texture) -> (page !in wanted).also { if (it) delete(texture) } }
+    loader?.want(pages)
+  }
+
+  private fun upload(page: Int, pixels: Pixels, made: Int) {
+    val born = uploading
+    val texture = texture(pixels)
+    // The drawing thread may use the name only once the GPU has really finished the picture.
+    val done = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0)
+    while (glClientWaitSync(done, GL_SYNC_FLUSH_COMMANDS_BIT, 1_000_000_000) == GL_TIMEOUT_EXPIRED) Log.w("tsundoku", "page $page: the GPU takes its time")
+    glDeleteSync(done)
+    ui.post {
+      if (born == life) if (made == round && page in wanted) {
+        textures.put(page, texture)?.let(::delete) // a sharp picture takes the place of a rough one
+        arrived()
+      } else delete(texture)
     }
   }
 
   /** The picture's texture, or blank paper until it is there. */
-  fun texture(name: String?): Int = textures[name]?.takeIf { it != 0 } ?: blank
+  fun texture(page: Int): Int = textures[page] ?: blank
 
-  /** The shelf's own picture of the cover. It is there at once, and at the size of the slot it is the better one. */
   fun lend(copy: Bitmap?) {
     delete(lent)
     lent = copy?.let { texture(it) } ?: 0
     copy?.recycle()
   }
 
-  fun cover(name: String, small: Boolean): Int = if (lent != 0 && (small || !ready(listOf(name)))) lent else texture(name)
+  fun lends(small: Boolean) = lent != 0 && (small || 0 !in textures)
 
-  fun ready(names: List<String>) = names.all { (textures[it] ?: 0) != 0 }
-
-  private fun decode(name: String, w: Int, h: Int): Bitmap = try {
-    ImageDecoder.decodeBitmap(if (name.startsWith("/")) ImageDecoder.createSource(File(name)) else ImageDecoder.createSource(assets, name)) { decoder, _, _ ->
-      decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-      decoder.setTargetSize(w, h)
-    }
-  } catch (e: Exception) {
-    Log.w("tsundoku", "$name: $e")
-    Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF8A8A8A.toInt()) }
-  }
+  fun ready(pages: List<Int>) = pages.all { it in textures }
 
   private fun delete(texture: Int) {
     if (texture != 0) glDeleteTextures(1, intArrayOf(texture), 0)
   }
 
-  private fun texture(picture: Bitmap): Int {
+  private fun texture(picture: Bitmap): Int = make(picture.width, picture.height, GL_RGBA8) { GLUtils.texSubImage2D(GL_TEXTURE_2D, 0, 0, 0, picture) }
+
+  private fun texture(p: Pixels): Int = make(p.width, p.height, if (p.grey) GL_R8 else GL_RGBA8) {
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 1) // rows of grey end anywhere
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, p.width, p.height, if (p.grey) GL_RED else GL_RGBA, GL_UNSIGNED_BYTE, p.bytes)
+    if (p.grey) { // the shader sees the one channel as all three
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_G, GL_RED)
+      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED)
+    }
+  }
+
+  private inline fun make(width: Int, height: Int, kind: Int, fill: () -> Unit): Int {
     val name = IntArray(1)
     glGenTextures(1, name, 0)
     glBindTexture(GL_TEXTURE_2D, name[0])
-    glTexStorage2D(GL_TEXTURE_2D, 32 - Integer.numberOfLeadingZeros(max(picture.width, picture.height)), GL_RGBA8, picture.width, picture.height)
-    GLUtils.texSubImage2D(GL_TEXTURE_2D, 0, 0, 0, picture)
+    glTexStorage2D(GL_TEXTURE_2D, 32 - Integer.numberOfLeadingZeros(max(width, height)), kind, width, height)
+    fill()
     glGenerateMipmap(GL_TEXTURE_2D)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE)

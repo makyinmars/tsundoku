@@ -12,7 +12,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /** Draws a [Picture]. It must be called on the thread that owns the GL context. */
-class Painter {
+class Painter(private val part: (Face) -> Pair<Float, Float>) {
   private lateinit var sheet: Program
   private lateinit var solid: Program
   private lateinit var shade: Program
@@ -138,11 +138,11 @@ class Painter {
       // Each side is shaded by the sheet beside it. The outside of the cover has none, and keeps its light.
       s.upper?.let {
         if (s.page) beside(picture.sheet(i + 1).pose, FRONT, PI.toFloat()) else beside(s.pose, 0f, 0f)
-        side(skin(it), false, mirrored)
+        side(skin(it), part(it), false, mirrored)
       }
       s.lower?.let {
         beside(picture.sheet(i - 1).pose, if (s.page) BACK else INSIDE, 0f)
-        side(skin(it), true, mirrored)
+        side(skin(it), part(it), true, mirrored)
       }
     }
     glDisable(GL_CULL_FACE)
@@ -155,11 +155,12 @@ class Painter {
   }
 
   /** The upper side faces the reader while the sheet lies on the left, with its spine at the right of the picture. */
-  private fun side(texture: Int, lower: Boolean, mirrored: Boolean) {
+  private fun side(texture: Int, part: Pair<Float, Float>, lower: Boolean, mirrored: Boolean) {
     glCullFace(if (lower == mirrored) GL_BACK else GL_FRONT)
     glBindTexture(GL_TEXTURE_2D, texture)
     val spine = if (lower == mirrored) 1f else 0f
-    glUniform2f(sheet.place("ends"), spine, 1f - spine)
+    val (start, width) = part // half of a wide page
+    glUniform2f(sheet.place("ends"), start + width * spine, start + width * (1f - spine))
     glDrawElements(GL_TRIANGLES, CORNERS, GL_UNSIGNED_SHORT, 0)
   }
 }

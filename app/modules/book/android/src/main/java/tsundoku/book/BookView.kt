@@ -23,9 +23,12 @@ import com.facebook.react.uimanager.util.ReactFindViewUtil
 import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
+import tsundoku.book.files.Library
+import tsundoku.book.files.Volume
 import tsundoku.book.motion.Book
 import tsundoku.book.motion.Slot
 import java.io.File
+import java.util.concurrent.Executors
 
 /** Lies over the shelf. Lets touches through until a book is out, then owns them all. */
 class BookView(context: Context, appContext: AppContext) :
@@ -38,7 +41,7 @@ class BookView(context: Context, appContext: AppContext) :
   private val log = FrameLog(files?.let { File(it, "frames.csv") }, rate)
   private val dp = resources.displayMetrics.density.toDouble()
   private val slop = ViewConfiguration.get(context).scaledTouchSlop.toDouble()
-  private val reader = Reader(context.assets, files, dp, slop, log, rate, { loop.post {} }, ::say, ::home)
+  private val reader = Reader(dp, slop, log, rate, { loop.post {} }, ::say, ::home)
   private val loop: RenderLoop = RenderLoop(texture, reader, log)
   private var asked = BookValue()
   private var finger = NONE
@@ -50,7 +53,7 @@ class BookView(context: Context, appContext: AppContext) :
   private var out = false
 
   /** A book is open with no menus over it, so the whole screen belongs to it. */
-  private val reading get() = asked.book != 0 && !asked.menus
+  private val reading get() = asked.book != "" && !asked.menus
 
   // React Native looks for a touched view by position alone, so a view with no book has to step aside.
   override val pointerEvents get() = if (out) PointerEvents.AUTO else PointerEvents.NONE
@@ -67,11 +70,30 @@ class BookView(context: Context, appContext: AppContext) :
     asked = value
     if (reading != was) edges()
     loop.post { reader.tune(value) }
-    if (value.book != before.book) if (value.book != 0) open(value) else loop.post { reader.close() }
+    if (value.book != before.book) if (value.book != "") fetch(value) else loop.post { reader.close() }
   }
 
-  private fun open(value: BookValue) {
+  /** Reads the book's list of pages off the UI thread. The cover stays where it is until then. */
+  private fun fetch(value: BookValue) {
     out = true
+    disk.execute {
+      val volume = try {
+        Library.of(context).open(value.book)
+      } catch (e: Exception) { // its files are gone or damaged
+        Log.w("tsundoku", "The book can't be opened", e)
+        null
+      }
+      post {
+        // Back can come before the book does.
+        if (volume != null && asked.book == value.book) return@post open(volume, value)
+        volume?.close()
+        out = false
+        say(if (volume == null) """{"Failed":{"why":"This book's file is missing or damaged. Add it again."}}""" else closed(value.page))
+      }
+    }
+  }
+
+  private fun open(volume: Volume, value: BookValue) {
     val found = ReactFindViewUtil.findView(rootView, "cover-${value.book}")
     cover = found
     val slot = if (found == null) Slot(width * 0.45, height * 0.4, width * 0.1, width * 0.15) else {
@@ -79,7 +101,7 @@ class BookView(context: Context, appContext: AppContext) :
       Slot((its[0] - mine[0]).toDouble(), (its[1] - mine[1]).toDouble(), found.width.toDouble(), found.height.toDouble())
     }
     val copy = found?.let(::copy)
-    loop.post { reader.open(value, slot, copy) }
+    loop.post { reader.open(volume, value.page, slot, copy) }
   }
 
   /** The cover exactly as the shelf shows it, so that nobody can see one take the other's place. */
@@ -102,13 +124,18 @@ class BookView(context: Context, appContext: AppContext) :
     cover = null
     postOnAnimation {
       loop.post { reader.putAway() }
-      say("\"Closed\"")
+      say(closed(reader.page))
     }
   }
 
+  private fun closed(page: Int) = """{"Closed":{"page":$page}}"""
+
   private fun say(what: String) = onMessage(mapOf("data" to what))
 
-  fun quit() = loop.stop()
+  fun quit() {
+    reader.quit()
+    loop.stop()
+  }
 
   /**
    * While reading, a swipe from the side turns a page. Both halves are needed: with the bars hidden this way Android
@@ -206,5 +233,6 @@ class BookView(context: Context, appContext: AppContext) :
 
   private companion object {
     const val NONE = -1
+    val disk = Executors.newSingleThreadExecutor()
   }
 }

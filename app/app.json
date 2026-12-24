@@ -21,6 +21,7 @@
     },
     "android": {
       "package": "local.tsundoku",
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#FBE9EB",
         "foregroundImage": "./assets/android-icon-foreground.png",

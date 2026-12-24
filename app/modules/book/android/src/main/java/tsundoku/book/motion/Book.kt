@@ -53,7 +53,7 @@ class Book(
   var mirror = 1.0
   /** A page is printed on the inside of the cover, so the paper there has to be as big as a page. */
   var printed = false
-  /** Reduce motion: books and pages change at once. */
+  /** Reduce motion: pages change at once, and so do books, as soon as their pages are there. */
   var calm = false
   val news = ArrayDeque<News>()
 
@@ -112,14 +112,13 @@ class Book(
     this.slot = slot
     total = leaves
     goal = place
-    first = place - min(Pace.LEAVES, place)
+    first = place - min(if (calm) 1 else Pace.LEAVES, place)
     stage = Stage.Opening
     clock = 0.0
     due = pace.hold
     finger = null
     riffle()
     stance = shelf
-    if (calm) landed()
   }
 
   fun close() {
@@ -169,8 +168,12 @@ class Book(
   }
 
   private fun advanceOpening(dt: Double, ready: Boolean) {
+    if (calm) {
+      if (ready) landed()
+      return
+    }
     val shut = clock <= due
-    clock += dt / pace.slow
+    clock += dt
     if (shut && !ready) due = max(due, clock)
     riffle()
     stance = pace.stance(clock, clock - due, shelf, pageWide.toDouble(), high, tall, mirror)
@@ -201,7 +204,7 @@ class Book(
   }
 
   private fun advanceClosing(dt: Double) {
-    clock += dt / pace.slow
+    clock += dt
     val left = if (home) 0.0 else pace.left(clock)
     stance = mix(shelf, from, left)
     cover = coverFrom * left

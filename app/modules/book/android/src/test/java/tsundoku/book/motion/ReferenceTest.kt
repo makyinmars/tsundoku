@@ -22,6 +22,7 @@ class ReferenceTest {
     .map { Row(it[0], it[1].toDouble(), it.drop(2).map(String::toDouble)) }
 
   private val book = Book(DP, SLOP).also {
+    it.pace = Pace(hold = 0.887)
     it.room(WIDE, HIGH, TALL)
     it.open(SLOT, 24, 9)
   }

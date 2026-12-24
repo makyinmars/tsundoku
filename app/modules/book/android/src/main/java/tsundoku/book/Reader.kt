@@ -1,31 +1,25 @@
 package tsundoku.book
 
-import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.opengl.GLES30
 import android.os.SystemClock
 import android.util.Log
+import tsundoku.book.files.BLANK
+import tsundoku.book.files.Volume
+import tsundoku.book.files.Want
 import tsundoku.book.gl.Painter
 import tsundoku.book.gl.Pictures
 import tsundoku.book.gl.Smooth
 import tsundoku.book.motion.Book
 import tsundoku.book.motion.Face
 import tsundoku.book.motion.News
-import tsundoku.book.motion.Pace
-import tsundoku.book.motion.Paper
 import tsundoku.book.motion.Picture
 import tsundoku.book.motion.Slot
-import java.io.File
 import kotlin.math.abs
 import kotlin.math.min
 
-private val PAPERS = listOf(Paper(lag = 0.06, rest = 0.55, twist = 0.4), Paper(), Paper(lag = 0.025, rest = 0.15, twist = 0.1))
-private val PACES = listOf(Pace(), Pace(hold = 0.5), Pace(hold = 0.5, slow = 0.7), Pace(slow = 6.0))
-
-/** PROTOTYPE for gate 3: the book, its pictures and the frame log. Everything here runs on the UI thread. */
+/** Puts the book, its pictures and the frame log together. Everything here runs on the UI thread. */
 class Reader(
-  assets: AssetManager,
-  private val files: File?,
   /** Pixels per dp, and how far a finger may wander and still tap, in pixels. */
   dp: Double,
   slop: Double,
@@ -37,19 +31,22 @@ class Reader(
   private val home: () -> Unit,
 ) : Scene {
   private val book = Book(dp, slop)
-  private val painter = Painter()
+  private val painter = Painter(::part)
   private val smooth = Smooth()
-  private val pictures = Pictures(assets, wake)
+  private val pictures = Pictures(wake)
+  private var volume: Volume? = null
+  /** Until a book comes, that of a book with one page. */
+  private var layout = Layout(listOf(false), rightToLeft = true, shift = false)
+  private var asked = BookValue()
+  /** The page to remember for what is on show. */
+  var page = 0
+    private set
   private val picture = Picture()
   private var wide = 0
   private var high = 0
-  private var tall = 1.5
   private var before = 0L
   /** Where the book last came to rest. */
   private var place = 0
-  private var cover = ""
-  /** The picture of each page, or null for plain paper. */
-  private var page: (Int) -> String? = { null }
   private var run = ""
   /** A book is out whose first pages have not come yet. */
   private var missing = false
@@ -63,39 +60,44 @@ class Reader(
   var tapped = 0L
 
   fun tune(value: BookValue) {
-    book.paper = PAPERS[value.paper]
-    book.pace = PACES[value.pace]
+    val again = volume != null && value.book != "" && (value.rtl != asked.rtl || value.shift != asked.shift || value.go != asked.go)
+    asked = value
+    book.calm = value.calm
+    if (again) {
+      page = value.page
+      lay()
+      book.lay(layout.leaves, layout.turned(page))
+    }
   }
 
-  fun open(value: BookValue, slot: Slot, copy: Bitmap?) {
-    if (book.away) return
-    find(value.book)
+  /** The [volume] is this reader's from here on, and is closed when the book is back on the shelf. */
+  fun open(volume: Volume, page: Int, slot: Slot, copy: Bitmap?) {
+    if (book.away) return volume.close()
+    this.volume = volume
+    this.page = page
+    lay()
+    fit()
     pictures.lend(copy)
-    room(value.tall)
-    book.open(slot, value.leaves, value.place)
-    place = value.place
+    book.open(slot, layout.leaves, layout.turned(page))
+    place = layout.turned(page)
     missing = true
     begin("opening")
   }
 
-  /** Real volumes lie in the app's folder on the device, put there by scripts/real-book.py. The drawn ones come with the app. */
-  private fun find(number: Int) {
-    val folder = File(files, "real/%02d".format(number))
-    val there = folder.list()?.toHashSet()
-    if (there == null) {
-      cover = "proto/cover-%02d.jpg".format(number)
-      page = { "proto/page-%02d.jpg".format(it) }
-    } else {
-      cover = "$folder/000.jpg"
-      page = { i -> "%03d.jpg".format(i).takeIf { it in there }?.let { "$folder/$it" } }
-    }
+  /** Says which page lies on which side of the paper. */
+  private fun lay() {
+    val volume = volume ?: return
+    layout = Layout(volume.pages.map { it.wide }, asked.rtl, asked.shift)
+    book.mirror = if (asked.rtl) 1.0 else -1.0
+    book.printed = layout.page(Face.Inside) != BLANK
   }
 
-  private fun room(tall: Double) {
-    this.tall = tall
+  /** The size of a page depends on the screen and on the book. */
+  private fun fit() {
+    val volume = volume ?: return
     if (wide == 0) return // no surface yet
-    book.room(wide, high, tall)
-    pictures.size(book.pageWide, book.pageTall)
+    book.room(wide, high, 1 / volume.shape)
+    pictures.show(volume, book.pageWide, book.pageTall)
   }
 
   fun close() {
@@ -106,6 +108,14 @@ class Reader(
   fun putAway() {
     book.putAway()
     copied = false
+    pictures.show(null, 0, 0) // before the volume, which it reads from
+    volume?.close()
+    volume = null
+  }
+
+  fun quit() {
+    putAway()
+    pictures.quit()
   }
 
   fun touch(change: Book.() -> Unit) {
@@ -133,12 +143,12 @@ class Reader(
     smooth.resized(width, height)
     wide = width
     high = height
-    room(tall)
+    fit()
   }
 
   override fun draw(nanos: Long): Boolean {
-    pictures.want(book.faces().mapNotNull(::name))
-    val urgent = book.urgent().mapNotNull(::name)
+    pictures.want(pages(book.faces()).map { Want(it) })
+    val urgent = pages(book.urgent())
     // A page answers the finger in the very first frame. The opening begins with the cover still in its slot.
     val dt = if (before != 0L) min((nanos - before) / 1e9, 0.05) else if (run == "opening") 0.0 else 1 / rate()
     val ready = pictures.ready(urgent)
@@ -159,7 +169,8 @@ class Reader(
       is News.Place -> {
         log.turned(abs(news.leaf - place))
         place = news.leaf
-        after.add { say("""{"Turned":{"place":${news.leaf}}}""") }
+        page = layout.page(news.leaf)
+        after.add { say("""{"Turned":{"page":$page}}""") }
       }
       News.Home -> {
         finish()
@@ -177,11 +188,13 @@ class Reader(
     after.clear()
   }
 
-  private fun name(face: Face): String? = when (face) {
-    Face.Cover -> cover
-    Face.Inside -> null
-    is Face.Page -> page(face.index)
-  }
+  private fun pages(faces: List<Face>) = faces.map(layout::page).filter { it != BLANK }.distinct()
 
-  private fun texture(face: Face) = if (face == Face.Cover) pictures.cover(cover, book.small) else pictures.texture(name(face))
+  private fun texture(face: Face) = if (borrowed(face)) pictures.lent else pictures.texture(layout.page(face))
+
+  /** Where a face starts in its picture, and how much of the width it shows. */
+  private fun part(face: Face) = if (borrowed(face)) 0f to 1f else layout.part(face)
+
+  /** The cover wears the shelf's own picture of it, which shows the front alone, also when the scan is the whole jacket. */
+  private fun borrowed(face: Face) = face == Face.Cover && pictures.lends(book.small)
 }

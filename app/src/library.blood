@@ -1,0 +1,69 @@
+namespace app
+
+/// One book. Everything here is saved, so a new field always needs a default.
+@derive(Eq, std.Json)
+pub struct Book {
+    pub id: str
+    pub title: str = ""
+    /// Inside the books folder, never a full path: iOS moves the app's folder.
+    pub cover: str = ""
+    pub cover_width: u32 = 2
+    pub cover_height: u32 = 3
+    pub pages: u32 = 0
+    pub page: u32 = 0
+    pub rtl: bool = true
+    /// The pages up to the next wide one lie one side further on.
+    pub shift: bool = false
+    pub added: i64 = 0
+}
+
+@derive(Eq, std.Json)
+pub struct Library {
+    pub version: u32 = 1
+    pub books: Vec<Book> = []
+}
+
+/// Where a book stands, or the number of books when it is not there.
+pub fn Library.at(l: Library, id: str) -> u64 {
+    for i in 0..l.books.len() {
+        if l.books[i].id == id { return i }
+    }
+    l.books.len()
+}
+
+pub fn Library.has(l: Library, id: str) -> bool { l.at(id) < l.books.len() }
+
+/// The way people count: "Volume 2" comes before "Volume 10". Capitals don't matter.
+pub fn by_name(a: str, b: str) -> Ordering {
+    let x = std.text.lower(a)
+    let y = std.text.lower(b)
+    let i: u64 = 0
+    let j: u64 = 0
+    while i < x.len() && j < y.len() {
+        let m = digits(x, i)
+        let n = digits(y, j)
+        if m == i || n == j {
+            if x.byte(i) != y.byte(j) { return x.byte(i).cmp(y.byte(j)) }
+            i += 1
+            j += 1
+        } else {
+            while i < m && x.byte(i) == '0' { i += 1 }
+            while j < n && y.byte(j) == '0' { j += 1 }
+            // Without zeros in front, the longer number is the greater one.
+            if m - i != n - j { return (m - i).cmp(n - j) }
+            let order = std.text.cmp(x[i..m], y[j..n])
+            if !(order is .Equal) { return order }
+            i = m
+            j = n
+        }
+    }
+    let rest = (x.len() - i).cmp(y.len() - j)
+    if rest is .Equal { std.text.cmp(a, b) } else { rest }
+}
+
+/// Where the digits that start at `from` end.
+priv fn digits(s: str, from: u64) -> u64 {
+    let at = from
+    while at < s.len() && std.text.is_ascii_digit(s.byte(at)) { at += 1 }
+    at
+}

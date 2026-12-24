@@ -11,19 +11,19 @@ class CalmTest {
   private var now = 0.0
   private lateinit var book: Book
 
-  private fun start(place: Int, mirror: Double = 1.0) {
+  private fun start(place: Int, mirror: Double = 1.0, ready: Boolean = true) {
     book = Book(DP, 10.0)
     book.calm = true
     book.mirror = mirror
     book.room(1600, 1200, 1.5)
     book.open(Slot(160.0, 360.0, 204.0, 306.0), 24, place)
-    frame()
+    frame(ready)
   }
 
-  private fun frame() {
+  private fun frame(ready: Boolean = true) {
     now += 1 / 60.0
-    val moving = book.advance(1 / 60.0, now, false)
-    assertTrue("nothing moves", !moving)
+    val waits = book.advance(1 / 60.0, now, ready)
+    assertEquals("it asks for more frames only while it waits for pages", !ready, waits)
     book.draw(picture)
     for (i in 0 until picture.sheets) for (a in picture.sheet(i).pose) assertTrue("a sheet stands at $a", a == 0f || a == PI.toFloat())
   }
@@ -65,6 +65,18 @@ class CalmTest {
       book.putAway()
       assertTrue(!book.away)
     }
+  }
+
+  /** Opened any sooner, the book would show blank paper. */
+  @Test fun theShelfStaysUntilThePagesAreThere() {
+    start(9, ready = false)
+    repeat(20) { frame(ready = false) }
+    assertEquals(emptyList<News>(), news())
+    assertEquals(0f, picture.dim, 1e-6f)
+    assertTrue(book.urgent().containsAll(listOf(Face.Page(18), Face.Page(19))))
+    frame()
+    assertEquals(listOf<News>(News.Opened), news())
+    assertTrue(picture.dim > 0.9f)
   }
 
   @Test fun theEndsHold() {

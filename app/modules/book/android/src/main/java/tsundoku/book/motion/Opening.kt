@@ -11,16 +11,16 @@ import kotlin.math.sin
 data class Slot(val x: Double, val y: Double, val wide: Double, val tall: Double)
 
 /**
- * The opening, in seconds, as pure functions of time. The defaults were measured from the reference video frame by
- * frame. They redraw it to within a few pixels.
+ * The opening, in seconds, as pure functions of time. The numbers were measured from the reference video frame by frame and
+ * redraw it to within a few pixels. Only the pause before the cover opens is gone: it felt better without.
  */
 data class Pace(
   /** The cover flies to the middle. It has leaned back after [lean], and the shelf is dark after [dusk]. */
   val lift: Double = 0.46,
   val lean: Double = 0.245,
   val dusk: Double = 0.33,
-  /** From the tap to the moment the cover starts to open, unless the pages are still missing then. */
-  val hold: Double = 0.887,
+  /** From the tap to the moment the cover starts to open, unless the pages are still missing then. 0.887 in the video. */
+  val hold: Double = 0.5,
   /** The cover swings over. The book moves aside and down with it, so the spine ends in the middle. */
   val swing: Double = 0.397,
   /** The first leaf follows this long after the cover, and every leaf takes [leaf]. */
@@ -34,8 +34,6 @@ data class Pace(
   val zooming: Double = 0.413,
   /** How hard the closing book is pulled into its slot, in radians per second. */
   val pull: Double = 18.76,
-  /** Everything takes this many times as long. */
-  val slow: Double = 1.0,
 ) {
   /** The leaves follow each other a little slower every time. */
   fun start(leaf: Int) = riffle + 0.042 * leaf + 0.002 * leaf * leaf

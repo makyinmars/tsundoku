@@ -31,10 +31,6 @@ workspace.blood
 # Python
 __pycache__/
 
-# Pictures drawn by scripts/make-prototype-pages.py
-/app/assets/covers/
-/app/modules/book/android/src/main/assets/proto/
-
 # This project's own emulator
 /.avd/
 
