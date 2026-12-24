@@ -1,0 +1,386 @@
+package tsundoku.book.motion
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+
+/** What the outside hears. Only finished things, never frames. */
+sealed interface News {
+  data object Opened : News
+  data class Place(val leaf: Int) : News
+  data object Middle : News
+  /** The cover is back over its slot. */
+  data object Home : News
+}
+
+/** A book that can be opened, leafed through and closed. It is told about time and touches and says what to draw. */
+class Book {
+  private enum class Stage { Shelf, Opening, Open, Closing }
+
+  private class Finger(val x0: Double, val y0: Double, val t0: Double) {
+    val path = Track().also { it.add(t0, x0) }
+    var moved = false
+  }
+
+  var paper = Paper()
+    set(value) {
+      field = value
+      leaves.t = value
+    }
+  var pace = Pace()
+  /** -1 for a book that reads from left to right. */
+  var mirror = 1.0
+  /** How far a finger may wander and still tap, in pixels. */
+  var slop = 20.0
+  val news = ArrayDeque<News>()
+
+  private var stage = Stage.Shelf
+  /** All leaves of the book, and the ones of the riffle: from [first] to [goal]. */
+  private var total = 0
+  private var first = 0
+  private var goal = 0
+  private var wide = 1.0
+  private var high = 1.0
+  private var tall = 1.5
+  private var slot = Slot(0.0, 0.0, 1.0, 1.5)
+  /** Seconds since this stage began. */
+  private var clock = 0.0
+  /** When the cover may begin to open. It moves back while pages are still missing. */
+  private var due = 0.0
+  private var stance = Stance(0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0)
+  /** Where the book was when it began to close. */
+  private var from = stance
+  private var coverFrom = 0.0
+  private var cover = 0.0
+  private var leaves = Leaves(0, 0, paper)
+  private var finger: Finger? = null
+
+  /** What lies on the right and what is in the air, nearest the right first. */
+  private var turned = 0
+  private var air = emptyList<Pose>()
+  /** Nothing lies on the right yet, so the inside of the cover shows. */
+  private var bare = false
+  /** The place the outside was last told about. */
+  private var told = 0
+
+  /** The cover is about as big as it is on the shelf. */
+  val small get() = stage != Stage.Open && stance.size * BOARD < slot.wide * 1.1
+  val away get() = stage != Stage.Shelf
+  /** How big a page is on screen while reading, in whole pixels. */
+  var pageWide = 1
+    private set
+  var pageTall = 1
+    private set
+
+  fun room(width: Int, height: Int, tall: Double) {
+    wide = width.toDouble()
+    high = height.toDouble()
+    this.tall = tall
+    pageWide = floor(min(wide / 2, high / tall)).toInt()
+    pageTall = floor(pageWide * tall).toInt()
+  }
+
+  // ---------- opening and closing ----------
+
+  fun open(slot: Slot, leaves: Int, place: Int) {
+    if (stage != Stage.Shelf) return
+    this.slot = slot
+    total = leaves
+    goal = place
+    first = place - min(Pace.LEAVES, place)
+    stage = Stage.Opening
+    clock = 0.0
+    due = pace.hold
+    finger = null
+    riffle()
+    stance = shelf
+  }
+
+  fun close() {
+    if (stage != Stage.Opening && stage != Stage.Open) return
+    // A page in the air was turned. Say so now, because nothing lands once the book closes.
+    if (stage == Stage.Open) tell(leaves.end + leaves.air.count { it.flight.to == PI })
+    // Flat paper looks the same from everywhere, so the perspective can go before the cover folds over.
+    from = if (stage == Stage.Open && air.isEmpty()) stance.copy(near = 0.0, eyeX = 0.0, eyeY = 0.0) else stance
+    coverFrom = cover
+    finger = null
+    stage = Stage.Closing
+    clock = 0.0
+  }
+
+  /** The shelf shows its own cover again, so this one can go. */
+  fun putAway() {
+    if (home) stage = Stage.Shelf
+  }
+
+  private val home get() = stage == Stage.Closing && pace.left(clock) * wide < 1
+
+  private val shelf get() = onShelf(slot, wide, high, mirror)
+
+  /** The eye stays over the finger while a page is held. */
+  private val reading get() = Stance(
+    0.0, 0.0, pageWide.toDouble(), 0.0, high / pageWide / leaves.eye.h, 0.0, 1.0,
+    -mirror * pageWide * leaves.eye.x, pageWide * leaves.eye.y,
+  )
+
+  /** The cover and the leaves of the opening, for the moment the clock shows. */
+  private fun riffle() {
+    val t = clock - due
+    cover = pace.cover(t)
+    turned = first
+    air = buildList {
+      for (k in 0 until goal - first) {
+        val p = (t - pace.start(k)) / pace.leaf
+        if (p >= 1) turned++ else if (p > 0) add(riffled(p))
+      }
+    }
+    bare = turned == first
+  }
+
+  private fun advanceOpening(dt: Double, ready: Boolean) {
+    clock += dt / pace.slow
+    if (!ready && clock > due) due = clock
+    riffle()
+    stance = pace.stance(clock, clock - due, shelf, Stance(0.0, 0.0, pageWide.toDouble(), 0.0, 0.0, 0.0, 1.0), high, tall, mirror)
+    if (clock - due < pace.landed) return
+    stage = Stage.Open
+    leaves = Leaves(total - goal, goal, paper)
+    told = goal
+    look()
+    news.add(News.Opened)
+  }
+
+  private fun advanceClosing(dt: Double) {
+    clock += dt / pace.slow
+    val left = if (home) 0.0 else pace.left(clock)
+    stance = mix(shelf, from, left)
+    cover = coverFrom * left
+    air = air.map { Pose(min(it.root, cover), min(it.top, cover), min(it.bottom, cover)) }
+    if (home) {
+      air = emptyList()
+      news.add(News.Home)
+    }
+  }
+
+  // ---------- reading ----------
+
+  /** Leaf space for a screen position. */
+  private fun leafX(x: Double) = -mirror * (x - wide / 2) / pageWide
+  private fun leafY(y: Double) = (high / 2 - y) / pageWide
+
+  /** Where a tap at [x] sends a page, or null in the middle. */
+  private fun side(x: Double): Double? {
+    val at = leafX(x)
+    return if (at > TURN_ZONE) PI else if (at < -TURN_ZONE) 0.0 else null
+  }
+
+  fun down(x: Double, y: Double, time: Double) {
+    if (stage != Stage.Open) return
+    // The newest finger has the page. One that was moving a page lets go at its own speed, one that only rested there did nothing.
+    letGo(time, finger?.moved != true)
+    finger = Finger(x, y, time)
+    val i = leaves.touched(leafX(x), leafY(y), tall) ?: return
+    // Quick taps and flicks at the edge each want a page of their own, not the one just sent off.
+    if (leaves.air[i].flight.to != side(x)) leaves.hold(i, leafX(x), leafY(y), tall)
+  }
+
+  fun move(x: Double, y: Double, time: Double) {
+    val f = finger ?: return
+    f.path.add(time, x)
+    val dx = x - f.x0
+    if (hypot(dx, y - f.y0) > slop) f.moved = true
+    if (leaves.held == null && abs(dx) > slop / 4) {
+      leaves.meant(if (dx * mirror > 0) 1.0 else -1.0)?.let { leaves.hold(it, leafX(f.x0), leafY(f.y0), tall) }
+    }
+  }
+
+  fun up(time: Double) = letGo(time, false)
+
+  /** The system took the finger away: the page falls to the nearer side, and nothing counts as a tap. */
+  fun cancel(time: Double) = letGo(time, true)
+
+  private fun letGo(time: Double, lost: Boolean) {
+    val f = finger ?: return
+    finger = null
+    if (lost || f.moved || time - f.t0 > TAP) {
+      leaves.letGo(if (lost) 0.0 else -mirror * f.path.speed(time) / pageWide)
+      return
+    }
+    // A page the tap touched carries on as it was, whether it was flying or had only just begun to lift.
+    leaves.drop()
+    when (side(f.x0)) {
+      PI -> leaves.turn(1.0, paper.settle)
+      0.0 -> leaves.turn(-1.0, paper.settle)
+      else -> news.add(News.Middle)
+    }
+  }
+
+  private fun advanceReading(dt: Double, now: Double) {
+    if (dt > 0) leaves.step(finger?.let { leafX(it.path.at(now - AIM)) } ?: 0.0, dt)
+    look()
+    if (air.isEmpty()) tell(turned)
+  }
+
+  private fun tell(place: Int) {
+    if (place == told) return
+    told = place
+    news.add(News.Place(place))
+  }
+
+  private fun look() {
+    turned = leaves.end
+    air = leaves.air.map { it.pose }
+    bare = turned == 0
+    stance = reading
+  }
+
+  // ---------- time ----------
+
+  /** Moves everything on by [dt] seconds, to [now]. [ready] says whether the pages of the opening are there. True while something moves. */
+  fun advance(dt: Double, now: Double, ready: Boolean): Boolean {
+    when (stage) {
+      Stage.Shelf -> {}
+      Stage.Opening -> advanceOpening(dt, ready)
+      Stage.Open -> advanceReading(dt, now)
+      Stage.Closing -> if (!home) advanceClosing(dt)
+    }
+    return when (stage) {
+      Stage.Shelf -> false
+      Stage.Opening -> true
+      Stage.Open -> air.isNotEmpty()
+      Stage.Closing -> !home
+    }
+  }
+
+  // ---------- what to draw ----------
+
+  /** The faces the next moments can't do without. */
+  fun urgent(): List<Face> = faces().take(1 + 2 * ((if (stage == Stage.Opening) goal - turned else air.size) + 2))
+
+  /** The faces that are or soon will be on screen, most urgent first. */
+  fun faces(): List<Face> {
+    if (stage == Stage.Shelf) return emptyList()
+    val out = LinkedHashSet<Face>()
+    out.add(Face.Cover)
+    fun leaf(n: Int) {
+      if (n in 1..total) {
+        out.add(Face.Page(2 * n - 1))
+        out.add(Face.Page(2 * n))
+      }
+    }
+    val last = if (stage == Stage.Opening) goal + 1 else turned + air.size + 1
+    for (n in turned..last) leaf(n)
+    for (step in 1..3) {
+      leaf(last + step)
+      leaf(turned - step)
+    }
+    return out.toList()
+  }
+
+  private val light = Light()
+
+  fun draw(picture: Picture) {
+    picture.clear()
+    if (stage == Stage.Shelf) return
+    val s = stance
+    picture.dim = s.dim.toFloat()
+    camera(picture.camera, s)
+    val thick = s.thick.toFloat()
+    val board = PLANK.toFloat() * thick
+    val stack = PAGES.toFloat() * thick
+    val right = if (bare) 0f else stack * turned / total
+    val left = stack - right
+    val swing = cover.toFloat()
+    // The spine turns half as far as the cover. So the cover's hinge starts on top of the pages and ends beside them, on the table.
+    val hingeX = (board + stack) * sin(swing / 2)
+    val hinge = board + stack * cos(swing / 2)
+    val boardTall = (tall * BOARD).toFloat()
+    val half = tall.toFloat()
+
+    // A soft shadow that shows only below the book.
+    picture.shadow[0] = -BOARD.toFloat() + 0.05f
+    picture.shadow[1] = max(0f, -cos(swing)) * (hingeX + BOARD.toFloat()) - 0.05f
+    picture.shadow[2] = boardTall / 2
+    picture.shadow[3] = 0.045f
+    picture.shadow[4] = 0.1f * thick
+    picture.shadow[5] = 0.22f * thick
+
+    if (thick > 0.001f) {
+      picture.addSlab().set(0f, 0f, 0f, 0f, board, BOARD.toFloat(), boardTall, false)
+      picture.addSlab().set(0f, 0f, 0f, board, board + left, 1f, half, true)
+      picture.addSlab().set(atan2(hinge, -hingeX), 0f, 0f, -board / 4, 0f, hypot(hinge, hingeX), boardTall, false)
+      picture.addSlab().set(swing, hingeX, hinge, 0f, board, BOARD.toFloat(), boardTall, false)
+      if (right > 0f) picture.addSlab().set(swing, 0f, hinge, -right, 0f, 1f, half, true)
+    }
+
+    // From the left to the right, as the light needs them.
+    val open = stiff(cover)
+    val unread = turned + air.size
+    picture.addSheet().run {
+      set(LEFT, 1f, 0f, board + left, half)
+      upper = if (unread < total) Face.Page(2 * unread + 1) else Face.Inside
+      folded = unread < total
+    }
+    for (i in air.indices.reversed()) picture.addSheet().run {
+      val leaf = turned + 1 + i
+      set(air[i], 1f, 0f, board + left + (right - left) * (1 - cos(air[i].root).toFloat()) / 2 + 0.0012f, half)
+      upper = Face.Page(2 * leaf - 1)
+      lower = Face.Page(2 * leaf)
+    }
+    fun Sheet.on(cover: Float, above: Float, length: Float, tall: Float) =
+      set(open, length, cover - sin(swing) * above, hinge - cos(swing) * above, tall)
+    if (!bare) picture.addSheet().run {
+      on(0f, right + 0.0008f, 1f, half)
+      lower = Face.Page(2 * turned)
+    }
+    picture.addSheet().run {
+      on(hingeX, -board - 0.0016f, BOARD.toFloat(), boardTall)
+      upper = Face.Cover
+      folded = false
+      lit = false
+    }
+    if (bare) picture.addSheet().run {
+      on(hingeX, 0.0008f, BOARD.toFloat() * 0.99f, boardTall * 0.985f)
+      lower = Face.Inside
+      folded = false
+    }
+    light.fall(picture)
+  }
+
+  /** From page widths to clip space. */
+  private fun camera(m: FloatArray, s: Stance) {
+    // Pixels: x to the right, y up, z towards the reader. The book turns about its own middle line.
+    val c = cos(s.tilt)
+    val n = sin(s.tilt)
+    column(m, 0, s, s.size * mirror, 0.0, 0.0, 0.0)
+    column(m, 1, s, 0.0, s.size * c, -s.size * n, 0.0)
+    column(m, 2, s, 0.0, s.size * n, s.size * c, 0.0)
+    column(m, 3, s, s.x, s.y, 0.0, 1.0)
+  }
+
+  private fun column(m: FloatArray, i: Int, s: Stance, x: Double, y: Double, z: Double, one: Double) {
+    val lean = z / high * s.near
+    m[i * 4] = ((x - s.eyeX * lean) * 2 / wide).toFloat()
+    m[i * 4 + 1] = ((y - s.eyeY * lean) * 2 / high).toFloat()
+    // Everything between one DEEP before and one DEEP behind the screen gets a depth, at any distance of the eye.
+    m[i * 4 + 2] = (-z / high / DEEP + one * s.near * DEEP).toFloat()
+    m[i * 4 + 3] = (one - lean).toFloat()
+  }
+
+  companion object {
+    /** Nothing comes nearer than this or goes further, in screen heights. */
+    private const val DEEP = 1.3
+    /** A tap is shorter than this, in seconds. */
+    private const val TAP = 0.4
+    /** Pages follow the finger this long before the frame, because a newer sample may not have come yet. */
+    private const val AIM = 0.005
+    /** Taps further than this from the spine turn a page. */
+    private const val TURN_ZONE = 0.45
+  }
+}
