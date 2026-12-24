@@ -16,6 +16,7 @@ import tsundoku.book.motion.Paper
 import tsundoku.book.motion.Picture
 import tsundoku.book.motion.Slot
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.min
 
 private val PAPERS = listOf(Paper(lag = 0.06, rest = 0.55, twist = 0.4), Paper(), Paper(lag = 0.025, rest = 0.15, twist = 0.1))
@@ -41,6 +42,8 @@ class Reader(
   private var high = 0
   private var tall = 1.5
   private var before = 0L
+  /** Where the book last came to rest. */
+  private var place = 0
   private var cover = ""
   /** The picture of each page, or null for plain paper. */
   private var page: (Int) -> String? = { null }
@@ -68,6 +71,7 @@ class Reader(
     book.slop = slop
     room(value.tall)
     book.open(slot, value.leaves, value.place)
+    place = value.place
     missing = true
     begin("opening")
   }
@@ -150,7 +154,11 @@ class Reader(
     while (book.news.isNotEmpty()) when (val news = book.news.removeFirst()) {
       News.Opened -> finish()
       News.Middle -> after.add { say("\"Middle\"") }
-      is News.Place -> after.add { say("""{"Turned":{"place":${news.leaf}}}""") }
+      is News.Place -> {
+        log.turned(abs(news.leaf - place))
+        place = news.leaf
+        after.add { say("""{"Turned":{"place":${news.leaf}}}""") }
+      }
       News.Home -> {
         finish()
         after.add(home)

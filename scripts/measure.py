@@ -4,9 +4,9 @@
   scripts/measure.py [adb serial] [--openings 10] [--turns 5] [--book "Test 1"] [--tool path/to/agent-device]
 
 The app must be installed. Taps go through adb, or through agent-device if --tool names it. The app itself notes for every
-frame whether the window took it (FrameLog.kt). This counts how many refreshes lie between two that it took, from the first
-frame of a movement to the last. A run that is missing, for example because the book was at its end, makes the result count
-for nothing.
+frame at which refresh the window could show it (FrameLog.kt). This counts how many refreshes lie between two of them, from
+the first frame of a movement to the last. If a movement is missing or cut short, or a touch turned no page because the book
+was at its end, there is no result at all.
 """
 import argparse, json, os, re, subprocess, sys, threading, time
 
@@ -26,7 +26,9 @@ if o.serial: adb += ["-s", o.serial]
 
 
 def shell(*command):
-    return subprocess.run([*adb, "shell", *command], capture_output=True, text=True, stdin=subprocess.DEVNULL).stdout
+    done = subprocess.run([*adb, "shell", *command], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+    if done.returncode: sys.exit(f"{' '.join(command)} failed: {done.stdout}{done.stderr}")
+    return done.stdout
 
 
 def tool(*command):
@@ -76,37 +78,43 @@ pull.join()
 back()
 time.sleep(1)
 
-shell("rm", "-f", LOG)
+shell("rm", "-f", LOG, "&&", "[", "!", "-e", LOG, "]")
 began = time.time()
-for _ in range(o.openings):
+for opening in range(o.openings):
     tap(*cover)
     time.sleep(1.8)
+    on, off = (near, far) if opening % 2 == 0 else (far, near)  # there and back, or the book would run out of pages
     for turn in range(o.turns):
         kind = turn % 5
-        if kind == 0: swipe(near, middle, far, middle - 60, 350)
-        elif kind == 1: swipe(near, middle, round(wide / 2), middle, 90)
-        elif kind == 2: tap(near, middle)
-        elif kind == 3: swipe(far, middle, round(wide / 2), middle, 90)
-        else: tap(far, middle)
+        if kind == 0: swipe(on, middle, off, middle - 60, 350)
+        elif kind == 1: swipe(on, middle, round(wide / 2), middle, 90)
+        elif kind == 2: tap(on, middle)
+        elif kind == 3: swipe(off, middle, round(wide / 2), middle, 90)
+        else: tap(off, middle)
         time.sleep(0.4)
     time.sleep(0.2)
     back()
     time.sleep(0.6)
 
-runs = {}
+time.sleep(0.5)
+runs, whole = {}, {}
 for line in shell("cat", LOG).split():
-    kind, run, refresh, taken = line.split(",")
-    runs.setdefault((kind, run), []).append((int(refresh), taken == "1"))
+    kind, run, *rest = line.split(",")
+    if rest[0] == "end": whole[kind, run] = int(rest[1]), int(rest[2])
+    else: runs.setdefault((kind, run), []).append(tuple(map(int, rest)))
+if not runs: sys.exit("INCOMPLETE: the app noted nothing")
 rest = period()
 if rest != moving: print(f"careful: the display does {1e9 / rest:.1f} Hz at rest")
 
 total = {}
-for (kind, _), frames in runs.items():
-    shown = [refresh for refresh, taken in frames if taken]
+for (kind, run), frames in runs.items():
+    count, turned = whole.get((kind, run), (0, 0))
+    if count != len(frames): sys.exit(f"INCOMPLETE: {kind} {run} is cut short")
     # From the refresh before the first frame to the last frame. If the window never took that one, it came later still.
-    marks = [frames[0][0] - moving, *shown, *([] if frames[-1][1] else [frames[-1][0] + moving])]
-    row = total.setdefault(kind, {"runs": 0, "gaps": []})
+    marks = [frames[0][0] - moving, *(seen for _, seen in frames if seen), *([] if frames[-1][1] else [frames[-1][0] + moving])]
+    row = total.setdefault(kind, {"runs": 0, "pages": 0, "gaps": []})
     row["runs"] += 1
+    row["pages"] += turned
     row["gaps"] += [round((b - a) / moving) for a, b in zip(marks, marks[1:])]
 print(f"{o.openings} openings of {o.book} and {o.openings * o.turns} page turns in {time.time() - began:.0f} s")
 print(f"The display does {1e9 / moving:.1f} Hz while a page moves.")
@@ -116,9 +124,10 @@ for kind, row in [*total.items(), ("all", {"runs": len(runs), "gaps": every})]:
     g = row["gaps"]
     one, two = sum(x <= 1 for x in g), sum(x == 2 for x in g)
     print(f"{kind:10}{row['runs']:6}{len(g):8}{100 * one / len(g):12.2f}%{two:6}{len(g) - one - two:8}{max(g):9}")
-wanted = {"opening": o.openings, "turning": o.openings * o.turns, "closing": o.openings}
-missing = {kind: n - total.get(kind, {"runs": 0})["runs"] for kind, n in wanted.items() if total.get(kind, {"runs": 0})["runs"] != n}
-if missing: sys.exit(f"INCOMPLETE: runs missing {missing}")
+found = {kind: total.get(kind, {"runs": 0, "pages": 0}) for kind in ("opening", "turning", "closing")}
+done = found["opening"]["runs"], found["turning"]["pages"], found["closing"]["runs"]
+wanted = o.openings, o.openings * o.turns, o.openings
+if done != wanted: sys.exit(f"INCOMPLETE: {done} instead of {wanted} openings, turned pages and closings")
 good = sum(x <= 1 for x in every) >= 0.95 * len(every) and max(every) <= 2
 print("PASS" if good else "FAIL", "(at least 95% one refresh after the last, none longer than two)")
 sys.exit(not good)

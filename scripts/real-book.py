@@ -35,7 +35,7 @@ def pad(picture, tall, right):
 
 with tempfile.TemporaryDirectory() as folder:
     subprocess.run(["pdfimages", "-all", str(pdf), f"{folder}/p"], check=True)
-    files = sorted(pathlib.Path(folder).iterdir())
+    files = sorted(pathlib.Path(folder).iterdir(), key=lambda f: int(f.stem.split("-")[1]))  # 1000 comes after 999, not after 100
     pages = int(next(l for l in subprocess.run(["pdfinfo", str(pdf)], capture_output=True, text=True).stdout.splitlines() if l.startswith("Pages:")).split()[1])
     if len(files) != pages: sys.exit(f"{len(files)} pictures on {pages} pages. Only PDFs with one picture per page work here.")
     sizes = [Image.open(f).size for f in files]
