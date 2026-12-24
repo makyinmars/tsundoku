@@ -197,6 +197,41 @@ test "back works from a swipe, the header and the hardware button" {
     assert !t.has("nav/detail")
 }
 
+@derive(Eq)
+enum SheetMsg { Hide, Leave }
+
+struct Layers {
+    over: bool = true
+    screen: bool = false
+}
+
+priv fn draw_layers(s: Layers, mut v: View<SheetMsg>) {
+    v.col("page", Style {}) { v =>
+        if s.over {
+            v.on_back(.Hide)
+            v.text("over", "Over", Style {})
+        }
+    }
+    if s.screen { v.screen("top", Screen {}) { v => v.on_back(.Leave) } }
+}
+
+priv fn on_layers(mut s: Layers, move msg: SheetMsg, mut cmds: Cmds<SheetMsg>) {
+    match msg {
+        .Hide => { s.over = false }
+        .Leave => { s.screen = false }
+    }
+}
+
+test "back works without a screen, and a screen above goes first" {
+    let t = Test.open<Layers, SheetMsg>(Layers { screen: true }, draw_layers, on_layers)
+    t.back()
+    assert !t.app.state.screen && t.app.state.over
+    assert t.screen.back
+    t.back()
+    assert !t.app.state.over
+    assert !t.screen.back
+}
+
 test "a request declared in draw is answered once" {
     let t = Test.open<Form, FormMsg>(Form { load: true }, draw_form, on_form)
     assert t.called("http", "fetch") == "[\"https://example.com/a\\\"b\",{\"method\":\"GET\",\"headers\":{}}]"
