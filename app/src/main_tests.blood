@@ -405,7 +405,7 @@ test "the page has the size of the window from the start" {
 }
 
 test "nothing lies under Android's bars, and the clock can be read" {
-    let dark = native.Env { bottom: 48.0, dark: true, ..LAND }
+    let dark = native.Env { bottom: 60.0, dark: true, ..LAND }
     let t = native.Test.open_in<State, Msg>(State {}, dark, draw, on)
     let l = Library { books: [] }
     for i in 0..20 { l.books.push(Book { id: "b$i", pages: 200 }) }

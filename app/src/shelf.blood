@@ -5,9 +5,10 @@ const INK: native.Color = native.rgb(0x141414)
 const SOFT: native.Color = native.rgb(0x5C5C5C)
 const FILL: native.Style = native.Style { position: .Absolute, top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 }
 
-/// Room for Android's bars, whichever kind they are. Fixed numbers: the bars come and go with the book, and nothing may move with them.
+/// Room for Android's bars, whichever kind they are: the tallest is a tablet's with three buttons. Fixed numbers: the bars come and go with
+/// the book, and nothing may move with them.
 const TOP: f32 = 56.0
-const LOW: f32 = 56.0
+const LOW: f32 = 60.0
 const HEAD: f32 = 112.0
 const GAP: f32 = 24.0
 /// About how wide a cover is. It gets a little more or less, so that whole covers fill the shelf.
