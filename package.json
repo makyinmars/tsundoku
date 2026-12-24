@@ -1,0 +1,13 @@
+{
+  "name": "tsundoku-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "app",
+    "vendor/blood-native/packages/blood-native"
+  ],
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "typescript": "^7.1.2"
+  }
+}

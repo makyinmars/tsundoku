@@ -1,0 +1,29 @@
+# Frames and video of someone else's app, for looking at only
+/reference/
+
+# Screenshots, recordings, measurements and the decision trail
+/evidence/
+
+# Manga, real or generated. scripts/make-books makes the test ones
+*.cbz
+*.zip
+
+node_modules/
+.DS_Store
+*.log
+
+# Expo and the native projects it generates
+.expo/
+dist/
+expo-env.d.ts
+/app/ios/
+/app/android/
+
+# Blood
+.blood/
+.blood-native/
+workspace.blood
+
+# Native module build output
+/app/modules/*/android/build/
+/app/modules/*/android/.cxx/
