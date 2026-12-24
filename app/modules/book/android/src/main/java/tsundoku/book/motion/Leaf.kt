@@ -244,22 +244,22 @@ fun flown(f: Flight, at: Double): Turn {
   )
 }
 
+/** How fast a finger that is at [x] and moves with [vx] turns a page, if it holds it at the bearing [of] its place. */
+private fun turning(x: Double, vx: Double, of: (Double) -> Double) = (of(x + 1e-4) - of(x - 1e-4)) / 2e-4 * vx
+
 /**
  * Let go of a held leaf. The finger left at [x] with the speed [vx], in page widths per second. The leaf and the [eye] are
- * those of the last frame, when the finger was at [drawn]: where the finger left decides, and not how late that frame was.
+ * those of the last frame, when the finger was at [drawn].
  */
 fun release(p: Pose, g: Grip, drawn: Double, x: Double, vx: Double, eye: Eye, way: Double, t: Paper): Flight {
+  // The finger alone decides where the page goes. A frame that came late has bent it otherwise, so take a flat one.
+  fun meant(x: Double) = handleX(g, x).let { fingerBearing(it, g.s, gaze(it, 0.0, t), t) }
+  val to = if (meant(x) + turning(x, vx, ::meant) * t.glide > PI / 2) PI else 0.0
+  // The page itself goes on at the speed it was seen to have. The eye rides along with the finger, so it is part of that.
   val a = cut(p, g.row)
-  val r = reach(a, g.s)
   val on = handleX(g, drawn)
-  // The eye rides along with the finger, so it is part of how fast the finger turns the page.
-  fun turned(x: Double): Double {
-    val to = handleX(g, x)
-    return fingerBearing(to, r, eye.copy(x = eye.x + t.gaze * (to - on)), t)
-  }
-  val turning = (turned(x + 1e-4) - turned(x - 1e-4)) / 2e-4 * vx + g.off.speed
-  val to = if (turned(x) + g.off.at + turning * t.glide > PI / 2) PI else 0.0
-  val speed = (turning - edgeSpeed(p, a, way, t) * g.s / 2) / (1 - g.s / 2)
+  fun shown(x: Double) = handleX(g, x).let { fingerBearing(it, reach(a, g.s), eye.copy(x = eye.x + t.gaze * (it - on)), t) }
+  val speed = (turning(x, vx, ::shown) + g.off.speed - edgeSpeed(p, a, way, t) * g.s / 2) / (1 - g.s / 2)
   return launch(p.root, clamp(speed, -t.top, t.top), to, t.settle)
 }
 

@@ -15,8 +15,7 @@ class Track {
 
   fun add(time: Double, x: Double) {
     // Two samples in one millisecond: keep the later one.
-    if (count == 0 || time > newest) count++
-    times[(count - 1) % SIZE] = time
+    if (count == 0 || time > newest) times[count++ % SIZE] = time
     places[(count - 1) % SIZE] = x
   }
 
@@ -38,7 +37,13 @@ class Track {
     return places[a] + (places[b] - places[a]) * (to - times[a]) / gap
   }
 
-  /** Pixels per second when the finger lifts at [time]: the slope of a parabola through the last 100 ms, as in Android's VelocityTracker. */
+  /** The finger has sent nothing for so long that [at] says where it rests, now and until it moves again. */
+  fun rests(time: Double) = time - newest > REST
+
+  /**
+   * Pixels per second when the finger lifts at [time]: the slope of a parabola through the last 100 ms, as in Android's
+   * VelocityTracker. After a sudden stop that parabola points backwards, so the answer is one of the speeds just seen.
+   */
   fun speed(time: Double): Double {
     if (count < 2 || time - newest > 0.04) return 0.0
     val last = (count - 1) % SIZE
@@ -50,10 +55,17 @@ class Track {
     var sx3 = 0.0
     var sx2y = 0.0
     var sx4 = 0.0
+    var slowest = Double.POSITIVE_INFINITY
+    var fastest = Double.NEGATIVE_INFINITY
     for (i in count - 1 downTo max(0, count - 20)) {
       val x = times[i % SIZE] - times[last]
       if (x < -0.1) break
       val y = places[i % SIZE] - places[last]
+      if (n > 0 && times[last] - times[(i + 1) % SIZE] < 0.04) {
+        val step = (places[(i + 1) % SIZE] - places[i % SIZE]) / (times[(i + 1) % SIZE] - times[i % SIZE])
+        slowest = min(slowest, step)
+        fastest = max(fastest, step)
+      }
       n++
       sx += x
       sy += y
@@ -71,7 +83,7 @@ class Track {
     val e = sx2y - sxx * sy / n
     val f = sx4 - sxx * sxx / n
     val under = a * f - d * d
-    return if (under == 0.0) 0.0 else (b * f - e * d) / under
+    return if (under == 0.0) 0.0 else min(fastest, max(slowest, (b * f - e * d) / under))
   }
 
   companion object {

@@ -26,10 +26,11 @@ class Book {
 
   private class Finger(val x0: Double, val y0: Double, val t0: Double) {
     val path = Track().also { it.add(t0, x0) }
+    /** It has left the spot where it came down, so it is no tap. */
     var moved = false
     /** The way it pulls a page off its stack: 1 onwards, -1 back, 0 not yet. */
     var way = 0.0
-    /** The page it has is the one it means. */
+    /** The page it has is the one it means: it caught it in the air, or went far enough to the side. */
     var sure = false
   }
 
@@ -163,6 +164,7 @@ class Book {
     stage = Stage.Open
     leaves = Leaves(total - goal, goal, paper)
     told = goal
+    finger?.let(::pull) // it may have come down while there was no page to pull yet
     look()
     news.add(News.Opened)
   }
@@ -208,14 +210,13 @@ class Book {
   fun move(x: Double, y: Double, time: Double) {
     val f = finger ?: return
     f.path.add(time, x)
-    val dx = x - f.x0
-    val far = hypot(dx, y - f.y0) > slop
-    // There is no page to pull yet. A finger on its way starts anew from here, so that it takes hold where it is when the book lies open.
-    if (stage == Stage.Opening) {
-      if (far) finger = Finger(x, y, time).also { it.moved = true }
-      return
-    }
-    if (far) f.moved = true
+    if (hypot(x - f.x0, y - f.y0) > slop) f.moved = true
+    if (stage == Stage.Open) pull(f)
+  }
+
+  /** Gives the finger the page it means by the way it has gone from where it came down. */
+  private fun pull(f: Finger) {
+    val dx = f.path.last - f.x0
     val way = if (dx * mirror > 0) 1.0 else -1.0
     if (!f.sure && way != f.way && abs(dx) > slop / 4) {
       f.way = way
@@ -235,13 +236,14 @@ class Book {
     val f = finger ?: return
     finger = null
     if (stage == Stage.Opening) return
-    if (lost || f.moved || time - f.t0 > TAP) {
+    val tap = !lost && !f.moved && time - f.t0 <= TAP
+    if (f.sure && !tap) {
       leaves.letGo(leafX(f.path.last), if (lost) 0.0 else -mirror * f.path.speed(time) / pageWide)
       return
     }
-    // A page the tap touched carries on as it was, whether it was flying or had only just begun to lift.
+    // A page the tap touched carries on as it was, and one that had only just begun to lift lies down again.
     leaves.drop()
-    when (side(f.x0)) {
+    if (tap) when (side(f.x0)) {
       PI -> leaves.turn(1.0, paper.settle)
       0.0 -> leaves.turn(-1.0, paper.settle)
       else -> news.add(News.Middle)
@@ -280,7 +282,8 @@ class Book {
     return when (stage) {
       Stage.Shelf -> false
       Stage.Opening -> true
-      Stage.Open -> air.isNotEmpty()
+      // A page held still is a still picture. The next touch wakes the book.
+      Stage.Open -> air.isNotEmpty() && !(leaves.still && finger?.path?.rests(now - AIM) == true)
       Stage.Closing -> !home
     }
   }

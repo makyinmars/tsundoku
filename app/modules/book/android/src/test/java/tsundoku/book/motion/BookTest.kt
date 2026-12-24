@@ -2,8 +2,10 @@ package tsundoku.book.motion
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.random.Random
 
 private const val FRAME = 1.0 / 60
@@ -11,6 +13,8 @@ private const val WIDE = 2424
 private const val HIGH = 1080
 private const val SPINE = 1212.0
 private const val PAGE = 720.0
+/** How often a screen may look for the finger, times a second. */
+private val RATES = listOf(60, 120, 240)
 
 /** A book on a Pixel 9 in landscape, driven by a clock of its own. */
 private class Desk(leaves: Int = 24, place: Int = 9, mirror: Double = 1.0, open: Boolean = true) {
@@ -48,11 +52,11 @@ private class Desk(leaves: Int = 24, place: Int = 9, mirror: Double = 1.0, open:
       val arc = Arc(s.pose[0].toDouble(), s.pose[corner].toDouble())
       for (p in 0..32) {
         val at = point(arc, p / 32.0)
-        assertTrue("sheet $i is not a number at $now", at.x.isFinite() && at.z.isFinite())
-        assertTrue("sheet $i dips to ${at.z} at $now", s.lie[2] + s.lie[0] * at.z > -0.02)
+        if (!at.x.isFinite() || !at.z.isFinite()) fail("sheet $i is not a number at $now")
+        if (s.lie[2] + s.lie[0] * at.z <= -0.02) fail("sheet $i dips to ${at.z} at $now")
       }
     }
-    for (c in picture.camera) assertTrue("the camera is not a number at $now", c.isFinite())
+    for (c in picture.camera) if (!c.isFinite()) fail("the camera is not a number at $now")
   }
 
   val place get() = (news.lastOrNull { it is News.Place } as News.Place?)?.leaf
@@ -61,6 +65,22 @@ private class Desk(leaves: Int = 24, place: Int = 9, mirror: Double = 1.0, open:
     book.down(x, y, now)
     run(0.05)
     book.up(now)
+  }
+
+  /**
+   * A finger on a screen that looks for it [rate] times a second: whole pixels at whole milliseconds. [at] says where it is
+   * after so many seconds. The frame that falls on the last sample can come too late to be drawn. Says when that was.
+   */
+  fun swipe(rate: Int, seconds: Double, late: Boolean = false, at: (Double) -> Double): Double {
+    val start = now
+    for (i in 0..(seconds * rate).roundToInt()) {
+      val t = i.toDouble() / rate
+      val stamp = start + (t * 1000).roundToInt() / 1000.0
+      val x = at(t).roundToInt().toDouble()
+      if (i == 0) book.down(x, 600.0, stamp) else book.move(x, 600.0, stamp)
+      while (now + FRAME < start + t + 1e-6 && !(late && now + FRAME > start + seconds - 1e-6)) frame()
+    }
+    return start + seconds
   }
 
   fun drag(from: Double, to: Double, seconds: Double) {
@@ -407,5 +427,143 @@ class BookTest {
     soon.book.up(soon.now)
     soon.run(1.0)
     assertEquals(10, soon.place)
+  }
+
+  /** The finger goes fast, all but stops and lifts. It never went back, so the page may not either. */
+  @Test fun aSuddenStopDoesNotThrowThePageBack() {
+    for (mirror in listOf(1.0, -1.0)) for (rate in RATES) for (stop in listOf(150, 300, 450)) for (fast in listOf(9, 12, 18)) for (slow in 1..6) {
+      val desk = Desk(place = 9, mirror = mirror)
+      val end = desk.swipe(rate, (fast + slow) * FRAME) { t ->
+        val frames = t / FRAME
+        SPINE + mirror * if (frames < fast) -540 + (540 + stop) * frames / fast else stop + 2 * (frames - fast)
+      }
+      desk.book.up(end + 0.005)
+      desk.run(1.0)
+      assertEquals("stops at $stop after $fast fast and $slow slow frames, $rate Hz, mirror $mirror", 10, desk.place)
+    }
+  }
+
+  /** A path that only goes one way has a speed that points that way, and none that the finger never had. */
+  @Test fun theSpeedIsOneTheFingerHad() {
+    repeat(3000) { seed ->
+      val random = Random(seed)
+      val rate = RATES[seed % 3]
+      val track = Track()
+      var x = 0.0
+      var fastest = 0.0
+      var last = 0.0
+      var pace = 0.0
+      for (i in 0..random.nextInt(2, 40)) {
+        if (random.nextInt(6) == 0) pace = random.nextDouble() * 6000
+        val time = (i * 1000.0 / rate).roundToInt() / 1000.0
+        val before = x.roundToInt()
+        x += pace / rate
+        track.add(time, x.roundToInt().toDouble())
+        if (i > 0) fastest = maxOf(fastest, (x.roundToInt() - before) / (time - last))
+        last = time
+      }
+      val speed = track.speed(last + 0.004)
+      assertTrue("seed $seed at $rate Hz: $speed, never faster than $fastest", speed >= 0 && speed <= fastest + 1e-6)
+    }
+  }
+
+  /** The same for flicks, where the speed decides. */
+  @Test fun aLateFrameDoesNotDecideAFlick() {
+    for (mirror in listOf(1.0, -1.0)) for (rate in RATES) for (frames in listOf(4, 8, 12, 18)) {
+      var turned = 0
+      for (way in 24..700 step 6) {
+        val places = listOf(false, true).map { late ->
+          val desk = Desk(place = 9, mirror = mirror)
+          val end = desk.swipe(rate, frames * FRAME, late) { t -> SPINE + mirror * (-600 + way * t / (frames * FRAME)) }
+          desk.book.up(end + 0.004)
+          desk.run(1.0)
+          desk.place
+        }
+        assertEquals("$way pixels in $frames frames, $rate Hz, mirror $mirror", places[0], places[1])
+        if (places[0] != null) turned++
+      }
+      assertTrue("$frames frames, $rate Hz: $turned of 113 turned", turned in 15..108)
+    }
+  }
+
+  /** The book comes to lie open under a finger that is already on its way. The whole swipe counts, wherever it was by then. */
+  @Test fun aSwipeAcrossTheLandingTurnsAPage() {
+    val whole = landing()
+    for (mirror in listOf(1.0, -1.0)) for (rate in RATES) for (sign in listOf(1, -1)) for (early in 1..17) {
+      val desk = Desk(place = 9, mirror = mirror, open = false)
+      desk.run((whole - early + 0.5) * FRAME)
+      val end = desk.swipe(rate, 0.3) { t -> SPINE + sign * mirror * (-600 + 4000 * t) }
+      desk.run(4 * FRAME)
+      desk.book.up(end + 4 * FRAME)
+      desk.run(1.0)
+      assertEquals("from $early frames before the landing, $rate Hz, way $sign, mirror $mirror", 9 + sign, desk.place)
+    }
+  }
+
+  /** A finger that goes up or down turns nothing, though no finger goes quite straight. */
+  @Test fun aFingerThatGoesDownThePageTurnsNothing() {
+    val whole = landing()
+    for (mirror in listOf(1.0, -1.0)) for (drift in listOf(-19.0, -8.0, 6.0, 8.0, 19.0)) for (early in listOf(null, 1, 2, 3, 4)) {
+      val desk = Desk(place = 9, mirror = mirror, open = early == null)
+      if (early != null) desk.run((whole - early + 0.5) * FRAME)
+      desk.book.down(600.0, 400.0, desk.now)
+      for (i in 1..3) {
+        desk.book.move(600.0, 400.0 + 70 * i, desk.now + 0.004)
+        desk.frame()
+      }
+      desk.book.move(600 + drift, 615.0, desk.now + 0.006)
+      desk.frame()
+      desk.book.up(desk.now + 0.001)
+      desk.run(1.0)
+      assertEquals("$drift to the side, begun $early frames before the landing, mirror $mirror", null, desk.place)
+      assertTrue(News.Middle !in desk.news)
+    }
+  }
+
+  /** A page held still is a still picture, and costs nothing until the finger goes on. */
+  @Test fun aFingerThatRestsNeedsNoFrames() {
+    for (rate in RATES) for (to in listOf(606.0, 640.0, 900.0, 1212.0, 1700.0)) {
+      val desk = Desk(place = 9)
+      desk.swipe(rate, 0.2) { t -> 600 + (to - 600) * t / 0.2 }
+      desk.run(1.0)
+      assertTrue("still drawing a page held at $to", !desk.book.advance(FRAME, desk.now + FRAME, true))
+      desk.now += 5
+      desk.book.move(1500.0, 600.0, desk.now)
+      desk.now += FRAME
+      assertTrue("the page held at $to does not follow", desk.book.advance(1.0 / 60, desk.now, true))
+      desk.run(0.3)
+      desk.book.up(desk.now)
+      desk.run(1.0)
+      assertEquals("held at $to, then pulled over", 10, desk.place)
+    }
+  }
+
+  /** Two pages in the air, and the finger takes back the one in front. The one behind it can't pass through it, so it goes back too. */
+  @Test fun thePageInFrontTakesTheOneBehindItBack() {
+    val leaves = Leaves(5, 5, Paper())
+    repeat(2) {
+      leaves.turn(1.0, 0.36)
+      repeat(6) { leaves.step(0.0, FRAME) }
+    }
+    var x = -0.1
+    leaves.hold(0, x, 0.0, 1.5)
+    while (x < 0.9) {
+      x += 0.05
+      leaves.step(x, FRAME)
+    }
+    leaves.letGo(x, 0.0)
+    repeat(60) { leaves.step(0.0, FRAME) }
+    assertEquals(listOf(5, 0, 5), listOf(leaves.start, leaves.air.size, leaves.end))
+  }
+
+  /** After how many frames a book lies open. */
+  private fun landing(): Int {
+    val desk = Desk(place = 9, open = false)
+    var frames = 0
+    while (News.Opened !in desk.news) {
+      desk.frame()
+      frames++
+    }
+    return frames
   }
 }

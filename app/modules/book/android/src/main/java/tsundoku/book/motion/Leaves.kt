@@ -26,6 +26,9 @@ class Leaves(var start: Int, var end: Int, var t: Paper) {
     private set
   var eye = Eye(h = t.eye)
     private set
+  /** The last step changed nothing that anyone could see. */
+  var still = false
+    private set
   private var lead = 0
   /** How far the eye still is from where it belongs. */
   private var driftX = Ease()
@@ -104,8 +107,10 @@ class Leaves(var start: Int, var end: Int, var t: Paper) {
 
   /** Go on by [dt] seconds. While a leaf is held, [x] is where the finger is now. */
   fun step(x: Double, dt: Double) {
+    val before = eye
     held = held?.copy(x = x)
     look(dt)
+    val were = air
     val moved = air.mapIndexed { i, leaf ->
       val h = held
       if (h?.i == i) {
@@ -123,11 +128,12 @@ class Leaves(var start: Int, var end: Int, var t: Paper) {
       when {
         held?.i == i -> leaf.copy(pose = pose, speed = speed)
         // A leaf that was pushed goes on from where it was pushed to, at the speed it was given.
-        differs(pose, moved[i]) ->
+        differs(pose, moved[i], 1e-9) ->
           leaf.copy(pose = pose, speed = speed, flight = launch(pose.root, speed, leaf.flight.to, t.settle), at = 0.0)
         else -> leaf.copy(pose = pose, speed = flown(leaf.flight, leaf.at + dt).speed, at = leaf.at + dt)
       }
     }
+    still = abs(eye.x - before.x) + abs(eye.y - before.y) < 1e-5 && poses.indices.all { !differs(poses[it], were[it].pose, 1e-5) }
     land()
   }
 
@@ -186,7 +192,7 @@ class Leaves(var start: Int, var end: Int, var t: Paper) {
     eye = Eye(goal.x + driftX.at, goal.y + driftY.at, t.eye)
   }
 
-  private fun differs(a: Pose, b: Pose) = abs(a.root - b.root) + abs(a.top - b.top) + abs(a.bottom - b.bottom) > 1e-9
+  private fun differs(a: Pose, b: Pose, by: Double) = abs(a.root - b.root) + abs(a.top - b.top) + abs(a.bottom - b.bottom) > by
 
   /** Only the outermost leaf may land, or one still in the air would be left under a flat page. */
   private fun land() {
