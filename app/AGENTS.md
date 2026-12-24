@@ -1,43 +1,15 @@
 # AGENTS.md
 
-This app is written in [Blood](https://blood-lang.org), a young compiled language, and drawn as real iOS and Android views by [Blood Native](https://github.com/erkamyaman/blood-native). It runs inside an Expo app. It is not React: there are no components, no hooks, no JSX and no DOM. All app code is in `src/*.blood`.
+Tsundoku is a manga reader for one person. Read [../PROMPT.md](../PROMPT.md) first: what the app must do, what is decided, and the rules. [README.md](README.md) says how to build, test and measure it, and where things are.
 
-Read before a bigger change: the [guide](https://github.com/erkamyaman/blood-native/blob/main/docs/GUIDE.md) for views, screens, requests and tests, and `blood guide` for the language. The library's source is in `.blood-native/native/`, and `blood show native.Style` prints one definition from it.
+- The shelf, the menus and all that is saved are [Blood](https://blood-lang.org), in `src/`. The book is a native view of its own, in `modules/book`: Kotlin for Android, and Swift for iOS once that is there. This app needs no TypeScript, and Expo Go can't show it.
+- Blood stays at 0.0.22. blood-native is our copy in `../vendor/blood-native`, and each change to it gets a commit of its own.
+- What crosses between the two halves stands in `src/border.blood` and in `Desk.kt`, nowhere else. Blood says which book lies open and how its reader has it. The view says where the reader is. Change both files together.
+- `Desk.kt` decides and `motion/` moves the book. Neither knows Android, so both are tested on the Mac.
+- Tablets already hold a `library.json`. No field in `src/library.blood` may change its name, and a new one needs a default. Saving goes through `Library.save`, never through `cmds.save`, which can lose its file when the app is killed.
+- Nothing goes over the network. The release build has no permission for it. No real manga in git, no remote, no push.
 
-## Commands
-
-```sh
-npm test           # the tests in src/*_tests.blood, takes a second or two
-blood check        # types and ownership only, even faster
-npm start          # Metro, for Expo Go or your own build
-npm run web        # the app in a browser on port 4800
-```
-
-Run `npm test` after a change. Files in `.blood-native/` and `workspace.blood` are written by the tools, so change `src/` instead.
-
-<!-- blood
-@derive(Eq, std.Json)
-pub struct Note { id: u64, text: str }
-
-@derive(std.Json)
-pub struct State {
-    name: str = ""
-    adding: bool = false
-    notes: Vec<Note> = []
-}
-
-@derive(Eq)
-pub enum Msg {
-    Name(str)
-    Save
-    Open(u64)
-    Loaded(bool, str)
-}
-
-const INK: native.Color = native.rgb(0x16090C)
-
-pub fn draw(s: State, mut v: native.View<Msg>) {}
--->
+Run `npm test` after a change in `src/`, and the Kotlin tests after one in `modules/book`. Files in `.blood-native/`, `workspace.blood` and `android/` are written by the tools. The rest of this page is blood-native's own introduction to Blood. The [guide](../vendor/blood-native/docs/GUIDE.md) says more, `blood guide` explains the language, and `blood show native.Style` prints one definition from the library.
 
 ## The four parts
 
