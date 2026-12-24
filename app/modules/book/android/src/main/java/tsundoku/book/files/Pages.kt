@@ -28,8 +28,8 @@ fun idOf(pages: List<Entry>): String {
 }
 
 /** Whether bytes start like a picture, for archives whose files have no extension. */
-fun startsLikePicture(b: ByteArray, length: Int): Boolean {
-  val head = String(b, 0, minOf(12, length), Charsets.ISO_8859_1)
+fun startsLikePicture(b: ByteArray): Boolean {
+  val head = String(b, 0, minOf(12, b.size), Charsets.ISO_8859_1)
   return listOf("\u00ff\u00d8\u00ff", "\u0089PNG", "GIF8", "BM", "\u00ff\n").any(head::startsWith) ||
     head.startsWith("RIFF") && head.endsWith("WEBP") || head.drop(4).startsWith("ftyp") || head.drop(4).startsWith("JXL ")
 }

@@ -22,7 +22,7 @@ class NotAPage(message: String) : IOException(message)
 class Entry(val name: String, val raw: ByteArray, val method: Int, val locked: Boolean, val crc: Long, val packed: Long, val size: Long, val header: Long)
 
 /** [whole] is false when the data was cut short or its checksum is wrong. What there is may still show. */
-class Content(val bytes: ByteArray, val length: Int, val whole: Boolean)
+class Content(val bytes: ByteArray, val whole: Boolean)
 
 private const val LOCAL = 0x04034b50
 private const val CENTRAL = 0x02014b50
@@ -67,8 +67,8 @@ class Cbz(path: File) : Closeable {
     if (count < 0) throw NotAPage("missing from the file")
     if (count == MOST) throw NotAPage("too big")
     val packed = bytes(from, count.toInt())
-    val (out, n) = if (entry.method == 0) packed to packed.size else inflate(packed, entry.size, atMost)
-    return Content(out, n, n.toLong() == entry.size && checksum(out, n) == entry.crc)
+    val out = if (entry.method == 0) packed else inflate(packed, entry.size, atMost)
+    return Content(out, out.size.toLong() == entry.size && checksum(out) == entry.crc)
   }
 
   private fun refuse() {
@@ -184,7 +184,7 @@ class Cbz(path: File) : Closeable {
         if (packed == FULL && v + 8 <= end) packed = b.u64(v).also { v += 8 }
         if (place == FULL && v + 8 <= end) place = b.u64(v)
       }
-      if (b.u16(p) == 0x7075 && v + 5 <= end && b.u32(v + 1) == checksum(raw, raw.size)) unicode = text(b.cut(v + 5, end - v - 5), "UTF-8")
+      if (b.u16(p) == 0x7075 && v + 5 <= end && b.u32(v + 1) == checksum(raw)) unicode = text(b.cut(v + 5, end - v - 5), "UTF-8")
       p = end
     }
     // If a piece is missing or doubled further on, the list has moved, and this file still lies where the list says.
@@ -194,7 +194,7 @@ class Cbz(path: File) : Closeable {
 
   private fun isLocal(place: Long) = place in 0..length - 30 && at(place, 4).getInt(0) == LOCAL
 
-  private fun inflate(packed: ByteArray, claimed: Long, atMost: Long): Pair<ByteArray, Int> {
+  private fun inflate(packed: ByteArray, claimed: Long, atMost: Long): ByteArray {
     val z = Inflater(true)
     try {
       z.setInput(packed)
@@ -203,13 +203,13 @@ class Cbz(path: File) : Closeable {
       while (true) {
         if (n == out.size) {
           if (n >= MOST) throw NotAPage("too big")
-          if (n >= atMost) return out to n
+          if (n >= atMost) return out
           out = out.copyOf(minOf(MOST, n * 2L).toInt())
         }
         // Small steps: before Android 15 a failed step doesn't say how much it wrote.
-        val got = try { z.inflate(out, n, minOf(1 shl 15, out.size - n)) } catch (_: DataFormatException) { return out to z.bytesWritten.toInt() }
+        val got = try { z.inflate(out, n, minOf(1 shl 15, out.size - n)) } catch (_: DataFormatException) { return out.copyOf(z.bytesWritten.toInt()) }
         n += got
-        if (got == 0 || z.finished()) return out to n
+        if (got == 0 || z.finished()) return if (n == out.size) out else out.copyOf(n)
       }
     } finally {
       z.end()
@@ -243,7 +243,7 @@ private fun ByteBuffer.u16(at: Int) = getShort(at).toInt() and 0xffff
 private fun ByteBuffer.u32(at: Int) = getInt(at).toLong() and FULL
 private fun ByteBuffer.u64(at: Int) = getLong(at).let { if (it < 0) Long.MAX_VALUE else it }
 private fun ByteBuffer.cut(from: Int, count: Int) = array().copyOfRange(from, from + count)
-private fun checksum(b: ByteArray, n: Int) = CRC32().apply { update(b, 0, n) }.value
+private fun checksum(b: ByteArray) = CRC32().apply { update(b) }.value
 
 private fun text(raw: ByteArray, charset: String): String? =
   try { Charset.forName(charset).newDecoder().decode(ByteBuffer.wrap(raw)).toString() } catch (_: CharacterCodingException) { null }

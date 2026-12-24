@@ -13,7 +13,6 @@ import java.io.File
 import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
-import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -78,11 +77,11 @@ private class Volume(val pages: List<Page>, file: File) : Pages {
 private class Lost(cover: File) : Pages {
   private val cover = try { cover.readBytes() } catch (_: IOException) { ByteArray(0) }
   override val wide = null
-  override val shape = sizeOf(ByteBuffer.wrap(this.cover))?.let { it.width.toDouble() / it.height } ?: (2.0 / 3)
+  override val shape = sizeOf(this.cover)?.let { it.width.toDouble() / it.height } ?: (2.0 / 3)
 
   override fun page(index: Int, leafWidth: Int, leafHeight: Int): Pixels {
     if (index == 0) try {
-      return decodePage(Content(cover, cover.size, true), leafWidth, leafHeight, cover = true)
+      return decodePage(Content(cover, true), leafWidth, leafHeight, cover = true)
     } catch (e: Exception) {
       Log.w("tsundoku", "The cover can't be read either", e)
     }
@@ -246,7 +245,7 @@ class Library private constructor(private val context: Context) {
   private fun describe(cbz: Cbz, name: String, folder: File, coverWidth: Int): String {
     val entries = cbz.entries()
     val info = entries.firstOrNull { it.name.substringAfterLast('/').equals("ComicInfo.xml", true) }?.let {
-      try { cbz.read(it).let { c -> comicInfo(c.bytes.copyOf(c.length)) } } catch (_: NotAPage) { null }
+      try { comicInfo(cbz.read(it).bytes) } catch (_: NotAPage) { null }
     }
     val pictures = entries.filter { isPicture(it.name) }.ifEmpty { entries.filter { looksLikePicture(cbz, it) } }
     val pages = inOrder(pictures, info?.front).map { Page(it, measure(cbz, it)) }
@@ -269,12 +268,11 @@ class Library private constructor(private val context: Context) {
   }
 
   private fun looksLikePicture(cbz: Cbz, entry: Entry) =
-    try { cbz.read(entry, 32).let { startsLikePicture(it.bytes, it.length) } } catch (_: NotAPage) { false }
+    try { startsLikePicture(cbz.read(entry, 32).bytes) } catch (_: NotAPage) { false }
 
   /** The start of a file is nearly always enough to know a picture's size. */
   private fun measure(cbz: Cbz, entry: Entry): Size? = try {
-    fun size(c: Content) = sizeOf(ByteBuffer.wrap(c.bytes, 0, c.length))
-    size(cbz.read(entry, HEAD)) ?: if (entry.size > HEAD) size(cbz.read(entry)) else null
+    sizeOf(cbz.read(entry, HEAD).bytes) ?: if (entry.size > HEAD) sizeOf(cbz.read(entry).bytes) else null
   } catch (_: NotAPage) {
     null
   }

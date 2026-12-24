@@ -30,10 +30,10 @@ private val GREY_SCREEN = Build.DEVICE == "jagar"
 private class Enough : RuntimeException(null, null, false, false)
 
 /** A picture's upright size, read from its first bytes without decoding it. Null if this device can't read it. */
-fun sizeOf(data: ByteBuffer): Size? {
+fun sizeOf(data: ByteArray): Size? {
   var size: Size? = null
   try {
-    ImageDecoder.decodeBitmap(ImageDecoder.createSource(data)) { _, info, _ ->
+    ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(data))) { _, info, _ ->
       size = info.size
       throw Enough()
     }
@@ -47,7 +47,7 @@ fun sizeOf(data: ByteBuffer): Size? {
 fun decodePage(page: Content, width: Int, height: Int, cover: Boolean): Pixels {
   var cut = !page.whole
   var fit = Size(width, height)
-  val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(page.bytes, 0, page.length))) { decoder, info, _ ->
+  val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(page.bytes))) { decoder, info, _ ->
     val from = info.size
     if (from.width.toLong() * from.height > MOST_PIXELS) throw NotAPage("too big")
     fit = fitted(from, width, height)

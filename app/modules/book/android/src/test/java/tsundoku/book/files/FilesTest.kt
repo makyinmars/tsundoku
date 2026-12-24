@@ -72,7 +72,7 @@ class FilesTest {
 
   @Test fun `pictures are known by their first bytes`() = rows("heads.tsv").forEach { (hex, picture) ->
     val bytes = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-    assertEquals(hex, picture == "yes", startsLikePicture(bytes, bytes.size))
+    assertEquals(hex, picture == "yes", startsLikePicture(bytes))
   }
 
   @Test fun `hidden files and what a Mac adds are no pictures`() {
@@ -97,7 +97,7 @@ class FilesTest {
         for (e in cbz.entries()) {
           val what = try {
             val c = cbz.read(e)
-            "%d bytes %08x%s".format(c.length, CRC32().apply { update(c.bytes, 0, c.length) }.value, if (c.whole) "" else " damaged")
+            "%d bytes %08x%s".format(c.bytes.size, CRC32().apply { update(c.bytes) }.value, if (c.whole) "" else " damaged")
           } catch (why: NotAPage) { "can't: ${why.message}" }
           appendLine("  ${e.name.replace("\u0000", "\\0")} | $what")
         }
@@ -112,7 +112,7 @@ class FilesTest {
   @Test fun `the first bytes can be read alone`() = Cbz(File(fixtures(), "plain.cbz")).use { cbz ->
     for (e in cbz.entries()) {
       val c = cbz.read(e, 32)
-      assertTrue("${c.length} of the ${e.size} bytes of ${e.name}", c.length < e.size && !c.whole && startsLikePicture(c.bytes, c.length))
+      assertTrue("${c.bytes.size} of the ${e.size} bytes of ${e.name}", c.bytes.size < e.size && !c.whole && startsLikePicture(c.bytes))
     }
   }
 
