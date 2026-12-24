@@ -319,6 +319,9 @@ priv fn Test.signal<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<
 
 pub fn Test.submit<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str) { t.event(path, E_SUBMIT_EDITING) }
 
+/// A finger begins to drag a scroll view or a list.
+pub fn Test.drag<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str) { t.event(path, E_SCROLL_BEGIN_DRAG) }
+
 pub fn Test.focus<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str) { t.event(path, E_FOCUS) }
 
 pub fn Test.blur<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str) { t.event(path, E_BLUR) }

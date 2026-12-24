@@ -164,7 +164,7 @@ v.on_submit(.Save)
 v.switch("news", s.news, BLOOD) { on => .News(on) }
 ```
 
-A field shows what is in the state. To limit or change what people type, change it in `on`. The placeholder is a lighter shade of the text color, unless you set `placeholder_color`. `v.on_submit` belongs to the field right above it, and `v.focused("name")` says if the field has the keyboard.
+A field shows what is in the state. To limit or change what people type, change it in `on`. The placeholder is a lighter shade of the text color, unless you set `placeholder_color`. `v.on_submit` belongs to the field right above it, and `v.focused("name")` says if the field has the keyboard. A finger that drags a scroll view or a list closes the keyboard, unless its `native.ScrollOptions` have `dismiss_keyboard: false`.
 
 ## Pictures
 

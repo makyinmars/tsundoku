@@ -70,6 +70,18 @@ test "a field reports text and the state wins" {
     assert t.called("console", "log") == "[\"saved \\\"Ada L\\\"\"]"
 }
 
+test "a finger that drags a list closes the keyboard, on Android too" {
+    let t = Test.open_in<Form, FormMsg>(Form {}, Env { platform: .Android }, draw_form, on_form)
+    t.drag("nav/form/rows")
+    assert t.screen.commands.len() == 0
+    t.focus("nav/form/name")
+    t.drag("nav/form/rows")
+    assert t.screen.commands.len() == 1 && t.screen.commands[0].ends_with("blur []")
+    t.blur("nav/form/name")
+    t.drag("nav/form/rows")
+    assert t.screen.commands.len() == 1
+}
+
 priv fn draw_look(s: Form, mut v: View<FormMsg>) {
     let ink = if v.env.dark { WHITE } else { rgb(0x16090C) }
     v.field("name", s.name, Field { placeholder: "Name" }, Style { color: ink }) { move t => .Typed(move t) }

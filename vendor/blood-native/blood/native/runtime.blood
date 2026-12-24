@@ -310,8 +310,11 @@ priv fn Runtime.native<S: std.Storable, Msg: std.Clone + std.Storable>(
         r.touch_move(e)
     } else if e.name == E_TOUCH_END {
         r.touch_end(e, on)
-    } else if e.name == E_TOUCH_CANCEL || e.name == E_SCROLL_BEGIN_DRAG {
+    } else if e.name == E_TOUCH_CANCEL {
         r.touch_cancel()
+    } else if e.name == E_SCROLL_BEGIN_DRAG {
+        r.touch_cancel()
+        r.drag_blurs(e.slot)
     } else if e.name == E_SCROLL {
         r.scrolled(e)
     } else if e.name == E_CHANGE {
@@ -396,6 +399,15 @@ priv fn Runtime.touch_cancel<S: std.Storable, Msg: std.Clone + std.Storable>(mut
     if !r.press.live { return }
     r.end_press()
     r.hold(Id {})
+}
+
+/// An iPhone does this itself. On Android React Native does it in a component that never runs here.
+priv fn Runtime.drag_blurs<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, slot: u32) {
+    let at = r.view.tree.find_slot(slot)
+    let nobody = Id {}
+    if !(r.env.platform is .Android) || r.view.focus == nobody || at == NONE || r.view.tree.attr(at, K_KEYBOARD_DISMISS_MODE) == NONE { return }
+    r.pending.push(.Blur)
+    r.dirty = true
 }
 
 priv fn Runtime.scrolled<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, e: Native) {
