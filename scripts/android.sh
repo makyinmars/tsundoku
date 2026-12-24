@@ -10,10 +10,21 @@ export JAVA_HOME="${JAVA_HOME:-/Library/Java/JavaVirtualMachines/zulu-17.jdk/Con
 export PATH="$HOME/.blood/bin:$ANDROID_HOME/platform-tools:$PATH"
 port=8097 # 8081 is often another project's
 
-[ -d "$root/app/android" ] || (cd "$root/app" && npx expo prebuild --platform android --no-install)
+# app/android is generated, and anew whenever something that goes into it has changed.
+cd "$root/app"
+if [ ! -d android ] || [ -n "$(find app.json assets ../vendor/blood-native/packages/blood-native/app.plugin.js -newer android/settings.gradle)" ]; then
+  EXPO_NO_GIT_STATUS=1 npx expo prebuild --platform android --no-install --clean
+  # Only a debug build needs the network: it gets its code from the Mac.
+  mkdir -p android/app/src/release
+  cat >android/app/src/release/AndroidManifest.xml <<'XML'
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+  <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+</manifest>
+XML
+fi
 case "$kind" in debug) task=assembleDebug ;; release) task=assembleRelease ;; *) echo "debug or release?" >&2; exit 2 ;; esac
 log=$(mktemp)
-if (cd "$root/app/android" && ./gradlew ":app:$task" -PreactNativeArchitectures=arm64-v8a -PreactNativeDevServerPort=$port \
+if (cd android && ./gradlew ":app:$task" -PreactNativeArchitectures=arm64-v8a -PreactNativeDevServerPort=$port \
   -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g" --console=plain >"$log" 2>&1); then ok=1; else ok=0; fi
 grep -E "^e: |^w: .*app/modules/|error: |What went wrong|FAILURE" "$log" || true
 [ "$ok" = 1 ] || { echo "full log: $log" >&2; tail -30 "$log" >&2; exit 1; }
@@ -22,7 +33,7 @@ rm -f "$log"
 
 serial=${2:-$(adb devices | awk '$2 == "device" { print $1; exit }')}
 [ -n "$serial" ] || { echo "Built, but no device is connected."; exit 0; }
-adb -s "$serial" install -r "$root/app/android/app/build/outputs/apk/$kind/app-$kind.apk"
+adb -s "$serial" install -r "android/app/build/outputs/apk/$kind/app-$kind.apk"
 if [ "$kind" = debug ]; then
   adb -s "$serial" reverse tcp:$port tcp:$port >/dev/null
 else

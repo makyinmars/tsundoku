@@ -8,26 +8,37 @@
       "ios",
       "android"
     ],
-    "orientation": "landscape",
+    "orientation": "userLandscape",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "local.tsundoku",
       "supportsTablet": true,
-      "icon": {
-        "light": "./assets/icon.png",
-        "dark": "./assets/icon-dark.png"
+      "infoPlist": {
+        "UISupportedInterfaceOrientations": [
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ],
+        "UISupportedInterfaceOrientations~ipad": [
+          "UIInterfaceOrientationLandscapeLeft",
+          "UIInterfaceOrientationLandscapeRight"
+        ]
       }
     },
     "android": {
       "package": "local.tsundoku",
       "allowBackup": false,
       "adaptiveIcon": {
-        "backgroundColor": "#FBE9EB",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "blockedPermissions": [
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE",
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ]
     },
     "plugins": [
       "blood-native",
@@ -36,11 +47,7 @@
         {
           "image": "./assets/splash-icon.png",
           "imageWidth": 180,
-          "backgroundColor": "#FFFFFF",
-          "dark": {
-            "image": "./assets/splash-icon-dark.png",
-            "backgroundColor": "#100B0C"
-          }
+          "backgroundColor": "#FFFFFF"
         }
       ]
     ]
