@@ -3,33 +3,32 @@ import struct, zlib, sys, os, io
 def crc(b): return zlib.crc32(b)&0xffffffff
 def deflate(b):
     c=zlib.compressobj(9,zlib.DEFLATED,-15); return c.compress(b)+c.flush()
-def png(w,h,shade=200):
+def png(w,h,shade):
     raw=b''.join(b'\0'+bytes([(shade+(x*y)%40)%256 for x in range(w)]) for y in range(h))
     def ch(t,d): return struct.pack('>I',len(d))+t+d+struct.pack('>I',crc(t+d))
     return b'\x89PNG\r\n\x1a\n'+ch(b'IHDR',struct.pack('>IIBBBBB',w,h,8,0,0,0,0))+ch(b'IDAT',zlib.compress(raw))+ch(b'IEND',b'')
 class Zip:
     def __init__(s): s.b=io.BytesIO(); s.cd=[]
-    def add(s,name,data=b'',method=0,flags=0,extra=b'',lextra=None,desc=False,zip64=False,lie=None,raw=None,name_local=None,note=b'',gone=False):
+    def add(s,name,data,method=0,flags=0,extra=b'',desc=False,zip64=False,lie=None,raw=None,note=b'',gone=False):
         off=s.b.tell(); comp=raw if raw is not None else (deflate(data) if method==8 else data)
         c,cs,us=crc(data),len(comp),len(data)
         if lie: c,cs,us=lie.get('crc',c),lie.get('csize',cs),lie.get('usize',us)
         if desc: flags|=8
         lc,lcs,lus=(0,0,0) if desc else (c,cs,us)
-        le=lextra if lextra is not None else extra; ce=extra
+        le=ce=extra
         if zip64:
             le=struct.pack('<HHQQ',1,16,lus,lcs)+le; ce=struct.pack('<HHQQQ',1,24,us,cs,off)+ce; lcs=lus=0xffffffff
-        ln=name_local or name
-        s.b.write(struct.pack('<IHHHHHIIIHH',0x04034b50,45 if zip64 else 20,flags,method,0,0x5921,lc,lcs,lus,len(ln),len(le))+ln+le+comp)
+        s.b.write(struct.pack('<IHHHHHIIIHH',0x04034b50,45 if zip64 else 20,flags,method,0,0x5921,lc,lcs,lus,len(name),len(le))+name+le+comp)
         if desc: s.b.write(struct.pack('<IIII',0x08074b50,c,cs,us))
         if gone: return # deleted: still in the file, but not on the list
         f=0xffffffff
         s.cd.append(struct.pack('<IHHHHHHIIIHHHHHII',0x02014b50,20,45 if zip64 else 20,flags,method,0,0x5921,c,f if zip64 else cs,f if zip64 else us,len(name),len(ce),len(note),0,0,0,f if zip64 else off)+name+ce+note)
-    def done(s,comment=b'',zip64=False,shift=0,between=b''):
+    def done(s,comment=b'',zip64=False,between=b''):
         off=s.b.tell(); cd=b''.join(s.cd); s.b.write(cd+between); n=len(s.cd)
         if zip64:
             e=s.b.tell(); s.b.write(struct.pack('<IQHHIIQQQQ',0x06064b50,44,45,45,0,0,n,n,len(cd),off)); s.b.write(struct.pack('<IIQI',0x07064b50,0,e,1))
             s.b.write(struct.pack('<IHHHHIIH',0x06054b50,0,0,0xffff,0xffff,0xffffffff,0xffffffff,len(comment))+comment)
-        else: s.b.write(struct.pack('<IHHHHIIH',0x06054b50,0,0,n,n,len(cd),off+shift,len(comment))+comment)
+        else: s.b.write(struct.pack('<IHHHHIIH',0x06054b50,0,0,n,n,len(cd),off,len(comment))+comment)
         return s.b.getvalue()
 P=[png(8+i,12,100+i*20) for i in range(6)]
 def simple(names,gone=(),done={},**k):

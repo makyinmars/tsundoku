@@ -12,8 +12,8 @@ import org.junit.Test
 import kotlin.random.Random
 
 /** Fingers on a glass, as Android tells of them. */
-private class Glass(slop: Float = 10f) {
-  private val hand = Hand(slop)
+private class Glass {
+  private val hand = Hand(10f)
   val on = LinkedHashMap<Int, Pair<Float, Float>>()
   var now = 1000L
 

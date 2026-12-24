@@ -102,8 +102,8 @@ private class Desk(private val leaves: Int = 24, place: Int = 9, mirror: Double 
   val place get() = (news.lastOrNull { it is News.Place } as News.Place?)?.leaf
   val open get() = (picture.sheet(0).upper as Face.Page).index / 2
 
-  fun tap(x: Double, y: Double = 600.0) {
-    book.down(x, y, now)
+  fun tap(x: Double) {
+    book.down(x, 600.0, now)
     run(0.05)
     book.up(now)
   }
@@ -573,11 +573,8 @@ class BookTest {
     desk.tap(1212.0)
     desk.run(3.0)
     assertEquals(listOf<News>(News.Opened), desk.news)
-    val late = Desk(place = 9, open = false)
-    while (late.book.news.isEmpty() && News.Opened !in late.news) late.frame()
-    val whole = ((late.now - 100) / FRAME).toInt()
     val soon = Desk(place = 9, open = false)
-    soon.run((whole - 3) * FRAME)
+    soon.run((landing() - 3 + 0.5) * FRAME)
     soon.book.down(540.0, 600.0, soon.now)
     soon.run(0.1)
     soon.book.up(soon.now)
