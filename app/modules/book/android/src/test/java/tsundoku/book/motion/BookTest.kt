@@ -483,6 +483,14 @@ class BookTest {
     }
   }
 
+  /** The finger lay still, then flicked. Only how it left counts. */
+  @Test fun aRestBeforeTheFlickDoesNotSlowIt() {
+    val track = Track()
+    for ((ms, x) in listOf(0 to 0, 17 to 0, 33 to 160, 50 to 240, 67 to 280, 83 to 320, 100 to 360)) track.add(ms / 1000.0, x.toDouble())
+    val speed = track.speed(0.104)
+    assertTrue("$speed, but it always did 40 pixels in 17 ms at the end", speed > 2350)
+  }
+
   /** The same for flicks, where the speed decides. */
   @Test fun aLateFrameDoesNotDecideAFlick() {
     for (mirror in listOf(1.0, -1.0)) for (rate in RATES) for (frames in listOf(4, 8, 12, 18)) {
@@ -516,10 +524,29 @@ class BookTest {
     }
   }
 
+  /** The same, but every move of the finger came before the landing, and only its lifting after. */
+  @Test fun aSwipeDoneBeforeTheLandingTurnsAPage() {
+    val whole = landing()
+    for (mirror in listOf(1.0, -1.0)) {
+      val desk = Desk(place = 9, mirror = mirror, open = false)
+      desk.run((whole - 2 + 0.5) * FRAME)
+      desk.book.down(SPINE - mirror * 600, 600.0, desk.now)
+      for (way in listOf(140, 260)) {
+        desk.book.move(SPINE + mirror * (way - 600), 600.0, desk.now + 0.01)
+        assertTrue("it lies open too early for this test", News.Opened !in desk.news)
+        desk.frame()
+      }
+      assertTrue("it doesn't lie open yet", News.Opened in desk.news)
+      desk.book.up(desk.now + 0.001)
+      desk.run(1.0)
+      assertEquals("mirror $mirror", 10, desk.place)
+    }
+  }
+
   /** A finger that goes up or down turns nothing, though no finger goes quite straight. */
   @Test fun aFingerThatGoesDownThePageTurnsNothing() {
     val whole = landing()
-    for (mirror in listOf(1.0, -1.0)) for (drift in listOf(-19.0, -8.0, 6.0, 8.0, 19.0)) for (early in listOf(null, 1, 2, 3, 4)) {
+    for (mirror in listOf(1.0, -1.0)) for (drift in listOf(-SLOP, -8.0, 6.0, 8.0, SLOP)) for (early in listOf(null, 1, 2, 3, 4)) {
       val desk = Desk(place = 9, mirror = mirror, open = early == null)
       if (early != null) desk.run((whole - early + 0.5) * FRAME)
       desk.book.down(600.0, 400.0, desk.now)

@@ -11,6 +11,8 @@ class FrameLog(private val file: File?, private val rate: () -> Double) {
   /** One movement, from its first frame to its last. */
   private class Run(val name: String) {
     var turned = 0
+    /** It came to its own end, and wasn't cut short by the next one. */
+    var whole = false
   }
 
   private val slots = 4096
@@ -30,6 +32,7 @@ class FrameLog(private val file: File?, private val rate: () -> Double) {
 
   /** The frame that is being drawn is the last one of its run. */
   fun end() {
+    run?.whole = true
     next = null
   }
 
@@ -62,17 +65,32 @@ class FrameLog(private val file: File?, private val rate: () -> Double) {
     val hz = rate()
     val refresh = (1e9 / hz).toLong()
     // The window can't take a frame before it is finished, so one that took longer than a refresh was seen later than it was meant.
-    val seen = LongArray(count) { if (taken[it]) vsync[it] + (ended[it] - vsync[it]) / refresh * refresh else 0 }
-    // From the refresh before the first frame, so a slow start counts too. A last frame that was not taken comes later still.
-    val marks = listOf(vsync[0] - refresh) + seen.filter { it > 0 } + listOfNotNull((vsync[count - 1] + refresh).takeIf { !taken[count - 1] })
+    // Another frame soon covers one that wasn't taken in time. Nothing covers the last, so it was seen, one refresh later or more.
+    val seen = LongArray(count) {
+      val late = (ended[it] - vsync[it]) / refresh
+      if (taken[it]) vsync[it] + late * refresh else if (it == count - 1) vsync[it] + (late + 1) * refresh else 0
+    }
+    // From the refresh before the first frame, so a slow start counts too.
+    val marks = listOf(vsync[0] - refresh) + seen.filter { it > 0 }
     val gaps = marks.zipWithNext { a, b -> Math.round((b - a) * hz / 1e9).toInt() }
     val work = (0 until count).map { (ended[it] - vsync[it]) / 1e6 }.sorted()
-    Log.i("tsundoku", "%s: %d frames at %.0f Hz, %d reached the window, %d pages, %.1f%% one refresh after the last, longest %d, work p50 %.1f p95 %.1f max %.1f ms".format(
-      run.name, count, hz, seen.count { it > 0 }, run.turned, 100.0 * gaps.count { it <= 1 } / gaps.size, gaps.max(), work[work.size / 2], work[work.size * 95 / 100], work.last(),
+    Log.i("tsundoku", "%s%s: %d frames at %.0f Hz, %d reached the window, %d pages, %.1f%% one refresh after the last, longest %d, work p50 %.1f p95 %.1f max %.1f ms".format(
+      run.name, if (run.whole) "" else " (cut short)", count, hz, (0 until count).count { taken[it] }, run.turned, 100.0 * gaps.count { it <= 1 } / gaps.size, gaps.max(), work[work.size / 2], work[work.size * 95 / 100], work.last(),
     ))
-    // For scripts/measure.py: for every frame the refresh it was meant for and the one it was seen at, or 0. The last line says that the run is whole.
+    // For scripts/measure.py: for every frame the refresh it was meant for and the one it was seen at, or 0. The last line has the number of
+    // frames and of pages, and 1 if the run came to its own end.
     val name = "${run.name},${++reports}"
-    val text = (0 until count).joinToString("") { "$name,${vsync[it]},${seen[it]}\n" } + "$name,end,$count,${run.turned}\n"
-    file?.let { Thread { it.appendText(text) }.start() }
+    val text = (0 until count).joinToString("") { "$name,${vsync[it]},${seen[it]}\n" } + "$name,end,$count,${run.turned},${if (run.whole) 1 else 0}\n"
+    file?.let {
+      Thread {
+        if (it.length() > FULL) it.delete()
+        it.appendText(text)
+      }.start()
+    }
+  }
+
+  private companion object {
+    /** The file starts over at this size, a few hundred turned pages. */
+    const val FULL = 1L shl 20
   }
 }

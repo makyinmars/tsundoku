@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Opens and closes a book again and again, turns pages in between, and says how many frames came late.
 
-  scripts/measure.py [adb serial] [--openings 10] [--turns 5] [--book "Test 1"] [--tool path/to/agent-device]
+  scripts/measure.py [adb serial] [--openings 10] [--turns 5] [--book "Test 01 - plain"] [--tool path/to/agent-device]
 
 The app must be installed. Taps go through adb, or through agent-device if --tool names it. The app itself notes for every
 frame at which refresh the window could show it (FrameLog.kt). This counts how many refreshes lie between two of them, from
-the first frame of a movement to the last. If a movement is missing or cut short, or a touch turned no page because the book
-was at its end, there is no result at all.
+the first frame of a movement to the last. Every opening has to run to its end, and every touch has to turn one page, one
+after the other. If anything else happened, there is no result at all.
 """
-import argparse, json, os, re, subprocess, sys, threading, time
+import argparse, json, os, re, subprocess, sys, time
+from concurrent.futures import ThreadPoolExecutor
+from itertools import zip_longest
 
 APP = "local.tsundoku"
 LOG = f"/sdcard/Android/data/{APP}/files/frames.csv"
@@ -18,7 +20,7 @@ args.add_argument("serial", nargs="?")
 args.add_argument("--openings", type=int, default=10)
 args.add_argument("--turns", type=int, default=5, help="page turns after each opening")
 args.add_argument("--tool", help="agent-device, for an emulator that others watch")
-args.add_argument("--book", default="Test 1", help="the title under its cover")
+args.add_argument("--book", default="Test 01 - plain", help="the title under its cover")
 args.add_argument("--cover", help="x,y of that cover, if the title can't be looked up because agent-device reads the screen")
 o = args.parse_args()
 adb = [os.path.join(os.environ.get("ANDROID_HOME", os.path.expanduser("~/Library/Android/sdk")), "platform-tools/adb")]
@@ -70,11 +72,11 @@ def period(): return int(shell("dumpsys", "SurfaceFlinger", "--latency").split()
 # Some displays slow down when nothing moves, so ask while a page is being pulled, before the count begins.
 tap(*cover)
 time.sleep(1.8)
-pull = threading.Thread(target=swipe, args=(near, middle, far, middle, 2000))
-pull.start()
-time.sleep(1.2)
-moving = period()
-pull.join()
+with ThreadPoolExecutor(1) as other:
+    pull = other.submit(swipe, near, middle, far, middle, 2000)
+    time.sleep(1.2)
+    moving = period()
+pull.result()  # stops here if the swipe failed
 back()
 time.sleep(1)
 
@@ -87,34 +89,35 @@ for opening in range(o.openings):
     for turn in range(o.turns):
         kind = turn % 5
         if kind == 0: swipe(on, middle, off, middle - 60, 350)
-        elif kind == 1: swipe(on, middle, round(wide / 2), middle, 90)
+        elif kind == 1: swipe(off, middle, round(wide / 2), middle, 90)
         elif kind == 2: tap(on, middle)
-        elif kind == 3: swipe(off, middle, round(wide / 2), middle, 90)
-        else: tap(off, middle)
+        elif kind == 3: tap(off, middle)
+        else: swipe(on, middle, round(wide / 2), middle, 90)
         time.sleep(0.6)  # a page that was tapped flies for almost half a second, and is counted when it lies
     time.sleep(0.2)
     back()
     time.sleep(0.6)
 
 time.sleep(0.5)
-runs, whole = {}, {}
+runs = {}
 for line in shell("cat", LOG).split():
     kind, run, *rest = line.split(",")
-    if rest[0] == "end": whole[kind, run] = int(rest[1]), int(rest[2])
-    else: runs.setdefault((kind, run), []).append(tuple(map(int, rest)))
-if not runs: sys.exit("INCOMPLETE: the app noted nothing")
+    frames, end = runs.setdefault((int(run), kind), ([], []))
+    if rest[0] == "end": end += map(int, rest[1:])
+    else: frames.append(tuple(map(int, rest)))
 rest = period()
 if rest != moving: print(f"careful: the display does {1e9 / rest:.1f} Hz at rest")
 
+wanted = [("opening", 0), *[("turning", 1)] * o.turns, ("closing", 0)] * o.openings
+found = [(kind, end[1] if end else None) for (_, kind), (_, end) in sorted(runs.items())]
+for i, (is_, should) in enumerate(zip_longest(found, wanted)):
+    if is_ != should: sys.exit(f"INCOMPLETE: movement {i + 1}, with its pages, was {is_} and not {should}")
 total = {}
-for (kind, run), frames in runs.items():
-    count, turned = whole.get((kind, run), (0, 0))
-    if count != len(frames): sys.exit(f"INCOMPLETE: {kind} {run} is cut short")
-    # From the refresh before the first frame to the last frame. If the window never took that one, it came later still.
-    marks = [frames[0][0] - moving, *(seen for _, seen in frames if seen), *([] if frames[-1][1] else [frames[-1][0] + moving])]
-    row = total.setdefault(kind, {"runs": 0, "pages": 0, "gaps": []})
+for (run, kind), (frames, end) in sorted(runs.items()):
+    if end[0] != len(frames) or not end[2]: sys.exit(f"INCOMPLETE: {kind} {run} was cut short")
+    marks = [frames[0][0] - moving, *(seen for _, seen in frames if seen)]  # from the refresh before the first frame
+    row = total.setdefault(kind, {"runs": 0, "gaps": []})
     row["runs"] += 1
-    row["pages"] += turned
     row["gaps"] += [round((b - a) / moving) for a, b in zip(marks, marks[1:])]
 print(f"{o.openings} openings of {o.book} and {o.openings * o.turns} page turns in {time.time() - began:.0f} s")
 print(f"The display does {1e9 / moving:.1f} Hz while a page moves.")
@@ -124,10 +127,6 @@ for kind, row in [*total.items(), ("all", {"runs": len(runs), "gaps": every})]:
     g = row["gaps"]
     one, two = sum(x <= 1 for x in g), sum(x == 2 for x in g)
     print(f"{kind:10}{row['runs']:6}{len(g):8}{100 * one / len(g):12.2f}%{two:6}{len(g) - one - two:8}{max(g):9}")
-found = {kind: total.get(kind, {"runs": 0, "pages": 0}) for kind in ("opening", "turning", "closing")}
-done = found["opening"]["runs"], found["turning"]["pages"], found["closing"]["runs"]
-wanted = o.openings, o.openings * o.turns, o.openings
-if done != wanted: sys.exit(f"INCOMPLETE: {done} instead of {wanted} openings, turned pages and closings")
 good = sum(x <= 1 for x in every) >= 0.95 * len(every) and max(every) <= 2
 print("PASS" if good else "FAIL", "(at least 95% one refresh after the last, none longer than two)")
 sys.exit(not good)
