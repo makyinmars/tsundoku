@@ -13,7 +13,6 @@ import tsundoku.book.Egl
 import tsundoku.book.files.PageLoader
 import tsundoku.book.files.Pages
 import tsundoku.book.files.Pixels
-import tsundoku.book.files.Want
 import kotlin.math.max
 import kotlin.math.min
 
@@ -68,7 +67,7 @@ class Pictures(private val arrived: () -> Unit) {
     textures.clear()
     val made = ++round
     loader = pages?.let {
-      PageLoader(2, { want -> it.page(want.page, width, height, want.quick) }, { want, pixels -> gpu.post { upload(want.page, pixels, made) } })
+      PageLoader(2, { page -> it.page(page, width, height) }, { page, pixels -> gpu.post { upload(page, pixels, made) } })
     }
   }
 
@@ -80,8 +79,8 @@ class Pictures(private val arrived: () -> Unit) {
   }
 
   /** The pages needed now, most urgent first. The rest is let go. */
-  fun want(pages: List<Want>) {
-    wanted = pages.mapTo(HashSet()) { it.page }
+  fun want(pages: List<Int>) {
+    wanted = pages.toSet()
     textures.entries.removeAll { (page, texture) -> (page !in wanted).also { if (it) delete(texture) } }
     loader?.want(pages)
   }
@@ -95,7 +94,7 @@ class Pictures(private val arrived: () -> Unit) {
     glDeleteSync(done)
     ui.post {
       if (born == life) if (made == round && page in wanted) {
-        textures.put(page, texture)?.let(::delete) // a sharp picture takes the place of a rough one
+        textures.put(page, texture)?.let(::delete)
         arrived()
       } else delete(texture)
     }

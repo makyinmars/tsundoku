@@ -6,7 +6,6 @@ import android.os.SystemClock
 import android.util.Log
 import tsundoku.book.files.BLANK
 import tsundoku.book.files.Pages
-import tsundoku.book.files.Want
 import tsundoku.book.gl.Painter
 import tsundoku.book.gl.Pictures
 import tsundoku.book.gl.Smooth
@@ -142,7 +141,7 @@ class Reader(
   }
 
   override fun draw(nanos: Long): Boolean {
-    pictures.want(numbers(book.faces()).map { Want(it) })
+    pictures.want(numbers(book.faces()))
     // A page answers the finger in the very first frame. The opening begins with the cover still in its slot.
     val dt = if (before != 0L) min((nanos - before) / 1e9, 0.05) else if (run == "opening") 0.0 else 1 / rate()
     val ready = pictures.ready(numbers(book.urgent()))

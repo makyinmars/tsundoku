@@ -43,12 +43,8 @@ fun sizeOf(data: ByteBuffer): Size? {
   return size
 }
 
-/**
- * Decodes a page to exactly [width] by [height], with paper around it where its shape differs. A [cover] is trimmed instead.
- *
- * [quick] trades clean screentone for speed, for pages that only fly past.
- */
-fun decodePage(page: Content, width: Int, height: Int, quick: Boolean, cover: Boolean): Pixels {
+/** Decodes a page to exactly [width] by [height], with paper around it where its shape differs. A [cover] is trimmed instead. */
+fun decodePage(page: Content, width: Int, height: Int, cover: Boolean): Pixels {
   var cut = !page.whole
   var fit = Size(width, height)
   val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(page.bytes, 0, page.length))) { decoder, info, _ ->
@@ -58,9 +54,7 @@ fun decodePage(page: Content, width: Int, height: Int, quick: Boolean, cover: Bo
     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
     decoder.isDecodeAsAlphaMaskEnabled = true // keeps a grey file at one byte a pixel
     decoder.setOnPartialImageListener { cut = true; true }
-    if (quick) {
-      decoder.setTargetSize(fit.width, fit.height)
-    } else if (info.mimeType == "image/jpeg") {
+    if (info.mimeType == "image/jpeg") {
       // Only JPEG halves cleanly while decoding, and only with room to spare for the real scaling after it.
       var sample = 1
       while (from.width >= fit.width * sample * 5 / 2) sample *= 2

@@ -3,9 +3,6 @@ package tsundoku.book.files
 import java.io.Closeable
 import kotlin.concurrent.thread
 
-/** A page the view needs. A quick one only flies past, so it may be rough. */
-data class Want(val page: Int, val quick: Boolean = false)
-
 /**
  * Loads the pages the view wants, most wanted first.
  *
@@ -13,14 +10,14 @@ data class Want(val page: Int, val quick: Boolean = false)
  * so pages that nobody wants any more are never started. One that is already being decoded can't be stopped, and its
  * result is dropped. A page that leaves the list is loaded again when it comes back.
  *
- * Both functions run on the workers. [ready] gets one page at a time, only ones that are still on the list, and never a
- * quick one after the real one. It has to return at once.
+ * Both functions run on the workers. [ready] gets one page at a time, and only ones that are still on the list. It has to
+ * return at once.
  */
-class PageLoader<T>(workers: Int, private val load: (Want) -> T, private val ready: (Want, T) -> Unit) : Closeable {
+class PageLoader<T>(workers: Int, private val load: (Int) -> T, private val ready: (Int, T) -> Unit) : Closeable {
   private val lock = Object()
-  private var wanted = emptyList<Want>()
-  private val busy = HashSet<Want>()
-  private val done = HashSet<Want>()
+  private var wanted = emptyList<Int>()
+  private val busy = HashSet<Int>()
+  private val done = HashSet<Int>()
   private var closed = false
 
   init {
@@ -28,7 +25,7 @@ class PageLoader<T>(workers: Int, private val load: (Want) -> T, private val rea
   }
 
   /** Cheap when nothing changed, so it may be called on every frame. */
-  fun want(pages: List<Want>) {
+  fun want(pages: List<Int>) {
     synchronized(lock) {
       if (pages == wanted) return
       wanted = pages
@@ -58,7 +55,7 @@ class PageLoader<T>(workers: Int, private val load: (Want) -> T, private val rea
       val page = load(next)
       synchronized(lock) {
         busy -= next
-        if (!closed && next in wanted && isMissing(next)) {
+        if (!closed && next in wanted) {
           done += next
           ready(next, page)
         }
@@ -66,7 +63,5 @@ class PageLoader<T>(workers: Int, private val load: (Want) -> T, private val rea
     }
   }
 
-  private fun next() = wanted.firstOrNull { it !in busy && isMissing(it) }
-
-  private fun isMissing(it: Want) = it !in done && !(it.quick && Want(it.page) in done)
+  private fun next() = wanted.firstOrNull { it !in busy && it !in done }
 }

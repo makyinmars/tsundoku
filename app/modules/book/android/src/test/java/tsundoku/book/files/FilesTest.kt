@@ -4,6 +4,7 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.util.Random
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
 import java.util.zip.CRC32
@@ -137,32 +138,29 @@ class FilesTest {
 
   @Test(timeout = 5000) fun `the newest list goes first`() {
     val gate = Semaphore(0)
-    val started = LinkedBlockingQueue<Want>()
-    val got = LinkedBlockingQueue<Want>()
-    PageLoader(1, { started += it; gate.acquire() }, { want, _ -> got += want }).use { loader ->
-      loader.want(listOf(Want(1), Want(2), Want(3)))
-      assertEquals(Want(1), started.take())
-      loader.want(listOf(Want(7), Want(8, quick = true), Want(8))) // page 1 is on its way, but nobody waits for it now
-      gate.release(4)
-      assertEquals(listOf(Want(7), Want(8, quick = true), Want(8)), List(3) { got.take() })
-      loader.want(listOf(Want(8, quick = true), Want(8), Want(9))) // only page 9 is new
-      gate.release()
-      assertEquals(Want(9), got.take())
-      loader.forget()
+    val started = LinkedBlockingQueue<Int>()
+    val got = LinkedBlockingQueue<Int>()
+    PageLoader(1, { started += it; gate.acquire() }, { page, _ -> got += page }).use { loader ->
+      loader.want(listOf(1, 2, 3))
+      assertEquals(1, started.take())
+      loader.want(listOf(7, 8)) // page 1 is on its way, but nobody waits for it now
       gate.release(3)
-      assertEquals(listOf(Want(8, quick = true), Want(8), Want(9)), List(3) { got.take() })
+      assertEquals(listOf(7, 8), List(2) { got.take() })
+      loader.want(listOf(8, 9)) // only page 9 is new
+      gate.release()
+      assertEquals(9, got.take())
+      loader.forget()
+      gate.release(2)
+      assertEquals(listOf(8, 9), List(2) { got.take() })
     }
   }
 
-  @Test(timeout = 5000) fun `a rough picture never comes after the sharp one`() {
-    val rough = Semaphore(0)
-    val got = LinkedBlockingQueue<Want>()
-    PageLoader(2, { if (it.quick) rough.acquire() }, { want, _ -> got += want }).use { loader ->
-      loader.want(listOf(Want(1, quick = true), Want(1), Want(2)))
-      assertEquals(setOf(Want(1), Want(2)), List(2) { got.take() }.toSet())
-      rough.release() // the rough one is done only now
-      loader.want(listOf(Want(1, quick = true), Want(1), Want(2), Want(3)))
-      assertEquals(Want(3), got.take())
+  @Test(timeout = 5000) fun `two pages at once, and none twice`() {
+    val both = CountDownLatch(2)
+    val got = LinkedBlockingQueue<Int>()
+    PageLoader(2, { both.countDown(); both.await() }, { page, _ -> got += page }).use { loader ->
+      loader.want(listOf(1, 2, 3, 4, 5))
+      assertEquals(listOf(1, 2, 3, 4, 5), List(5) { got.take() }.sorted())
       Thread.sleep(50)
       assertEquals(null, got.poll())
     }

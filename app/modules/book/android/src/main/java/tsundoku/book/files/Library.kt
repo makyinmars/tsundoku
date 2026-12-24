@@ -37,7 +37,7 @@ interface Pages : Closeable {
   val shape: Double
 
   /** Always gives a picture: a page that can't be read becomes one that says so. A wide page is two leaves wide. */
-  fun page(index: Int, leafWidth: Int, leafHeight: Int, quick: Boolean): Pixels
+  fun page(index: Int, leafWidth: Int, leafHeight: Int): Pixels
 }
 
 private class Volume(val pages: List<Page>, file: File) : Pages {
@@ -51,11 +51,11 @@ private class Volume(val pages: List<Page>, file: File) : Pages {
     (if (shapes.isEmpty()) 2.0 / 3 else shapes[shapes.size / 2]).coerceIn(0.5, 1.0)
   }
 
-  override fun page(index: Int, leafWidth: Int, leafHeight: Int, quick: Boolean): Pixels {
+  override fun page(index: Int, leafWidth: Int, leafHeight: Int): Pixels {
     val page = pages[index]
     val width = if (page.wide) leafWidth * 2 else leafWidth
     val why = try {
-      return decodePage(cbz.read(page.entry), width, leafHeight, quick, cover = index == 0)
+      return decodePage(cbz.read(page.entry), width, leafHeight, cover = index == 0)
     } catch (e: NotAPage) {
       "It is ${e.message}."
     } catch (_: OutOfMemoryError) {
@@ -76,9 +76,9 @@ private class Lost(cover: File) : Pages {
   override val wide = null
   override val shape = sizeOf(ByteBuffer.wrap(this.cover))?.let { it.width.toDouble() / it.height } ?: (2.0 / 3)
 
-  override fun page(index: Int, leafWidth: Int, leafHeight: Int, quick: Boolean): Pixels {
+  override fun page(index: Int, leafWidth: Int, leafHeight: Int): Pixels {
     if (index == 0) try {
-      return decodePage(Content(cover, cover.size, true), leafWidth, leafHeight, quick, cover = true)
+      return decodePage(Content(cover, cover.size, true), leafWidth, leafHeight, cover = true)
     } catch (e: Exception) {
       Log.w("tsundoku", "The cover can't be read either", e)
     }
@@ -266,7 +266,7 @@ class Library private constructor(private val context: Context) {
   /** Returns the cover's height. The front of a wide cover is the half that lies on the left in a right-to-left book. */
   private fun save(book: Volume, rtl: Boolean, width: Int, to: File): Int {
     val height = (width / book.shape).roundToInt()
-    val pixels = book.page(0, width, height, false)
+    val pixels = book.page(0, width, height)
     val left = if (book.pages[0].wide && !rtl) width else 0
     val colors = IntArray(width * height) { i ->
       val at = i / width * pixels.width + left + i % width
