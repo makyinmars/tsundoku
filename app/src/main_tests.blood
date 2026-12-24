@@ -240,12 +240,37 @@ test "holding a cover asks, and only Remove removes" {
     assert !t.called("Library", "save").contains("b1")
 }
 
-test "removing the open book closes it" {
+test "removing the open book closes it, and it does not open by itself when it comes back" {
     let t = shelved(2)
+    t.reply("Library", 200, "[]")
     hold(mut t, "page/shelf/0/covers/b0")
     t.tap("page/shelf/0/covers/b0")
     t.reply("alert", 1, "")
     assert shown(t) == "{}"
+    t.tap("page/shelf/0/head/add")
+    t.reply("Library", 200, "[\"content://a/1\"]")
+    t.reply("Library", 200, "{\"id\":\"b0\",\"title\":\"Book 0\",\"pages\":200}")
+    assert t.has("page/shelf/0/covers/b0")
+    assert shown(t) == "{}"
+}
+
+test "a removed book stays away, though the list was made before that" {
+    let t = shelved(2)
+    hold(mut t, "page/shelf/0/covers/b1")
+    t.reply("alert", 1, "")
+    if t.called("Library", "list") != "" { t.reply("Library", 200, "[{\"id\":\"b0\",\"pages\":200},{\"id\":\"b1\",\"pages\":200}]") }
+    assert !t.has("page/shelf/0/covers/b1")
+}
+
+test "keeping a book leaves the reasons for refused files alone" {
+    let t = shelved(1)
+    t.reply("Library", 200, "[]")
+    t.tap("page/shelf/0/head/add")
+    t.reply("Library", 200, "[\"content://a/1\"]")
+    hold(mut t, "page/shelf/0/covers/b0")
+    t.reply("Library", 200, "{\"error\":\"a.cbz: This file is empty.\"}")
+    t.reply("alert", 0, "")
+    assert t.text("page/problem/text") == "a.cbz: This file is empty."
 }
 
 test "whole covers fill the shelf, dot for dot" {
@@ -281,7 +306,7 @@ test "nothing lies under Android's bars, and the clock can be read" {
     assert t.called("statusbar", "style") == "[\"dark\"]"
     // The lines under a cover end where the gap to the next row begins.
     let g = grid(dark)
-    let height = std.num.parse_f32(t.prop("page/shelf/~content", "height")) catch { _ => 0.0 }
+    let height = std.num.parse_f32(t.prop("page/shelf/~content", "height")) ?? 0.0
     assert height - HEAD - g.row * 4.0 + GAP >= dark.bottom
     t.tap("page/shelf/0/covers/b0")
     t.message("page/book", "{\"Middle\":{\"book\":\"b0\"}}")

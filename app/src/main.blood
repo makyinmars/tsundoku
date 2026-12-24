@@ -41,6 +41,7 @@ pub enum Msg {
     Dismiss
     Hold(str)
     Remove(str)
+    Stay
 
     Open(str)
     Close
@@ -102,12 +103,15 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Hold(id) => {
             let .Some(at) = shelf.library.at(id) else { return }
             cmds.ask("Remove ${shelf.library.books[at].title}?", "The app's own copy and your place in it are deleted. The file you added it from stays.", [
-                native.Choice { label: "Keep", msg: .Dismiss, cancel: true }
+                native.Choice { label: "Keep", msg: .Stay, cancel: true }
                 native.Choice { label: "Remove", msg: .Remove(move id), danger: true }
             ])
         }
         .Remove(id) => {
             shelf.library.books.retain { b => b.id != id }
+            if shelf.open == .Some(id.clone()) { shelf.open = .None }
+            // A list that is still on its way was made while the book was there. The next start finds whatever else was in it.
+            shelf.checked = true
             shelf.library.save(mut cmds)
             erase(id, mut cmds)
         }
@@ -124,7 +128,7 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Start => {
             let .Some(at) = shelf.library.at(shelf.open ?? "") else { return }
             cmds.ask("Go to the start?", "Your place in this book, page ${shelf.library.books[at].page + 1}, is forgotten.", [
-                native.Choice { label: "Stay", msg: .Dismiss, cancel: true }
+                native.Choice { label: "Stay", msg: .Stay, cancel: true }
                 native.Choice { label: "Go to the start", msg: .Restart, danger: true }
             ])
         }
@@ -138,6 +142,8 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Said(.Middle { book }) => { if shelf.open == .Some(book.clone()) { shelf.menus = !shelf.menus } }
         .Said(.Back { book }) => { if shelf.open == .Some(book.clone()) { shelf.open = .None } }
 
+        // The answer to a question was no.
+        .Stay => ()
         .Strange(text) => cmds.log("Native code said something strange: $text")
         // It is loaded.
         .Load => ()
