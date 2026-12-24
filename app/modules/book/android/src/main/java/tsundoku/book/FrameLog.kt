@@ -2,6 +2,7 @@ package tsundoku.book
 
 import android.util.Log
 import java.io.File
+import java.io.IOException
 
 /**
  * Counts which frames the window really took, because Android's own frame statistics do not see an OpenGL surface. The time
@@ -82,8 +83,12 @@ class FrameLog(private val file: File?, private val rate: () -> Double) {
     val text = (0 until count).joinToString("") { "$name,${vsync[it]},${seen[it]}\n" } + "$name,end,$count,${run.turned},${if (run.whole) 1 else 0}\n"
     file?.let {
       Thread {
-        if (it.length() > FULL) it.delete()
-        it.appendText(text)
+        try {
+          if (it.length() > FULL) it.delete()
+          it.appendText(text)
+        } catch (e: IOException) {
+          Log.w("tsundoku", "The frames were not written: $e") // on a full disk one can still read
+        }
       }.start()
     }
   }
