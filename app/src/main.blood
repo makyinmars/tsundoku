@@ -69,7 +69,7 @@ priv fn State.load(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Loaded(.Ok((shelf, found))) => {
             if found.len() > 0 {
                 shelf.keep(move found)
-                shelf.library.save(mut cmds)
+                shelf.save(mut cmds)
             }
             s.shelf = .Some(move shelf)
         }
@@ -92,7 +92,7 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
                 .Ok(files) => { for file in files { if !shelf.adding.contains(file) { shelf.adding.push(file.clone()) } } }
                 .Err(why) => shelf.refused.push(move why)
             }
-            shelf.count(mut cmds)
+            shelf.save(mut cmds)
         }
         .Added(book) => {
             let _ = shelf.adding.remove(0) ?? ""
@@ -100,7 +100,7 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
                 .Ok(book) => shelf.keep([move book])
                 .Err(why) => shelf.refused.push(move why)
             }
-            shelf.count(mut cmds)
+            shelf.save(mut cmds)
         }
         .Dismiss => shelf.refused.clear()
         .Hold(id) => {
@@ -113,14 +113,14 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Remove(id) => {
             shelf.library.books.retain { b => b.id != id }
             if shelf.open == .Some(id.clone()) { shelf.open = .None }
-            shelf.library.save(mut cmds)
+            shelf.save(mut cmds)
             erase(id, mut cmds)
         }
 
         .Open(book) => {
             if shelf.library.last != book {
                 shelf.library.last = book.clone()
-                shelf.library.save(mut cmds)
+                shelf.save(mut cmds)
             }
             shelf.open = .Some(move book)
             shelf.menus = false
@@ -163,18 +163,12 @@ priv fn Shelf.keep(mut shelf: Shelf, move books: Vec<Book>) {
     shelf.library.books.sort_by { a, b => by_name(a.title, b.title) }
 }
 
-/// How many files still wait is saved with the books, so that the next start can say so if the app ends before they are in.
-priv fn Shelf.count(mut shelf: Shelf, mut cmds: native.Cmds<Msg>) {
-    shelf.library.waiting = shelf.adding.len().to_u32()
-    shelf.library.save(mut cmds)
-}
-
 /// The one way to change a book, so that every change is saved.
 priv fn Shelf.change(mut shelf: Shelf, id: str, mut cmds: native.Cmds<Msg>, change: (mut Book) -> ()) {
     let .Some(at) = shelf.library.at(id) else { return }
     let before = shelf.library.books[at].clone()
     change(mut shelf.library.books[at])
-    if shelf.library.books[at] != before { shelf.library.save(mut cmds) }
+    if shelf.library.books[at] != before { shelf.save(mut cmds) }
 }
 
 priv fn Shelf.change_open(mut shelf: Shelf, mut cmds: native.Cmds<Msg>, change: (mut Book) -> ()) {
