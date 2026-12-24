@@ -9,13 +9,15 @@ pub struct State {
     /// Leaves already turned in each book.
     places: Vec<u32> = [9, 9, 0, 3, 23, 24, 12, 9, 9, 9, 9, 9, 9, 9]
     menus: bool = false
+    /// How far down the status bar reached when a book was opened. It hides while reading, and the shelf must not move.
+    bar: f32 = 0.0
     paper: u64 = 1
     pace: u64 = 0
 }
 
 @derive(Eq)
 pub enum Msg {
-    Open(u32)
+    Open(u32, f32)
     Close
     Paper(u64)
     Pace(u64)
@@ -30,7 +32,12 @@ const BOOKS: u32 = 14
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
-        .Open(book) => { if s.book == 0 { s.book = book } }
+        .Open(book, bar) => {
+            if s.book == 0 {
+                s.book = book
+                s.bar = bar
+            }
+        }
         .Close => {
             s.menus = false
             s.closing = s.book != 0
@@ -64,10 +71,10 @@ struct Grid {
     across: u32
 }
 
-priv fn grid(e: native.Env) -> Grid {
+priv fn grid(e: native.Env, bar: f32) -> Grid {
     let rows: f32 = if e.height < 600.0 { 2.0 } else { 3.0 }
     let left = std.num.max(e.left, 24.0) + 8.0
-    let top = std.num.max(e.top, 16.0) + 48.0
+    let top = std.num.max(bar, 16.0) + 48.0
     let line: f32 = 34.0
     let tall = ((e.height - top - 12.0) / rows - line).floor()
     let wide = (tall / 1.5).floor()
@@ -79,7 +86,8 @@ priv fn grid(e: native.Env) -> Grid {
 priv fn two(n: u32) -> str { if n < 10 { "0$n" } else { "$n" } }
 
 pub fn draw(s: State, mut v: native.View<Msg>) {
-    let g = grid(v.env)
+    let bar = std.num.max(v.env.top, s.bar)
+    let g = grid(v.env, bar)
     v.col("page", native.Style { flex: 1.0, background: PAPER }) { v =>
         v.text("title", "Tsundoku", native.Style { position: .Absolute, left: g.left, top: g.top - 42.0, font_size: 26.0, weight: .Bold, color: INK })
         for i in 0..BOOKS {
@@ -87,7 +95,7 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
             let left = g.left + (i % g.across).to_f32() * (g.wide + g.gap)
             let top = g.top + (i / g.across).to_f32() * (g.tall + g.line)
             v.col("book$book", native.Style { position: .Absolute, left, top, width: g.wide }) { v =>
-                v.on_press(.Open(book))
+                v.on_press(.Open(book, bar))
                 // The book view looks for this name, and for exactly this rectangle.
                 v.col("cover", native.Style { width: g.wide, height: g.tall }) { v =>
                     v.set_str(v.parent(), native.K_NATIVE_ID, "cover-$book")

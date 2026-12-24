@@ -50,3 +50,32 @@ test "a message we do not know changes nothing" {
     t.message("page/reader", "{\"Later\":1}")
     assert t.app.state.book == 1
 }
+
+/// The bars hide at the tap and come back at the end, and each time Android tells us new safe edges.
+priv fn bars(mut t: native.Test<State, Msg>, top: f32) {
+    let w = native.Wire {}
+    w.word(native.EV_ENV)
+    native.Env { top, ..t.app.env }.write(mut w)
+    t.feed(w)
+}
+
+priv fn place(t: native.Test<State, Msg>) -> str {
+    "${t.prop("page/book9", "left")} ${t.prop("page/book9", "top")} ${t.prop("page/book9/cover", "height")} ${t.prop("page/title", "top")}"
+}
+
+test "the shelf stays where it is while a book is out" {
+    let t = native.Test.open_in<State, Msg>(State {}, native.Env { platform: .Android, width: 924.0, height: 411.0, top: 52.0, bottom: 24.0 }, draw, on)
+    let before = place(t)
+    t.tap("page/book2")
+    bars(mut t, 0.0)
+    assert place(t) == before
+    t.message("page/reader", "\"Middle\"")
+    bars(mut t, 52.0)
+    assert place(t) == before
+    t.tap("page/top/close")
+    bars(mut t, 0.0)
+    t.message("page/reader", "\"Closed\"")
+    assert place(t) == before
+    bars(mut t, 52.0)
+    assert place(t) == before
+}
