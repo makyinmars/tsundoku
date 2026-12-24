@@ -223,7 +223,7 @@ v.stack("nav") { v =>
 }
 ```
 
-`on_back` is sent for the back button, the swipe, Android's back gesture and a sheet that is pulled down. Your `on` then changes the state so the screen is not drawn any more. `presentation` is `.Push`, `.Modal`, `.Sheet` or `.FullScreen`.
+`on_back` is sent for the back button, the swipe, Android's back gesture and a sheet that is pulled down. Your `on` then changes the state so the screen is not drawn any more. Outside a screen it belongs to the whole app, for something you draw over the page yourself. `presentation` is `.Push`, `.Modal`, `.Sheet` or `.FullScreen`.
 
 The bar has the color of the page, or the one you give as `bar`. If the first thing in a screen is a scroll view or a list, the page slides under the bar on iOS, and from iOS 26 the bar is glass. `cmds.scroll_to` with `0.0` goes to the top of the page, just below the bar.
 
