@@ -29,6 +29,8 @@ pub struct Mirror {
     ops: u32 = 0
     measures: Vec<u32> = []
     back: bool = false
+    made: Vec<str> = []
+    gone: Vec<str> = []
 }
 
 priv struct Ops { at: u64 = 0 }
@@ -112,6 +114,7 @@ pub fn Mirror.run(mut m: Mirror, w: Vec<u32>) {
             m.set(mut o, w, shot)
             m.adopt(mut o, w, shot)
             m.point(slot, shot)
+            m.made.push(m.name(shot))
         } else if op == OP_PROPS {
             let shot = m.again(o.next(w))
             m.set(mut o, w, shot)
@@ -126,7 +129,9 @@ pub fn Mirror.run(mut m: Mirror, w: Vec<u32>) {
             m.root = m.table[o.next(w).to_u64()]
             m.commits += 1
         } else if op == OP_DROP {
-            m.table[o.next(w).to_u64()] = 0xFFFF_FFFF
+            let slot = o.next(w).to_u64()
+            m.gone.push(m.name(m.table[slot]))
+            m.table[slot] = 0xFFFF_FFFF
         } else if op == OP_LISTEN {
             let _ = o.next(w)
             let _ = o.str(w)
@@ -344,6 +349,9 @@ pub fn Test.pull<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, 
     assert false
 }
 
+/// Somebody waits for Android's Back. Otherwise it leaves the app, or a native view takes it.
+pub fn Test.hears_back<S: std.Storable, Msg: std.Clone + std.Storable>(t: Test<S, Msg>) -> bool { t.screen.back }
+
 pub fn Test.back<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>) {
     let w = Wire {}
     w.word(EV_BACK)
@@ -355,7 +363,7 @@ pub fn Test.scroll_to<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Tes
 pub fn Test.scroll_in<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str, y: f32, long: f32) {
     let slot = t.slot(path)
     assert slot != NONE
-    t.numbers(slot, E_SCROLL, [0.0, y, 393.0, 852.0, long])
+    t.numbers(slot, E_SCROLL, [0.0, y, t.app.env.width, t.app.env.height, long])
 }
 
 pub fn Test.bar_height<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str, height: f32) {
@@ -484,3 +492,17 @@ pub fn Test.sketch<S: std.Storable, Msg: std.Clone + std.Storable>(t: Test<S, Ms
     t.screen.sketch(t.screen.root, mut out)
     out
 }
+
+/// A view's nativeID, or its kind when it has none.
+priv fn Mirror.name(m: Mirror, shot: u64) -> str {
+    for p in m.shots[shot].props { if p.0 == "nativeID" { return p.1.clone() } }
+    m.shots[shot].view.clone()
+}
+
+/// The views that were made since the last question, and those that went away. A view that only moved or changed is in neither.
+pub fn Test.changes<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>) -> (Vec<str>, Vec<str>) {
+    (std.mem.take(mut t.screen.made), std.mem.take(mut t.screen.gone))
+}
+
+/// The commands sent to native views since the last question, like "12 blur []".
+pub fn Test.commands<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>) -> Vec<str> { std.mem.take(mut t.screen.commands) }
