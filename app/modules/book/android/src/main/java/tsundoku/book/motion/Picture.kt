@@ -1,11 +1,6 @@
 package tsundoku.book.motion
 
 import kotlin.math.PI
-import kotlin.math.cos
-import kotlin.math.sin
-
-/** How many points describe a sheet's curve, from the spine to its free edge. */
-const val POINTS = 33
 
 /** What a side of a sheet shows. */
 sealed interface Face {
@@ -22,16 +17,11 @@ class Sheet {
   val pose = FloatArray(3)
   /** Length from the spine, where the spine end is (x and z), half the height of the page. */
   val lie = FloatArray(4)
-  /** Four numbers a point: the light on the upper and the lower side at the top corner, then at the bottom corner. */
-  val light = FloatArray(POINTS * 4)
-
   /** What the two sides show, or null for a side nobody can see. The upper side faces the reader while the sheet lies on the left. */
   var upper: Face? = null
   var lower: Face? = null
-  /** Darkens towards the spine, as paper that bends into the fold does. */
-  var folded = true
-  /** Takes part in the light. Otherwise the sheet keeps its own colours and shades nothing. */
-  var lit = true
+  /** A page of paper, which darkens towards the fold and as it stands up. Otherwise a side of the cover. */
+  var page = true
 
   fun set(pose: Pose, length: Float, x: Float, z: Float, tall: Float) {
     this.pose[0] = pose.root.toFloat()
@@ -41,18 +31,6 @@ class Sheet {
     lie[1] = x
     lie[2] = z
     lie[3] = tall / 2
-  }
-
-  /** The curve at one end of the spine, the same one the shader draws. */
-  fun curve(edge: Float, x: FloatArray, z: FloatArray) {
-    val root = pose[0]
-    for (i in 0 until POINTS) {
-      val s = i / (POINTS - 1f)
-      val turn = (root - edge) * s / 2
-      val r = lie[0] * s * sinc(turn.toDouble()).toFloat()
-      x[i] = lie[1] - r * cos(root - turn)
-      z[i] = lie[2] + r * sin(root - turn)
-    }
   }
 }
 
@@ -84,6 +62,8 @@ class Picture {
   /** From page widths to clip space, column by column. */
   val camera = FloatArray(16)
   var dim = 0f
+  /** How much paper darkens as it stands up. */
+  var shade = 1f
 
   /** The soft shadow under the book: left, right, half height, blur, drop, strength. */
   val shadow = FloatArray(6)
@@ -110,8 +90,7 @@ class Picture {
     return sheetPool[sheets++].also {
       it.upper = null
       it.lower = null
-      it.folded = true
-      it.lit = true
+      it.page = true
     }
   }
 

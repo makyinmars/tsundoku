@@ -22,8 +22,6 @@ private class Desk(leaves: Int = 24, place: Int = 9, mirror: Double = 1.0) {
   val picture = Picture()
   val news = ArrayList<News>()
   var now = 100.0
-  private val x = FloatArray(POINTS)
-  private val z = FloatArray(POINTS)
 
   init {
     run(3.0)
@@ -45,10 +43,11 @@ private class Desk(leaves: Int = 24, place: Int = 9, mirror: Double = 1.0) {
   private fun check() {
     for (i in 0 until picture.sheets) for (corner in 1..2) {
       val s = picture.sheet(i)
-      s.curve(s.pose[corner], x, z)
-      for (p in 0 until POINTS) {
-        assertTrue("sheet $i is not a number at $now", x[p].isFinite() && z[p].isFinite() && s.light[p * 4 + corner].isFinite())
-        assertTrue("sheet $i dips to ${z[p]} at $now", z[p] > -0.02f)
+      val arc = Arc(s.pose[0].toDouble(), s.pose[corner].toDouble())
+      for (p in 0..32) {
+        val at = point(arc, p / 32.0)
+        assertTrue("sheet $i is not a number at $now", at.x.isFinite() && at.z.isFinite())
+        assertTrue("sheet $i dips to ${at.z} at $now", s.lie[2] + s.lie[0] * at.z > -0.02)
       }
     }
     for (c in picture.camera) assertTrue("the camera is not a number at $now", c.isFinite())

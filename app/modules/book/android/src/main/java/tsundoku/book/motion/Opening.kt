@@ -51,21 +51,25 @@ data class Pace(
 /** How the book is held in front of the reader. */
 data class Stance(
   /** The middle of the spine, in pixels from the middle of the screen. y points up. */
-  val x: Double,
-  val y: Double,
+  val x: Double = 0.0,
+  val y: Double = 0.0,
   /** Pixels per page width. */
-  val size: Double,
+  val size: Double = 1.0,
   /** How far the book leans back, in radians. */
-  val tilt: Double,
+  val tilt: Double = 0.0,
   /** One divided by the distance of the eye, in screen heights. 0 is a drawing without perspective. */
-  val near: Double,
-  /** 0 is flat as paper, 1 shows the boards and the stack. */
-  val thick: Double,
-  /** How dark the shelf is. */
-  val dim: Double,
+  val near: Double = 0.0,
   /** How far the eye is from the middle of the screen, in pixels. y points up. Flat paper looks the same from everywhere. */
   val eyeX: Double = 0.0,
   val eyeY: Double = 0.0,
+  /** 0 is flat as paper, 1 shows the boards and the stack. */
+  val thick: Double = 0.0,
+  /** How much paper darkens as it stands up. 0 is a flat drawing, which the closing book is. */
+  val shade: Double = 1.0,
+  /** How dark the shelf is. */
+  val dim: Double = 0.0,
+  /** 1 while reading: what the pages leave of the screen is black then. */
+  val alone: Double = 0.0,
 )
 
 private fun mix(a: Double, b: Double, t: Double) = a + (b - a) * t
@@ -74,12 +78,23 @@ private fun mix(a: Double, b: Double, t: Double) = a + (b - a) * t
 private fun grow(a: Double, b: Double, t: Double) = a * (b / a).pow(t)
 
 fun mix(a: Stance, b: Stance, t: Double) = Stance(
-  mix(a.x, b.x, t), mix(a.y, b.y, t), grow(a.size, b.size, t), mix(a.tilt, b.tilt, t),
-  mix(a.near, b.near, t), mix(a.thick, b.thick, t), mix(a.dim, b.dim, t), mix(a.eyeX, b.eyeX, t), mix(a.eyeY, b.eyeY, t),
+  x = mix(a.x, b.x, t),
+  y = mix(a.y, b.y, t),
+  size = grow(a.size, b.size, t),
+  tilt = mix(a.tilt, b.tilt, t),
+  near = mix(a.near, b.near, t),
+  eyeX = mix(a.eyeX, b.eyeX, t),
+  eyeY = mix(a.eyeY, b.eyeY, t),
+  thick = mix(a.thick, b.thick, t),
+  shade = mix(a.shade, b.shade, t),
+  dim = mix(a.dim, b.dim, t),
+  alone = mix(a.alone, b.alone, t),
 )
 
 /** The boards stand out over the pages by this much. */
 const val BOARD = 1.0256
+/** How dark the shelf gets behind an open book. */
+const val DIM = 0.72
 /** Thickness of a board and of all pages together, in page widths. */
 const val PLANK = 0.007
 const val PAGES = 0.03
@@ -93,17 +108,21 @@ private const val HELD_HIGH = 0.0087
 private const val OPEN_LOW = 0.1255
 private const val TILT = 36 * PI / 180
 private const val NEAR = 1 / 1.75
-private const val DIM = 0.72
 private const val BEND = 64 * PI / 180
 
 /** Flat on the shelf. [wide] and [high] are the screen. */
 fun onShelf(slot: Slot, wide: Double, high: Double, mirror: Double) = Stance(
-  slot.x + slot.wide / 2 - wide / 2 + mirror * slot.wide / 2, high / 2 - slot.y - slot.tall / 2,
-  slot.wide / BOARD, 0.0, 0.0, 0.0, 0.0,
+  x = slot.x + slot.wide / 2 - wide / 2 + mirror * slot.wide / 2,
+  y = high / 2 - slot.y - slot.tall / 2,
+  size = slot.wide / BOARD,
+  shade = 0.0,
 )
 
-/** The book [t] seconds after the tap. The cover began to open [s] seconds ago, or will in -[s]. A page is [tall] times as high as it is wide. */
-fun Pace.stance(t: Double, s: Double, shelf: Stance, reading: Stance, high: Double, tall: Double, mirror: Double): Stance {
+/**
+ * The book [t] seconds after the tap. The cover began to open [s] seconds ago, or will in -[s]. A page is [tall] times
+ * as high as it is wide, and [page] pixels wide while reading.
+ */
+fun Pace.stance(t: Double, s: Double, shelf: Stance, page: Double, high: Double, tall: Double, mirror: Double): Stance {
   val up = glide(t / lift)
   val lean = glide(t / lean)
   val dusk = 1 - (1 - (t / dusk).coerceIn(0.0, 1.0)).pow(2)
@@ -120,11 +139,12 @@ fun Pace.stance(t: Double, s: Double, shelf: Stance, reading: Stance, high: Doub
   return Stance(
     x = (x * bigger + mirror * held * BOARD / 2) * (1 - aside),
     y = mix(y * bigger - held * thick * sin(TILT * lean), -OPEN_LOW * high, aside) * (1 - near),
-    size = grow(held, reading.size, near),
+    size = grow(held, page, near),
     tilt = TILT * lean * level,
     near = NEAR * level,
     thick = lean * level,
-    dim = mix(DIM * dusk, reading.dim, near),
+    dim = DIM * dusk,
+    alone = near,
   )
 }
 

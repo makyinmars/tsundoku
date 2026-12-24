@@ -2,13 +2,12 @@ package tsundoku.book.gl
 
 import android.opengl.GLES30.*
 import tsundoku.book.motion.Face
-import tsundoku.book.motion.POINTS
 import tsundoku.book.motion.Picture
-import tsundoku.book.motion.Sheet
 import tsundoku.book.motion.Slab
 import java.nio.Buffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -47,7 +46,10 @@ class Painter {
     val nothing = Picture()
     nothing.shadow[5] = 1f
     nothing.addSlab()
-    nothing.addSheet().upper = Face.Inside
+    nothing.addSheet().run {
+      upper = Face.Cover
+      page = false
+    }
     draw(nothing, false) { 0 }
   }
 
@@ -124,6 +126,7 @@ class Painter {
   private fun drawSheets(picture: Picture, mirrored: Boolean, skin: (Face) -> Int) {
     glUseProgram(sheet.id)
     glUniformMatrix4fv(sheet.place("camera"), 1, false, picture.camera, 0)
+    glUniform1f(sheet.place("shade"), picture.shade)
     glBindBuffer(GL_ARRAY_BUFFER, grid[0])
     glVertexAttribPointer(0, 2, GL_FLOAT, false, 0, 0)
     glEnable(GL_CULL_FACE)
@@ -131,20 +134,32 @@ class Painter {
       val s = picture.sheet(i)
       glUniform3fv(sheet.place("pose"), 1, s.pose, 0)
       glUniform4fv(sheet.place("lie"), 1, s.lie, 0)
-      glUniform4fv(sheet.place("sky"), POINTS, s.light, 0)
-      side(s, s.upper, false, mirrored, skin)
-      side(s, s.lower, true, mirrored, skin)
+      glUniform1f(sheet.place("fold"), if (s.page) 1f else 0f)
+      // Each side is shaded by the sheet beside it. The outside of the cover has none, and keeps its light.
+      s.upper?.let {
+        if (s.page) beside(picture.sheet(i + 1).pose, FRONT, PI.toFloat()) else beside(s.pose, 0f, 0f)
+        side(skin(it), false, mirrored)
+      }
+      s.lower?.let {
+        beside(picture.sheet(i - 1).pose, if (s.page) BACK else INSIDE, 0f)
+        side(skin(it), true, mirrored)
+      }
     }
     glDisable(GL_CULL_FACE)
   }
 
-  /** One side of a sheet. The upper side faces the reader while the sheet lies on the left, with its spine at the right of the picture. */
-  private fun side(s: Sheet, face: Face?, lower: Boolean, mirrored: Boolean, skin: (Face) -> Int) {
-    val texture = skin(face ?: return)
+  /** The next sheet on this side. The side itself loses the share [dark] of its light standing upright, and [across] is the page it faces. */
+  private fun beside(pose: FloatArray, dark: Float, across: Float) {
+    glUniform3fv(sheet.place("beside"), 1, pose, 0)
+    glUniform2f(sheet.place("dark"), dark, across)
+  }
+
+  /** The upper side faces the reader while the sheet lies on the left, with its spine at the right of the picture. */
+  private fun side(texture: Int, lower: Boolean, mirrored: Boolean) {
     glCullFace(if (lower == mirrored) GL_BACK else GL_FRONT)
     glBindTexture(GL_TEXTURE_2D, texture)
     val spine = if (lower == mirrored) 1f else 0f
-    glUniform4f(sheet.place("look"), spine, 1f - spine, if (lower) 1f else 0f, if (s.folded) 1f else 0f)
+    glUniform2f(sheet.place("ends"), spine, 1f - spine)
     glDrawElements(GL_TRIANGLES, CORNERS, GL_UNSIGNED_SHORT, 0)
   }
 }
@@ -174,47 +189,68 @@ private class Program(vertex: String, fragment: String) {
   fun place(name: String) = places.getOrPut(name) { glGetUniformLocation(id, name) }
 }
 
-/** Rows from the top of a page to the bottom. More than one, because a leaf pulled at a corner is slanted. */
+/** Points from the spine to the free edge, and rows from the top of a page to the bottom: a leaf pulled at a corner is slanted. */
+private const val POINTS = 33
 private const val ROWS = 8
 private const val CORNERS = (POINTS - 1) * ROWS * 6
 
-/** The curve is that of Sheet.curve, for every row between the two corners of the free edge. */
+/** The share of its light that a side loses standing upright, as measured in the reference video. */
+private const val FRONT = 0.39f
+private const val BACK = 0.32f
+private const val INSIDE = 0.16f
+
+/** The curve is that of point() in Leaf.kt, for every row between the two corners of the free edge. */
 private const val SHEET_VERTEX = """#version 300 es
 precision highp float;
 uniform mat4 camera;
 uniform vec3 pose;
 uniform vec4 lie;
-uniform vec4 sky[$POINTS];
-uniform vec4 look;
+uniform vec2 ends;
+uniform vec3 beside;
+uniform vec2 dark;
+uniform float shade;
 layout(location = 0) in vec2 at;
 out vec2 spot;
 out float light;
 out float along;
+
+// The straight line from the spine to a point of a sheet: its angle and its length.
+vec2 line(vec3 sheet, float s) {
+  float turn = (sheet.x - mix(sheet.y, sheet.z, at.y)) * s * 0.5;
+  return vec2(sheet.x - turn, s * (abs(turn) < 0.01 ? 1.0 - turn * turn / 6.0 : sin(turn) / turn));
+}
+
+// The share of the sky that a sheet reaching to one point hides from another.
+float hidden(vec2 to, vec2 from) {
+  float gap = abs(to.x - from.x);
+  vec2 way = vec2(to.y * cos(gap) - from.y, to.y * sin(gap));
+  return 0.5 + 0.5 * way.x / max(length(way), 0.0001);
+}
+
 void main() {
   along = at.x / float(${POINTS - 1});
-  float turn = (pose.x - mix(pose.y, pose.z, at.y)) * along * 0.5;
-  float r = lie.x * along * (abs(turn) < 0.01 ? 1.0 - turn * turn / 6.0 : sin(turn) / turn);
-  float a = pose.x - turn;
-  gl_Position = camera * vec4(lie.y - r * cos(a), mix(lie.w, -lie.w, at.y), lie.z + r * sin(a), 1.0);
-  spot = vec2(mix(look.x, look.y, along), at.y);
-  vec4 s = sky[int(at.x)];
-  vec2 side = mix(s.xy, s.zw, at.y);
-  light = mix(side.x, side.y, look.z);
+  vec2 here = line(pose, along);
+  float r = lie.x * here.y;
+  gl_Position = camera * vec4(lie.y - r * cos(here.x), mix(lie.w, -lie.w, at.y), lie.z + r * sin(here.x), 1.0);
+  spot = vec2(mix(ends.x, ends.y, along), at.y);
+  float upright = sin(mix(pose.x, mix(pose.y, pose.z, at.y), along));
+  // The page across hides a part too, but that is in the measured loss already.
+  float more = dark.x > 0.0 ? max(0.0, hidden(line(beside, 1.0), here) - hidden(vec2(dark.y, 1.0), here)) : 0.0;
+  light = mix(1.0, (1.0 - dark.x * upright) * (1.0 - 0.15 * more), shade);
 }"""
 
 /** The fold darkens a page towards the spine, as measured in the reference video. The noise is too weak to see and breaks up bands. */
 private const val SHEET_FRAGMENT = """#version 300 es
 precision highp float;
 uniform sampler2D picture;
-uniform vec4 look;
+uniform float fold;
 in vec2 spot;
 in float light;
 in float along;
 out vec4 color;
 void main() {
-  float fold = 1.0 - look.w * (0.28 * exp(-along * 28.6) + 0.4 * exp(-along * 500.0));
+  float shade = light * (1.0 - fold * (0.28 * exp(-along * 28.6) + 0.4 * exp(-along * 500.0)));
   float noise = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-  float shade = light * fold;
   color = vec4(texture(picture, spot).rgb * shade + (shade < 0.999 ? noise / 255.0 : 0.0), 1.0);
 }"""
 

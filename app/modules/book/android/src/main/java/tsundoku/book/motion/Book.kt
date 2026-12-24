@@ -8,6 +8,8 @@ import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** What the outside hears. Only finished things, never frames. */
@@ -53,7 +55,7 @@ class Book {
   private var clock = 0.0
   /** When the cover may begin to open. It moves back while pages are still missing. */
   private var due = 0.0
-  private var stance = Stance(0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0)
+  private var stance = Stance()
   /** Where the book was when it began to close. */
   private var from = stance
   private var coverFrom = 0.0
@@ -81,9 +83,10 @@ class Book {
   fun room(width: Int, height: Int, tall: Double) {
     wide = width.toDouble()
     high = height.toDouble()
-    this.tall = tall
     pageWide = floor(min(wide / 2, high / tall)).toInt()
-    pageTall = floor(pageWide * tall).toInt()
+    // Whole pixels above and below as well, so that a page at rest is drawn one to one.
+    pageTall = height - 2 * ((height - pageWide * tall) / 2).roundToInt()
+    this.tall = pageTall.toDouble() / pageWide
   }
 
   // ---------- opening and closing ----------
@@ -107,7 +110,7 @@ class Book {
     // A page in the air was turned. Say so now, because nothing lands once the book closes.
     if (stage == Stage.Open) tell(leaves.end + leaves.air.count { it.flight.to == PI })
     // Flat paper looks the same from everywhere, so the perspective can go before the cover folds over.
-    from = if (stage == Stage.Open && air.isEmpty()) stance.copy(near = 0.0, eyeX = 0.0, eyeY = 0.0) else stance
+    from = if (stage == Stage.Open && air.isEmpty()) stance.copy(near = 0.0, eyeX = 0.0, eyeY = 0.0, shade = 0.0) else stance
     coverFrom = cover
     finger = null
     stage = Stage.Closing
@@ -125,8 +128,12 @@ class Book {
 
   /** The eye stays over the finger while a page is held. */
   private val reading get() = Stance(
-    0.0, 0.0, pageWide.toDouble(), 0.0, high / pageWide / leaves.eye.h, 0.0, 1.0,
-    -mirror * pageWide * leaves.eye.x, pageWide * leaves.eye.y,
+    size = pageWide.toDouble(),
+    near = high / pageWide / leaves.eye.h,
+    eyeX = -mirror * pageWide * leaves.eye.x,
+    eyeY = pageWide * leaves.eye.y,
+    dim = DIM,
+    alone = 1.0,
   )
 
   /** The cover and the leaves of the opening, for the moment the clock shows. */
@@ -147,7 +154,7 @@ class Book {
     clock += dt / pace.slow
     if (!ready && clock > due) due = clock
     riffle()
-    stance = pace.stance(clock, clock - due, shelf, Stance(0.0, 0.0, pageWide.toDouble(), 0.0, 0.0, 0.0, 1.0), high, tall, mirror)
+    stance = pace.stance(clock, clock - due, shelf, pageWide.toDouble(), high, tall, mirror)
     if (clock - due < pace.landed) return
     stage = Stage.Open
     leaves = Leaves(total - goal, goal, paper)
@@ -283,13 +290,13 @@ class Book {
     return out.toList()
   }
 
-  private val light = Light()
-
   fun draw(picture: Picture) {
     picture.clear()
     if (stage == Stage.Shelf) return
     val s = stance
-    picture.dim = s.dim.toFloat()
+    // The black beside pages that don't fill the screen comes last and goes first.
+    picture.dim = (1 - (1 - s.dim) * (1 - s.alone.pow(8))).toFloat()
+    picture.shade = s.shade.toFloat()
     camera(picture.camera, s)
     val thick = s.thick.toFloat()
     val board = PLANK.toFloat() * thick
@@ -297,6 +304,8 @@ class Book {
     val right = if (bare) 0f else stack * turned / total
     val left = stack - right
     val swing = cover.toFloat()
+    // Paper lies a hair above what is under it. Two flat pages have nothing under them, and lie where they are drawn one to one.
+    val lift = if (thick > 0f) 0.0008f else 0f
     // The spine turns half as far as the cover. So the cover's hinge starts on top of the pages and ends beside them, on the table.
     val hingeX = (board + stack) * sin(swing / 2)
     val hinge = board + stack * cos(swing / 2)
@@ -319,13 +328,13 @@ class Book {
       if (right > 0f) picture.addSlab().set(swing, 0f, hinge, -right, 0f, 1f, half, true)
     }
 
-    // From the left to the right, as the light needs them.
+    // From the left to the right, because each sheet shades the ones beside it.
     val open = stiff(cover)
     val unread = turned + air.size
     picture.addSheet().run {
       set(LEFT, 1f, 0f, board + left, half)
       upper = if (unread < total) Face.Page(2 * unread + 1) else Face.Inside
-      folded = unread < total
+      page = unread < total
     }
     for (i in air.indices.reversed()) picture.addSheet().run {
       val leaf = turned + 1 + i
@@ -335,22 +344,21 @@ class Book {
     }
     fun Sheet.on(cover: Float, above: Float, length: Float, tall: Float) =
       set(open, length, cover - sin(swing) * above, hinge - cos(swing) * above, tall)
-    if (!bare) picture.addSheet().run {
-      on(0f, right + 0.0008f, 1f, half)
-      lower = Face.Page(2 * turned)
+    picture.addSheet().run {
+      if (bare) {
+        on(hingeX, lift, BOARD.toFloat() * 0.99f, boardTall * 0.985f)
+        lower = Face.Inside
+        page = false
+      } else {
+        on(0f, right + lift, 1f, half)
+        lower = Face.Page(2 * turned)
+      }
     }
     picture.addSheet().run {
       on(hingeX, -board - 0.0016f, BOARD.toFloat(), boardTall)
       upper = Face.Cover
-      folded = false
-      lit = false
+      page = false
     }
-    if (bare) picture.addSheet().run {
-      on(hingeX, 0.0008f, BOARD.toFloat() * 0.99f, boardTall * 0.985f)
-      lower = Face.Inside
-      folded = false
-    }
-    light.fall(picture)
   }
 
   /** From page widths to clip space. */

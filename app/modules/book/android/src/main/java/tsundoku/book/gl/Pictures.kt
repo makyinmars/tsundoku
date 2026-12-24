@@ -21,7 +21,7 @@ import kotlin.math.min
  * a third with a GL context of its own puts them on the GPU, and the drawing thread only picks up finished names.
  */
 class Pictures(private val assets: AssetManager, private val arrived: () -> Unit) {
-  private val decoders = Executors.newFixedThreadPool(2) { Thread(it, "pages").apply { priority = Thread.NORM_PRIORITY - 1 } }
+  private val decoders = Executors.newFixedThreadPool(2) { Thread(it, "pages") }
   private val gpu = Handler(HandlerThread("page upload").apply { start() }.looper)
   private val ui = Handler(Looper.getMainLooper())
   private var shared: Egl? = null
