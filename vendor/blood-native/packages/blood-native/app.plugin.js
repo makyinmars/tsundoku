@@ -33,6 +33,10 @@ function setProperty(properties, key, value) {
   else properties.push({ type: 'property', key, value })
 }
 
+// Android makes a new activity for every change that is not named here, and State begins anew with it. A Bluetooth keyboard that connects
+// or falls asleep is such a change (navigation), up to Android 16.
+const HANDLED = ['fontScale', 'navigation', 'touchscreen', 'locale', 'layoutDirection', 'fontWeightAdjustment', 'colorMode']
+
 function withAndroid(config) {
   config = withGradleProperties(config, (next) => {
     const found = next.modResults.find((item) => item.key === 'android.minSdkVersion')
@@ -42,7 +46,7 @@ function withAndroid(config) {
   return withAndroidManifest(config, (next) => {
     for (const activity of next.modResults.manifest.application?.[0]?.activity ?? []) {
       const changes = activity.$['android:configChanges']
-      if (changes && !changes.split('|').includes('fontScale')) activity.$['android:configChanges'] = `${changes}|fontScale`
+      if (changes) activity.$['android:configChanges'] = [...new Set([...changes.split('|'), ...HANDLED])].join('|')
     }
     return next
   })
