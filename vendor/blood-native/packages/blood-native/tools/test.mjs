@@ -5,11 +5,12 @@ import { findBlood } from './toolchain.mjs'
 export function describeTests(report) {
   const lines = []
   for (const { name, refusal, observation } of report.choices) {
-    const passed = !refusal && observation.stop === 'Complete'
+    const { stop, detail = '', stdout = '', stderr = '' } = observation ?? {}
+    const passed = !refusal && stop === 'Complete'
     lines.push(`${passed ? paint('green', '✓') : paint('red', '✗')} ${name.slice(name.indexOf('.') + 1)}`)
     if (passed) continue
-    const [, place, rest] = /\(([^()]+:\d+)\)\n([^]*)/.exec(observation.detail) ?? [, '', observation.detail]
-    for (const line of [place, ...`${rest}\n${observation.stdout}\n${observation.stderr}\n${refusal}`.split('\n')]) {
+    const [, place, rest] = /\(([^()]+:\d+)\)\n([^]*)/.exec(detail) ?? [, '', detail]
+    for (const line of [place, ...`${rest}\n${stdout}\n${stderr}\n${refusal ?? ''}`.split('\n')]) {
       if (line.trim()) lines.push(`    ${line}`)
     }
   }
