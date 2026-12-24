@@ -74,6 +74,8 @@ def make():
     o['really_rar.cbz']=b'Rar!\x1a\x07\x01\x00'+b'\x33'*200; o['really_7z.cbz']=b"7z\xbc\xaf'\x1c\0\4"+b'\x22'*200
     o['no_extension.cbz']=simple([b'page one',b'page two'])
     o['nul_name.cbz']=simple([b'001\0.png',b'002.png'])
+    whole=simple([b'%d.png'%i for i in (1,2,3,4)]); k=whole.index(P[2])+60
+    o['piece_missing.cbz']=whole[:k]+whole[k+40:]; o['piece_doubled.cbz']=whole[:k+40]+whole[k:]
     return o
 if __name__=='__main__':
     out=sys.argv[1]; os.makedirs(out,exist_ok=True)

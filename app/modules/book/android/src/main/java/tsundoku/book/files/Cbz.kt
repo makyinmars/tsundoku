@@ -188,8 +188,12 @@ class Cbz(path: File) : Closeable {
       if (b.u16(p) == 0x7075 && v + 5 <= end && b.u32(v + 1) == checksum(raw, raw.size)) unicode = text(b.cut(v + 5, end - v - 5), "UTF-8")
       p = end
     }
-    return Entry(nameOf(raw, flags and 0x800 != 0, unicode), raw, b.u16(fields + 2), flags and 0x2041 != 0, b.u32(fields + 8), packed, size, place + shift)
+    // If a piece is missing or doubled further on, the list has moved, and this file still lies where the list says.
+    if (shift != 0L && isLocal(place + shift)) place += shift
+    return Entry(nameOf(raw, flags and 0x800 != 0, unicode), raw, b.u16(fields + 2), flags and 0x2041 != 0, b.u32(fields + 8), packed, size, place)
   }
+
+  private fun isLocal(place: Long) = place in 0..length - 30 && at(place, 4).getInt(0) == LOCAL
 
   private fun inflate(packed: ByteArray, claimed: Long, atMost: Long): Pair<ByteArray, Int> {
     val z = Inflater(true)
