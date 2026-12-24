@@ -8,6 +8,8 @@ pub struct Library {
     pub books: Vec<Book>
     /// The book opened last, "" before the first. The shelf starts at it.
     pub last: str = ""
+    /// How many chosen files were still to be added when this was saved. Any at a start are missing, because the app ended before.
+    pub waiting: u32 = 0
 }
 
 @derive(Eq, std.Json)

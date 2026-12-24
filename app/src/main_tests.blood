@@ -217,6 +217,36 @@ test "picked files come in one by one, and a refused one says why" {
     assert !t.has("page/problem")
 }
 
+/// The library's file as it was saved last.
+priv fn saved(t: native.Test<State, Msg>) -> str { (std.json.decode<Vec<str>>(t.called("Library", "save")) ?? [""])[0].clone() }
+
+test "the next start says how many files still waited when the app ended" {
+    let t = shelved(0)
+    t.reply("Library", 200, "[]")
+    t.tap("page/shelf/0/head/add")
+    t.reply("Library", 200, "[\"content://a/1\",\"content://a/2\",\"content://a/3\"]")
+    for (left, answer) in [("3", ONE), ("2", "{\"error\":\"b.cbz: This file is empty.\"}"), ("1", ONE), ("0", "")] {
+        let next = start()
+        next.reply("Library", 200, disk(saved(t)))
+        assert next.text("page/shelf/0/head/add") == "Add books"
+        assert next.has("page/problem") == (left != "0")
+        if left != "0" {
+            assert next.text("page/problem/all/text") == "The app ended while it was adding books. Still missing: $left. Please choose them again."
+            t.reply("Library", 200, answer)
+        }
+    }
+}
+
+test "files that went missing are mentioned once" {
+    let t = start()
+    t.reply("Library", 200, disk("{\"books\":[{\"id\":\"b0\",\"pages\":200}],\"waiting\":2}"))
+    t.tap("page/problem/again")
+    t.tap("page/shelf/0/covers/b0")
+    let next = start()
+    next.reply("Library", 200, disk(saved(t)))
+    assert !next.has("page/problem")
+}
+
 test "a call that fails altogether says so and holds nothing up" {
     let t = shelved(0)
     t.reply("Library", 500, "no list")

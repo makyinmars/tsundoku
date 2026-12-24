@@ -56,7 +56,7 @@ test "anything else is logged and changes nothing" {
 test "the library's file" {
     let t = shelved(0)
     t.reply("Library", 200, "[{\"id\":\"x\",\"title\":\"Uno \\\"1\\\" 一\",\"rtl\":false,\"pages\":12,\"cover\":\"x/cover.png\",\"cover_width\":200,\"cover_height\":286}]")
-    let text = "{\"books\":[{\"id\":\"x\",\"title\":\"Uno \\\"1\\\" 一\",\"cover\":\"x/cover.png\",\"cover_width\":200,\"cover_height\":286,\"pages\":12,\"page\":0,\"rtl\":false,\"shift\":false}],\"last\":\"\"}"
+    let text = "{\"books\":[{\"id\":\"x\",\"title\":\"Uno \\\"1\\\" 一\",\"cover\":\"x/cover.png\",\"cover_width\":200,\"cover_height\":286,\"pages\":12,\"page\":0,\"rtl\":false,\"shift\":false}],\"last\":\"\",\"waiting\":0}"
     assert t.called("Library", "save") == "[${native.quoted(text)}]"
     let again = start()
     again.reply("Library", 200, disk(text))

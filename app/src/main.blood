@@ -78,7 +78,7 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
         .Found(books) => {
             shelf.checked = true
-            shelf.keep(move books, mut cmds)
+            if shelf.keep(move books) { shelf.library.save(mut cmds) }
         }
         .Import => {
             shelf.refused.clear()
@@ -91,13 +91,15 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
                 .Ok(files) => { for file in files { if !shelf.adding.contains(file) { shelf.adding.push(file.clone()) } } }
                 .Err(why) => shelf.refused.push(move why)
             }
+            shelf.count(mut cmds)
         }
         .Added(book) => {
             let _ = shelf.adding.remove(0) ?? ""
             match move book {
-                .Ok(book) => shelf.keep([move book], mut cmds)
+                .Ok(book) => { let _ = shelf.keep([move book]) }
                 .Err(why) => shelf.refused.push(move why)
             }
+            shelf.count(mut cmds)
         }
         .Dismiss => shelf.refused.clear()
         .Hold(id) => {
@@ -151,14 +153,20 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     }
 }
 
-/// Puts new books on the shelf. One that is there already keeps its place.
-priv fn Shelf.keep(mut shelf: Shelf, move books: Vec<Book>, mut cmds: native.Cmds<Msg>) {
+/// Puts new books on the shelf, and says whether there were any. One that is there already keeps its place.
+priv fn Shelf.keep(mut shelf: Shelf, move books: Vec<Book>) -> bool {
     let before = shelf.library.books.len()
     for b in move books {
         if shelf.library.at(b.id) is .None { shelf.library.books.push(move b) }
     }
-    if shelf.library.books.len() == before { return }
+    if shelf.library.books.len() == before { return false }
     shelf.library.books.sort_by { a, b => by_name(a.title, b.title) }
+    true
+}
+
+/// How many files still wait is saved with the books, so that the next start can say so if the app ends before they are in.
+priv fn Shelf.count(mut shelf: Shelf, mut cmds: native.Cmds<Msg>) {
+    shelf.library.waiting = shelf.adding.len().to_u32()
     shelf.library.save(mut cmds)
 }
 
