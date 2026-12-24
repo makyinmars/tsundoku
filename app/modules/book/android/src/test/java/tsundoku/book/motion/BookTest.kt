@@ -242,7 +242,7 @@ class BookTest {
         book.advance(FRAME, now, true)
       }
       book.news.clear()
-      book.close(SLOT)
+      book.close { SLOT }
       repeat(40) {
         now += FRAME
         book.advance(FRAME, now, true)
@@ -253,17 +253,24 @@ class BookTest {
     }
   }
 
-  /** The shelf can change while a book is open, so the book goes to where its slot is by then. */
+  /** The shelf can change while a book is open, and scroll while it goes home. The book lands where its slot is by then. */
   @Test fun theBookLandsOnItsSlot() {
-    val desk = Desk(place = 9)
-    desk.book.close(Slot(1800.0, 360.0, 204.0, 306.0))
-    desk.run(1.0)
-    assertEquals(listOf<News>(News.Home), desk.news)
-    val m = desk.picture.camera
-    // The hinge of a closed right-to-left book is the right edge of its slot.
-    assertEquals(2004.0, (m[12] / m[15] + 1) * WIDE / 2.0, 0.01)
-    assertEquals(513.0, (1 - m[13] / m[15]) * HIGH / 2.0, 0.01)
-    assertEquals(0f, desk.picture.dim, 1e-6f)
+    for (scrolled in listOf(0.0, 20.0)) { // pixels a frame
+      val desk = Desk(place = 9)
+      var y = 360.0
+      desk.book.close { Slot(1800.0, y, 204.0, 306.0) }
+      repeat(60) {
+        if (desk.news.isNotEmpty()) return@repeat
+        y -= scrolled
+        desk.frame()
+      }
+      assertEquals(listOf<News>(News.Home), desk.news)
+      val m = desk.picture.camera
+      // The hinge of a closed right-to-left book is the right edge of its slot.
+      assertEquals(2004.0, (m[12] / m[15] + 1) * WIDE / 2.0, 0.01)
+      assertEquals(y + 153, (1 - m[13] / m[15]) * HIGH / 2.0, 0.01)
+      assertEquals(0f, desk.picture.dim, 1e-6f)
+    }
   }
 
   /** Whatever the book was doing, it lies still at once. One that nobody has seen yet waits for its pages, and one that is put away is gone. */
@@ -272,7 +279,7 @@ class BookTest {
       val desk = Desk(place = 9, open = false)
       desk.run(step * FRAME)
       if (closing != null) {
-        desk.book.close(SLOT)
+        desk.book.close { SLOT }
         desk.run(closing * FRAME)
       }
       desk.news.clear()
@@ -298,7 +305,7 @@ class BookTest {
     book.room(WIDE, HIGH, 1.5)
     book.lay(24, 9)
     assertTrue(!book.advance(FRAME, 1.0, false))
-    book.close(SLOT)
+    book.close { SLOT }
     assertEquals(listOf<News>(News.Home), book.news.toList())
     assertTrue(!book.out && !book.advance(FRAME, 2.0, true))
   }
@@ -361,7 +368,7 @@ class BookTest {
       desk.tap(x)
       assertEquals(listOf<News>(News.Place(place)), desk.book.news.toList())
       desk.run(pause)
-      desk.book.close(SLOT)
+      desk.book.close { SLOT }
       desk.run(1.0)
       assertEquals("closed $pause s after a tap at $x", listOf(News.Place(place), News.Home), desk.news)
     }

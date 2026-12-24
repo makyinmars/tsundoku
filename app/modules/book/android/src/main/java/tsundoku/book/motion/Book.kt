@@ -67,7 +67,7 @@ class Book(
   private var wide = 1.0
   private var high = 1.0
   private var tall = 1.5
-  private var slot = Slot(0.0, 0.0, 1.0, 1.5)
+  private var slot = { Slot(0.0, 0.0, 1.0, 1.5) }
   /** Seconds since this stage began. */
   private var clock = 0.0
   /** When the cover begins to open. It moves back while pages are still missing, but an open cover never shuts again. */
@@ -89,7 +89,7 @@ class Book(
   private var told = 0
 
   /** The cover is about as big as it is on the shelf. */
-  val small get() = stage != Stage.Open && stance.size * BOARD < slot.wide * 1.1
+  val small get() = stage != Stage.Open && stance.size * BOARD < slot().wide * 1.1
   /** It is drawn, so the shelf's own cover has to hide. */
   val out get() = stage != Stage.Shelf && stage != Stage.Waiting
   /** How big a page is on screen while reading, in whole pixels. */
@@ -113,7 +113,7 @@ class Book(
   /** Takes the book out of its [slot] and opens it at [place]. */
   fun open(slot: Slot, leaves: Int, place: Int) {
     prepare(leaves, place, Pace.LEAVES)
-    this.slot = slot
+    this.slot = { slot }
     stage = Stage.Opening
     clock = 0.0
     due = pace.hold
@@ -135,8 +135,8 @@ class Book(
     look()
   }
 
-  /** Folds the book, from however it is, into its [slot]. */
-  fun close(slot: Slot) {
+  /** Folds the book, from however it is, into its [slot]. That is asked for again and again, because the shelf may scroll meanwhile. */
+  fun close(slot: () -> Slot) {
     if (!out) { // nobody has seen it leave
       putAway()
       news.add(News.Home)
@@ -166,7 +166,7 @@ class Book(
 
   private val home get() = stage == Stage.Closing && pace.left(clock) * wide < 1
 
-  private val shelf get() = onShelf(slot, wide, high, mirror)
+  private val shelf get() = onShelf(slot(), wide, high, mirror)
 
   /** The eye stays over the finger while a page is held. */
   private val reading get() = Stance(

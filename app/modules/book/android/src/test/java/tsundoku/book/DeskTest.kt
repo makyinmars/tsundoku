@@ -62,9 +62,9 @@ class DeskTest {
 
   @Test fun aBookOpensAtItsSavedPlace() {
     val desk = Desk().apply { still(false) }
-    assertFalse(desk.takesInput)
+    assertFalse(desk.takesTouches)
     assertEquals(listOf(Act.Read("b2")), desk.show(wish("b2", 56)))
-    assertTrue(desk.takesInput)
+    assertTrue(desk.takesTouches)
     assertEquals(listOf(Act.Lift, at("b2", 56)), desk.read("b2", PLAIN))
     assertEquals(28, desk.open.leaf)
   }
@@ -80,7 +80,7 @@ class DeskTest {
     val desk = Desk().apply { still(false) }
     desk.show(wish("b2", 56))
     assertEquals(emptyList<Act>(), desk.show(null))
-    assertFalse(desk.takesInput)
+    assertFalse(desk.takesTouches)
     assertEquals(emptyList<Act>(), desk.read("b2", PLAIN))
     assertNull(desk.out)
   }
@@ -170,13 +170,14 @@ class DeskTest {
     desk.went(29) // its page is still in the air, and its place is said already
     assertEquals(listOf(Act.Fold), desk.show(null))
     assertEquals(emptyList<Act>(), desk.went(30) + desk.middle())
+    assertFalse(desk.takesTouches) // they are the shelf's again already
     assertEquals(listOf(Act.Away), desk.home())
-    assertFalse(desk.takesInput)
+    assertFalse(desk.takesTouches)
   }
 
   @Test fun backIsForTheBookThatBloodHasOpen() {
     val desk = Desk().apply { still(false) }
-    assertFalse(desk.takesInput) // on the shelf it leaves the app
+    assertFalse(desk.takesBack) // on the shelf it leaves the app
     desk.show(wish("b2", 56))
     val back = listOf(Act.Say(Word.Back("b2")))
     assertEquals(back, desk.back())
@@ -184,12 +185,12 @@ class DeskTest {
     assertEquals(back + back, desk.back() + desk.back()) // the second one comes before Blood has heard of the first
     desk.show(null)
     assertEquals(emptyList<Act>(), desk.back())
-    assertTrue(desk.takesInput)
+    assertTrue(desk.takesBack)
     desk.show(wish("c3", 198)) // it waits for its turn
     assertEquals(listOf(Act.Say(Word.Back("c3"))), desk.back())
     desk.show(null)
     desk.home()
-    assertFalse(desk.takesInput)
+    assertFalse(desk.takesBack)
   }
 
   @Test fun anotherCoverWaitsUntilTheBookIsHome() {
@@ -379,9 +380,9 @@ private class World(private val random: Random) {
 
   private fun reader() {
     when (random.nextInt(9)) {
-      // A finger can't reach the shelf while a book is out, a keyboard can.
-      0, 1 -> if (!desk.takesInput || random.nextInt(3) == 0) blood { open(books.keys.random(random)) }
-      2 -> if (desk.takesInput) go(desk.back()) // and on the shelf it leaves the app
+      // A finger can't reach the shelf while a book is open, a keyboard can.
+      0, 1 -> if (!desk.takesTouches || random.nextInt(3) == 0) blood { open(books.keys.random(random)) }
+      2 -> if (desk.takesBack) go(desk.back()) // and on the shelf it leaves the app
       3 -> go(desk.middle())
       4, 5, 6 -> (desk.out as? Out.Open)?.let { go(desk.went((it.leaf + random.nextInt(-1, 2)).coerceIn(0, maxOf(0, it.layout.leaves - 1)))) }
       7 -> if (blood.menus) blood { if (random.nextBoolean()) direction() else pairs() }

@@ -35,7 +35,7 @@ import tsundoku.book.motion.Slot
 import java.io.File
 import java.util.concurrent.Executors
 
-/** Lies over the shelf. Lets touches through until a book is out, then owns them all. Everything here runs on the UI thread. */
+/** Lies over the shelf. Every touch goes through to that, except while a book is open. Everything here runs on the UI thread. */
 class BookView(context: Context, appContext: AppContext) :
   ExpoView(context, appContext), TextureView.SurfaceTextureListener, ReactPointerEventsView {
   private val onMessage by EventDispatcher<Map<String, Any>>()
@@ -53,6 +53,8 @@ class BookView(context: Context, appContext: AppContext) :
 
   /** The shelf's own picture of the book that is out. It hides as soon as the book itself is on the screen. */
   private var cover: View? = null
+  /** Where it was last. */
+  private var place = Slot(0.0, 0.0, 1.0, 1.5)
 
   private val back = object : OnBackPressedCallback(false) {
     override fun handleOnBackPressed() = go(desk.back())
@@ -63,8 +65,8 @@ class BookView(context: Context, appContext: AppContext) :
 
   private var gone = false
 
-  // React Native looks for a touched view by position alone, so a view with no book has to step aside.
-  override val pointerEvents get() = if (desk.takesInput) PointerEvents.AUTO else PointerEvents.NONE
+  // React Native looks for a touched view by position alone, so this one has to step aside.
+  override val pointerEvents get() = if (desk.takesTouches) PointerEvents.AUTO else PointerEvents.NONE
 
   init {
     texture.isOpaque = false
@@ -107,7 +109,7 @@ class BookView(context: Context, appContext: AppContext) :
         val now = find()
         if (now !== cover) uncover() // the shelf has made it anew
         cover = now
-        reader.fold(slot())
+        reader.fold(::slot)
       }
       Act.Away -> {
         uncover()
@@ -116,7 +118,7 @@ class BookView(context: Context, appContext: AppContext) :
       is Act.Say -> onMessage(mapOf("data" to act.word.text))
     }
     if (acts.isNotEmpty()) loop.wake()
-    back.isEnabled = desk.takesInput
+    back.isEnabled = desk.takesBack
     bare = desk.hidesBars
     awake()
   }
@@ -134,11 +136,14 @@ class BookView(context: Context, appContext: AppContext) :
 
   private fun find(): View? = ReactFindViewUtil.findView(rootView, "cover-${desk.out!!.book}")?.takeIf { it.width > 0 }
 
-  /** Where the cover is now. The middle has to do if the shelf doesn't have it. */
+  /** Where the cover is now, or was before it scrolled out of reach. The middle has to do if the shelf doesn't have it. */
   private fun slot(): Slot {
     val cover = cover ?: return Slot(width * 0.45, height * 0.4, width * 0.1, width * 0.15)
-    val (mine, its) = IntArray(2).also(::getLocationInWindow) to IntArray(2).also(cover::getLocationInWindow)
-    return Slot((its[0] - mine[0]).toDouble(), (its[1] - mine[1]).toDouble(), cover.width.toDouble(), cover.height.toDouble())
+    if (cover.isAttachedToWindow) {
+      val (mine, its) = IntArray(2).also(::getLocationInWindow) to IntArray(2).also(cover::getLocationInWindow)
+      place = Slot((its[0] - mine[0]).toDouble(), (its[1] - mine[1]).toDouble(), cover.width.toDouble(), cover.height.toDouble())
+    }
+    return place
   }
 
   /** The cover exactly as the shelf shows it, so that nobody can see one take the other's place. */
@@ -194,7 +199,7 @@ class BookView(context: Context, appContext: AppContext) :
 
   private fun awake() {
     ui.removeCallbacks(asleep)
-    keepScreenOn = desk.takesInput
+    keepScreenOn = desk.takesTouches
     if (keepScreenOn) ui.postDelayed(asleep, LONG)
   }
 
@@ -242,7 +247,7 @@ class BookView(context: Context, appContext: AppContext) :
   override fun onTouchEvent(event: MotionEvent): Boolean {
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
-        if (!desk.takesInput) return false.also { reader.tapped = event.eventTime }
+        if (!desk.takesTouches) return false.also { reader.tapped = event.eventTime }
         NativeGestureUtil.notifyNativeGestureStarted(this, event)
         requestUnbufferedDispatch(event) // every sample as it comes; Android forgets this when the finger lifts
         grab(event, 0)

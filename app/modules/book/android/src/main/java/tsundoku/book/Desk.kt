@@ -113,8 +113,11 @@ class Desk {
   /** Nobody is to see a motion: there is no surface, or Reduce motion is on. A new view has no surface yet. */
   private var still = true
 
-  /** While a book is out, every touch is the view's, and so is Android's Back. Blood hears late: a second Back would leave the app. */
-  val takesInput get() = out != null
+  /** The touches are for the book. Once it goes home, the shelf has them again, so nobody waits for that. */
+  val takesTouches get() = out is Out.Open || out is Out.Fetching
+
+  /** Back is the view's as long as any book is out. Blood hears late: a second Back would leave the app. */
+  val takesBack get() = out != null
 
   /** Android's bars are away while somebody reads. */
   val hidesBars get() = wish?.menus == false

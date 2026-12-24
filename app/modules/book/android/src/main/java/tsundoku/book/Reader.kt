@@ -77,7 +77,7 @@ class Reader(
     place = open.leaf
   }
 
-  fun fold(slot: Slot) {
+  fun fold(slot: () -> Slot) {
     begin("closing")
     book.close(slot)
   }
@@ -86,6 +86,7 @@ class Reader(
     finish(whole = false)
     book.putAway()
     seen = false
+    pictures.lend(null)
     pictures.show(null, 0, 0) // before the pages, which it reads from
     pages?.close()
     pages = null
