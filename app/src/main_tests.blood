@@ -1,16 +1,17 @@
 namespace app
 
-test "a tap counts" {
-    let t = native.Test.open<State, Msg>(State {}, draw, on)
-    assert t.text("page/line/count") == "0"
-    t.tap("page/tap")
-    t.tap("page/tap")
-    assert t.text("page/line/count") == "2"
-    assert t.called("haptics", "play") == "[\"light\"]"
+priv fn open() -> native.Test<State, Msg> { native.Test.open<State, Msg>(State {}, draw, on) }
+
+test "the button turns the triangle" {
+    let t = open()
+    assert t.prop("page/shelf/triangle", "value") == "{\"turn\":0.0}"
+    t.tap("page/bar/turn")
+    assert t.prop("page/shelf/triangle", "value") == "{\"turn\":60.0}"
 }
 
-test "dark mode changes the page" {
-    let light = native.Test.open<State, Msg>(State {}, draw, on)
-    let dark = native.Test.open_in<State, Msg>(State {}, native.Env { dark: true }, draw, on)
-    assert light.prop("page", "backgroundColor") != dark.prop("page", "backgroundColor")
+test "a touch on the triangle reaches the state" {
+    let t = open()
+    t.message("page/shelf/triangle", "{\"touches\":3}")
+    assert t.app.state.touches == 3
+    assert t.text("page/bar/said").starts_with("The view was touched 3 times")
 }
