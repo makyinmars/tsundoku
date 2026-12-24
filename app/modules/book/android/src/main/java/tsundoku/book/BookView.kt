@@ -33,7 +33,7 @@ class BookView(context: Context, appContext: AppContext) :
   private val onMessage by EventDispatcher<Map<String, Any>>()
   private val texture = TextureView(context)
   private val log = FrameLog(context.getExternalFilesDir(null)?.let { File(it, "frames.csv") })
-  private val reader = Reader(context.assets, log, { loop.post {} }, ::say, ::home)
+  private val reader = Reader(context.assets, log, { (display?.refreshRate ?: 60f).toDouble() }, { loop.post {} }, ::say, ::home)
   private val loop: RenderLoop = RenderLoop(texture, reader, log)
   private var asked = BookValue()
   private var finger = NONE
@@ -191,10 +191,7 @@ class BookView(context: Context, appContext: AppContext) :
 
   private fun touch(change: Book.() -> Unit) = loop.post { reader.touch(change) }
 
-  override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
-    display?.let { reader.refresh = 1.0 / it.refreshRate }
-    loop.start(texture, width, height)
-  }
+  override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) = loop.start(texture, width, height)
 
   override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = loop.start(texture, width, height)
 

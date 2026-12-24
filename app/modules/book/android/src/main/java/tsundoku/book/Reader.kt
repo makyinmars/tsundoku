@@ -24,6 +24,8 @@ private val PACES = listOf(Pace(), Pace(hold = 0.5), Pace(hold = 0.5, slow = 0.7
 class Reader(
   assets: AssetManager,
   private val log: FrameLog,
+  /** How often the screen refreshes, in Hz. Some screens slow down at rest, so ask while something moves. */
+  private val rate: () -> Double,
   wake: () -> Unit,
   private val say: (String) -> Unit,
   private val home: () -> Unit,
@@ -34,8 +36,6 @@ class Reader(
   private val pictures = Pictures(assets, wake)
   private val picture = Picture()
   private var before = 0L
-  /** Seconds from one refresh of the screen to the next. */
-  var refresh = 1.0 / 60
   private var cover = ""
   private var run = ""
   private val after = ArrayList<() -> Unit>()
@@ -84,7 +84,7 @@ class Reader(
   }
 
   private fun finish() {
-    log.end(run, 1 / refresh)?.let {
+    log.end(run, rate())?.let {
       Log.i("tsundoku", it)
       after.add { say("""{"Frames":{"text":"$it"}}""") }
     }
@@ -107,7 +107,7 @@ class Reader(
     pictures.want(book.faces().mapNotNull(::name))
     val urgent = book.urgent().mapNotNull(::name)
     // A page answers the finger in the very first frame. The opening begins with the cover still in its slot.
-    val dt = if (before != 0L) min((nanos - before) / 1e9, 0.05) else if (run == "opening") 0.0 else refresh
+    val dt = if (before != 0L) min((nanos - before) / 1e9, 0.05) else if (run == "opening") 0.0 else 1 / rate()
     val moving = book.advance(dt, nanos / 1e9, pictures.ready(urgent))
     book.draw(picture)
     smooth.draw { painter.draw(picture, book.mirror < 0, ::texture) }

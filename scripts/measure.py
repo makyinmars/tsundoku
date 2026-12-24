@@ -6,7 +6,7 @@
 The app must be installed. Taps go through adb, or through agent-device if --tool names it. The app itself counts the
 frames (FrameLog.kt): for each one, how many refreshes after the last one the window took it.
 """
-import argparse, json, os, re, subprocess, sys, time
+import argparse, json, os, re, subprocess, sys, threading, time
 
 APP = "local.tsundoku"
 LOG = f"/sdcard/Android/data/{APP}/files/frames.csv"
@@ -57,6 +57,23 @@ cover = tuple(map(int, o.cover.split(","))) if o.cover else first_cover()
 high, wide = sorted(map(int, re.findall(r"(\d+)x(\d+)", shell("wm", "size"))[-1]))  # the app is always held sideways
 near, far, middle = round(wide / 2 - high * 0.55), round(wide / 2 + high * 0.55), round(high * 0.62)
 
+
+
+def period(): return int(shell("dumpsys", "SurfaceFlinger", "--latency").split()[0])
+
+
+# What the display does. The time between frames would not do: an app that always needs two refreshes would look fine.
+# Some displays slow down when nothing moves, so ask while a page is being pulled, before the count begins.
+tap(*cover)
+time.sleep(1.8)
+pull = threading.Thread(target=swipe, args=(near, middle, far, middle, 2000))
+pull.start()
+time.sleep(1.2)
+moving = period()
+pull.join()
+back()
+time.sleep(1)
+
 subprocess.run([*adb, "logcat", "-c"])
 shell("rm", "-f", LOG)
 began = time.time()
@@ -81,19 +98,19 @@ for line in shell("cat", LOG).split():
     run, refresh, taken = map(int, line.split(","))
     runs.setdefault(run, []).append((refresh, taken))
 if len(said) != len(runs): print(f"careful: {len(said)} runs in the log, {len(runs)} in the file")
+rest = period()
+if rest != moving: print(f"careful: the display does {1e9 / rest:.1f} Hz at rest")
 
-# What the display does. The time between frames would not do: an app that always needs two refreshes would look fine.
-refresh = int(shell("dumpsys", "SurfaceFlinger", "--latency").split()[0])
 total = {}
 for (kind, _), frames in zip(said, runs.values()):
     marks = [frames[0][0]] + [b[0] for a, b in zip(frames, frames[1:]) if a[1] != b[1]]
-    gaps = [round((b - a) / refresh) for a, b in zip(marks, marks[1:])]
-    lost = round((frames[-1][0] - marks[-1]) / refresh)
+    gaps = [round((b - a) / moving) for a, b in zip(marks, marks[1:])]
+    lost = round((frames[-1][0] - marks[-1]) / moving)
     row = total.setdefault(kind, {"runs": 0, "gaps": []})
     row["runs"] += 1
     row["gaps"] += gaps + [lost] * (lost > 1)
 print(f"{o.openings} openings and {o.openings * o.turns} page turns in {time.time() - began:.0f} s")
-print(f"The display does {1e9 / refresh:.1f} Hz.")
+print(f"The display does {1e9 / moving:.1f} Hz while a page moves.")
 print(f"{'':10}{'runs':>6}{'frames':>8}{'one refresh':>13}{'two':>6}{'longer':>8}{'longest':>9}")
 every = [g for row in total.values() for g in row["gaps"]]
 for kind, row in [*total.items(), ("all", {"runs": len(runs), "gaps": every})]:
