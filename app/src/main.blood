@@ -153,13 +153,17 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     }
 }
 
-/// Puts new books on the shelf, and says whether there were any. One that is there already keeps its place.
+/// Puts new books on the shelf, and says whether that changed anything. One that is there already keeps its place, and gets its cover anew:
+/// a good copy may have come for a damaged one.
 priv fn Shelf.keep(mut shelf: Shelf, move books: Vec<Book>) -> bool {
-    let before = shelf.library.books.len()
+    let before = shelf.library.books.clone()
     for b in move books {
-        if shelf.library.at(b.id) is .None { shelf.library.books.push(move b) }
+        match shelf.library.at(b.id) {
+            .Some(at) => { shelf.library.books[at] = Book { cover: b.cover.clone(), cover_width: b.cover_width, cover_height: b.cover_height, ..shelf.library.books[at] } }
+            .None => shelf.library.books.push(move b)
+        }
     }
-    if shelf.library.books.len() == before { return false }
+    if shelf.library.books == before { return false }
     shelf.library.books.sort_by { a, b => by_name(a.title, b.title) }
     true
 }

@@ -281,6 +281,17 @@ test "the same book twice keeps its place, and cancelling adds nothing" {
     assert shelf_of(t).adding.len() == 0
 }
 
+test "a book that was repaired shows its new cover, and keeps its place" {
+    let t = shelved(2)
+    t.reply("Library", 200, "[]")
+    t.tap("page/shelf/0/head/add")
+    t.reply("Library", 200, "[\"content://a/1\"]")
+    t.reply("Library", 200, "{\"id\":\"b1\",\"title\":\"Other\",\"pages\":200,\"cover\":\"b1/cover.jpg?7\",\"cover_width\":346,\"cover_height\":500}")
+    assert t.prop("page/shelf/0/covers/b1/slot/cover/image", "source") == "[{\"uri\":\"file:///data/books/b1/cover.jpg?7\"}]"
+    assert book(t, 1) == Book { id: "b1", title: "Book 1", cover: "b1/cover.jpg?7", cover_width: 346, cover_height: 500, pages: 200, page: 28 }
+    assert t.called("Library", "save").contains("cover.jpg?7")
+}
+
 test "a book that was copied in just before a crash is found again" {
     let t = shelved(2)
     t.reply("Library", 200, "[$TWO,{\"id\":\"b1\",\"pages\":200}]")

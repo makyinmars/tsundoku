@@ -201,7 +201,7 @@ class Library private constructor(private val context: Context) {
     json(folder).apply {
       volume(folder, this).close()
       put("pages", getJSONArray("pages").length())
-      put("cover", "${folder.name}/cover.png")
+      put("cover", "${folder.name}/cover.png?${File(folder, "cover.png").lastModified()}") // another address once a good copy has brought a new one
     }
   } catch (_: IOException) {
     null
