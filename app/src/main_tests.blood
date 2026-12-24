@@ -4,7 +4,10 @@ namespace app
 const LAND: native.Env = native.Env { platform: .Android, width: 923.0, height: 411.0, scale: 2.625, top: 24.0, bottom: 24.0, left: 52.0, right: 0.0, os: 36 }
 const ROOT: str = "file:///data/books/"
 
-fn disk(library: str) -> str { std.json.encode(Disk { root: ROOT, library: library.clone() }) }
+fn disk(library: str) -> str { disk_with(library, "") }
+
+/// With books on the disk that the library's text lacks.
+fn disk_with(library: str, found: str) -> str { std.json.encode(Disk { root: ROOT, library: library.clone(), found: "[$found]" }) }
 
 fn start() -> native.Test<State, Msg> { native.Test.open_in<State, Msg>(State {}, LAND, draw, on) }
 
@@ -200,7 +203,6 @@ const TWO: str = "{\"id\":\"x2\",\"title\":\"Dos\",\"rtl\":false,\"pages\":9,\"c
 
 test "picked files come in one by one, and a refused one says why" {
     let t = shelved(0)
-    t.reply("Library", 200, "[]")
     t.tap("page/shelf/0/head/add")
     t.reply("Library", 200, "[\"content://a/1\",\"content://a/2\",\"content://a/1\",\"content://a/3\"]")
     assert t.text("page/shelf/0/head/add") == "Adding, 3 to go"
@@ -222,7 +224,6 @@ priv fn saved(t: native.Test<State, Msg>) -> str { (std.json.decode<Vec<str>>(t.
 
 test "the next start says how many files still waited when the app ended" {
     let t = shelved(0)
-    t.reply("Library", 200, "[]")
     t.tap("page/shelf/0/head/add")
     t.reply("Library", 200, "[\"content://a/1\",\"content://a/2\",\"content://a/3\"]")
     for (left, answer) in [("3", ONE), ("2", "{\"error\":\"b.cbz: This file is empty.\"}"), ("1", ONE), ("0", "")] {
@@ -249,7 +250,6 @@ test "files that went missing are mentioned once" {
 
 test "a call that fails altogether says so and holds nothing up" {
     let t = shelved(0)
-    t.reply("Library", 500, "no list")
     t.tap("page/shelf/0/head/add")
     t.reply("Library", 500, "no picker")
     assert t.text("page/problem/all/text") == "No files could be chosen. no picker"
@@ -269,7 +269,6 @@ test "a call that fails altogether says so and holds nothing up" {
 
 test "the same book twice keeps its place, and cancelling adds nothing" {
     let t = shelved(2)
-    t.reply("Library", 200, "[]")
     t.tap("page/shelf/0/head/add")
     t.reply("Library", 200, "[\"content://a/1\"]")
     t.reply("Library", 200, "{\"id\":\"b1\",\"title\":\"Book 1\",\"pages\":200}")
@@ -283,7 +282,6 @@ test "the same book twice keeps its place, and cancelling adds nothing" {
 
 test "a book that was repaired shows its new cover, and keeps its place" {
     let t = shelved(2)
-    t.reply("Library", 200, "[]")
     t.tap("page/shelf/0/head/add")
     t.reply("Library", 200, "[\"content://a/1\"]")
     t.reply("Library", 200, "{\"id\":\"b1\",\"title\":\"Other\",\"pages\":200,\"cover\":\"b1/cover.jpg?7\",\"cover_width\":346,\"cover_height\":500}")
@@ -294,7 +292,6 @@ test "a book that was repaired shows its new cover, and keeps its place" {
 
 test "choosing more files leaves the reasons for those before" {
     let t = shelved(1)
-    t.reply("Library", 200, "[]")
     t.tap("page/shelf/0/head/add")
     t.reply("Library", 200, "[\"content://a/1\",\"content://a/2\"]")
     t.reply("Library", 200, "{\"error\":\"a.cbz: This file is empty.\"}")
@@ -303,17 +300,17 @@ test "choosing more files leaves the reasons for those before" {
 }
 
 test "a book that was copied in just before a crash is found again" {
-    let t = shelved(2)
-    t.reply("Library", 200, "[$TWO,{\"id\":\"b1\",\"pages\":200}]")
-    assert shelf_of(t).library.books.len() == 3
-    assert book(t, 1).page == 28
-    assert !book(t, 2).rtl
+    let t = start()
+    t.reply("Library", 200, disk_with("{\"books\":[{\"id\":\"b1\",\"page\":28}]}", "$TWO,{\"id\":\"b1\",\"pages\":200}"))
+    assert shelf_of(t).library.books.len() == 2
+    assert book(t, 0).page == 28
+    assert !book(t, 1).rtl
     assert t.called("Library", "save").contains("x2")
 }
 
 test "new books stand by title, whatever order they came in" {
-    let t = shelved(0)
-    t.reply("Library", 200, "[{\"id\":\"c\",\"title\":\"Vol 10\"},{\"id\":\"a\",\"title\":\"Vol 2\"},{\"id\":\"b\",\"title\":\"Vol 1\"}]")
+    let t = start()
+    t.reply("Library", 200, disk_with("", "{\"id\":\"c\",\"title\":\"Vol 10\"},{\"id\":\"a\",\"title\":\"Vol 2\"},{\"id\":\"b\",\"title\":\"Vol 1\"}"))
     assert book(t, 0).id == "b"
     assert book(t, 2).id == "c"
 }
@@ -344,7 +341,6 @@ test "holding a cover asks, and only Remove removes" {
 
 test "removing the open book closes it, and it does not open by itself when it comes back" {
     let t = shelved(2)
-    t.reply("Library", 200, "[]")
     hold(mut t, "page/shelf/0/covers/b0")
     t.tap("page/shelf/0/covers/b0")
     t.reply("alert", 1, "")
@@ -356,17 +352,8 @@ test "removing the open book closes it, and it does not open by itself when it c
     assert shown(t) == "{}"
 }
 
-test "a removed book stays away, though the list was made before that" {
-    let t = shelved(2)
-    hold(mut t, "page/shelf/0/covers/b1")
-    t.reply("alert", 1, "")
-    if t.called("Library", "list") != "" { t.reply("Library", 200, "[{\"id\":\"b0\",\"pages\":200},{\"id\":\"b1\",\"pages\":200}]") }
-    assert !t.has("page/shelf/0/covers/b1")
-}
-
 test "keeping a book leaves the reasons for refused files alone" {
     let t = shelved(1)
-    t.reply("Library", 200, "[]")
     t.tap("page/shelf/0/head/add")
     t.reply("Library", 200, "[\"content://a/1\"]")
     hold(mut t, "page/shelf/0/covers/b0")

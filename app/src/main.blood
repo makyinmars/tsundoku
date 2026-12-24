@@ -19,8 +19,6 @@ pub struct Shelf {
     pub menus: bool = false
     /// One more each time Blood itself moves the page. The view obeys a new number, and it never goes back.
     pub go: u32 = 0
-    /// Books on the disk that the library did not know are in it now.
-    pub checked: bool = false
     /// The file picker is open.
     pub picking: bool = false
     /// Files to copy in. The first one is on its way.
@@ -32,9 +30,9 @@ pub struct Shelf {
 @derive(Eq)
 pub enum Msg {
     Load
-    Loaded(Result<Shelf, str>)
+    /// The shelf, and what lies on the disk but was never saved with it.
+    Loaded(Result<(Shelf, Vec<Book>), str>)
 
-    Found(Vec<Book>)
     Import
     Picked(Result<Vec<str>, str>)
     Added(Result<Book, str>)
@@ -60,15 +58,21 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             shelf.on(move msg, mut cmds)
             s.shelf = .Some(move shelf)
         }
-        .None => s.load(move msg)
+        .None => s.load(move msg, mut cmds)
     }
 }
 
 /// Before the library is there, nothing else can happen.
-priv fn State.load(mut s: State, move msg: Msg) {
+priv fn State.load(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
         .Load => { s.problem = "" }
-        .Loaded(.Ok(shelf)) => { s.shelf = .Some(move shelf) }
+        .Loaded(.Ok((shelf, found))) => {
+            if found.len() > 0 {
+                shelf.keep(move found)
+                shelf.library.save(mut cmds)
+            }
+            s.shelf = .Some(move shelf)
+        }
         .Loaded(.Err(why)) => { s.problem = move why }
         _ => ()
     }
@@ -76,10 +80,6 @@ priv fn State.load(mut s: State, move msg: Msg) {
 
 priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
-        .Found(books) => {
-            shelf.checked = true
-            if shelf.keep(move books) { shelf.library.save(mut cmds) }
-        }
         .Import => {
             // While files still come in, the reasons belong to them.
             if shelf.adding.is_empty() { shelf.refused.clear() }
@@ -97,7 +97,7 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Added(book) => {
             let _ = shelf.adding.remove(0) ?? ""
             match move book {
-                .Ok(book) => { let _ = shelf.keep([move book]) }
+                .Ok(book) => shelf.keep([move book])
                 .Err(why) => shelf.refused.push(move why)
             }
             shelf.count(mut cmds)
@@ -113,8 +113,6 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Remove(id) => {
             shelf.library.books.retain { b => b.id != id }
             if shelf.open == .Some(id.clone()) { shelf.open = .None }
-            // A list that is still on its way was made while the book was there. The next start finds whatever else was in it.
-            shelf.checked = true
             shelf.library.save(mut cmds)
             erase(id, mut cmds)
         }
@@ -154,19 +152,15 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     }
 }
 
-/// Puts new books on the shelf, and says whether that changed anything. One that is there already keeps its place, and gets its cover anew:
-/// a good copy may have come for a damaged one.
-priv fn Shelf.keep(mut shelf: Shelf, move books: Vec<Book>) -> bool {
-    let before = shelf.library.books.clone()
+/// Puts books on the shelf. One that is there already keeps its place, and gets its cover anew: a good copy may have come for a damaged one.
+priv fn Shelf.keep(mut shelf: Shelf, move books: Vec<Book>) {
     for b in move books {
         match shelf.library.at(b.id) {
             .Some(at) => { shelf.library.books[at] = Book { cover: b.cover.clone(), cover_width: b.cover_width, cover_height: b.cover_height, ..shelf.library.books[at] } }
             .None => shelf.library.books.push(move b)
         }
     }
-    if shelf.library.books == before { return false }
     shelf.library.books.sort_by { a, b => by_name(a.title, b.title) }
-    true
 }
 
 /// How many files still wait is saved with the books, so that the next start can say so if the app ends before they are in.
@@ -211,7 +205,6 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
 
 /// Everything that brings books in. One file at a time, so that each book shows up as soon as it is there.
 priv fn Shelf.files(shelf: Shelf, mut v: native.View<Msg>) {
-    if !shelf.checked { v.call("list", "Library", "list", "[]") { move r => found(r) } }
     if shelf.picking { v.call("pick", "Library", "pick", "[]") { move r => picked(r) } }
     if shelf.adding.len() > 0 {
         let width = (grid(v.env).slot * v.env.scale).round().to_u32()

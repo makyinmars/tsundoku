@@ -157,7 +157,11 @@ class Library private constructor(private val context: Context) {
     }
   }
 
-  fun list() = JSONArray(home.listFiles { f -> !f.name.startsWith(".") }.orEmpty().mapNotNull(::summary))
+  /** The books on the disk that aren't in Blood's [text], or not with the cover they have now: the app ended before it was saved with them. */
+  fun found(text: String): JSONArray {
+    val said = text.split("\"id\":\"").associateBy { it.substringBefore('"') } // what it says about each book, the id first
+    return JSONArray(home.listFiles { f -> !f.name.startsWith(".") && cover(f) !in said[f.name].orEmpty() }.orEmpty().mapNotNull(::summary))
+  }
 
   /** The folder goes out of sight in one step first, so a kill halfway can't bring half a book back. */
   fun remove(id: String) {
@@ -201,13 +205,16 @@ class Library private constructor(private val context: Context) {
     json(folder).apply {
       volume(folder, this).close()
       put("pages", getJSONArray("pages").length())
-      put("cover", "${folder.name}/cover.png?${File(folder, "cover.png").lastModified()}") // another address once a good copy has brought a new one
+      put("cover", cover(folder))
     }
   } catch (_: IOException) {
     null
   } catch (_: JSONException) {
     null
   }
+
+  /** The cover's address in the books folder. It is another one once a good copy has brought a new cover. */
+  private fun cover(folder: File) = "${folder.name}/cover.png?${File(folder, "cover.png").lastModified()}"
 
   /** A file's own name and its size, as far as the app that has it will say. */
   private fun about(from: Uri): Pair<String, Long> {

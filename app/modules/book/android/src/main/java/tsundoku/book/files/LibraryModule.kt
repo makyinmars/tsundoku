@@ -33,7 +33,10 @@ class LibraryModule : Module() {
     RegisterActivityContracts { picker = registerForActivityResult(Picker()) }
 
     // Plain functions run one after the other, so saves can't overtake each other. Blood doesn't wait for their answer.
-    AsyncFunction("load") { JSONObject().put("root", library.root).put("library", library.load()).toString() }
+    AsyncFunction("load") {
+      val text = library.load()
+      JSONObject().put("root", library.root).put("library", text).put("found", library.found(text).toString()).toString()
+    }
     AsyncFunction("save") { text: String ->
       try { library.save(text) } catch (e: IOException) {
         Log.e("tsundoku", "The library was not saved", e)
@@ -57,7 +60,6 @@ class LibraryModule : Module() {
         ui.postDelayed(asleep, 1000) // not between two books: every change costs a frame, and somebody may be reading
       }
     }
-    AsyncFunction("list") Coroutine { -> withContext(Dispatchers.IO) { library.list().toString() } }
     AsyncFunction("remove") Coroutine { id: String -> withContext(Dispatchers.IO) { library.remove(id); "{}" } }
   }
 

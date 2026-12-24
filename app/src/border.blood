@@ -43,17 +43,19 @@ pub fn heard(text: str) -> Msg { .Said(std.json.decode<Said>(text) catch { e => 
 
 // ---------- the module Library ----------
 //
-//     load()               {"root": what the cover paths start from, "library": the file's text, "" only when there is no file yet}
+//     load()               {"root": what the cover paths start from, "library": the file's text, "" only when there is no file yet,
+//                           "found": the text of [Book], with every book on the disk that the library lacks, or has with another cover}
 //     save(text)           replaces the file in one step, no answer
 //     pick()               ["content://…"], [] when nothing was chosen
 //     add(address, width)  a Book, or {"error": a sentence for the reader}. The cover gets this width, in pixels
-//     list()               [Book] for every book on the disk
 //     remove(id)           deletes the app's own copy
 
 @derive(std.Json)
 struct Disk {
     root: str
     library: str
+    /// Read by itself, so that one book that is damaged on the disk does not keep the whole shelf shut.
+    found: str
 }
 
 @derive(std.Json)
@@ -62,13 +64,12 @@ struct Refusal { error: str = "" }
 pub fn loaded(r: native.Reply) -> Msg {
     if !r.ok { return .Loaded(.Err("The library could not be read. ${r.body}")) }
     let disk = std.json.decode<Disk>(r.body) catch { e => return .Loaded(.Err("The library could not be read. $e")) }
-    if disk.library == "" { return .Loaded(.Ok(Shelf { root: disk.root })) }
-    let library = std.json.decode<Library>(disk.library) catch { e => return .Loaded(.Err("The library file is damaged. $e")) }
-    let shelf = Shelf { root: disk.root, library }
+    let shelf = Shelf { root: disk.root }
+    if disk.library != "" { shelf.library = std.json.decode<Library>(disk.library) catch { e => return .Loaded(.Err("The library file is damaged. $e")) } }
     // Android lent the files to the run that ended, so nobody can go on with them.
     if shelf.library.waiting > 0 { shelf.refused.push("The app ended while it was adding books. Still missing: ${shelf.library.waiting}. Please choose them again.") }
     shelf.library.waiting = 0
-    .Loaded(.Ok(move shelf))
+    .Loaded(.Ok((move shelf, std.json.decode<Vec<Book>>(disk.found) ?? [])))
 }
 
 pub fn picked(r: native.Reply) -> Msg {
@@ -81,10 +82,6 @@ pub fn added(r: native.Reply) -> Msg {
     let refusal = std.json.decode<Refusal>(r.body) ?? Refusal {}
     if refusal.error != "" { return .Added(.Err(refusal.error.clone())) }
     .Added(.Ok(std.json.decode<Book>(r.body) catch { e => return .Added(.Err("The answer for a file could not be read. $e")) }))
-}
-
-pub fn found(r: native.Reply) -> Msg {
-    .Found(std.json.decode<Vec<Book>>(r.body) catch { e => return .Strange("${r.body}, $e") })
 }
 
 /// Saves everything that lasts. It takes a library, and only a good load makes one.
