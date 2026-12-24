@@ -57,7 +57,7 @@ Read in the source or measured on this Mac on 24 December 2026:
 - Its save file can be lost if the app is killed during a write (issue 17). Item 5 above depends on that file.
 - Installed: Node 26.15, JDK 17, NDK 27.1, Xcode 27.3, Homebrew LLVM 19 and lld. Blood is at `~/.blood/bin/blood` and may not be on the PATH. adb is at `~/Library/Android/sdk/platform-tools/adb`.
 
-From the web, so check on the device: the DC1 runs Android 13, has a 1600×1200 greyscale screen, and refreshes at 60 Hz. If the size is right, two manga pages of 2:3 fill the screen exactly, at 800×1200 each.
+From the web, so check on the device: the DC1 has a 1600×1200 greyscale screen and refreshes at 60 Hz. Mine runs the new Sol beta, so its Android version is unknown until `scripts/device-facts.sh` reads it (the older system was Android 13). If the size is right, two manga pages of 2:3 fill the screen exactly, at 800×1200 each.
 
 My guess, so verify it: a local Expo module in `app/modules/` is the cheapest way to add the view. Read the installed `expo-modules-core` to find the name that Fabric knows the view by. If that fails, use a plain React Native Fabric component.
 
@@ -113,7 +113,7 @@ Load pages off the main thread, at screen size, and keep only the pages near the
 - Keep `reference/`, generated native projects and any real manga out of git.
 - You may install packages inside this project, let Gradle and CocoaPods download what the build needs, and install and run this app on the DC1. Ask before you install anything system-wide.
 - On the DC1, don't change settings, remove other apps, or delete files you didn't create.
-- If the DC1 isn't connected, tell me. You may still work through gates 1 and 2 on an arm64 emulator at 1600×1200, but report them as INCONCLUSIVE and repeat them on the DC1. Don't go past gate 3 without the DC1.
+- If the DC1 isn't connected, use a regular Android emulator (Pixel 9) for the gates and don't wait for the DC1. Report those results as not yet confirmed on the DC1, and repeat them there when it is connected. Milestone A is only done on the real DC1.
 - "It compiles" is not proof. For each check, show a screenshot, a recording or a measured number from the device.
 
 ## Report
