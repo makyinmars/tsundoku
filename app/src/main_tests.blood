@@ -32,7 +32,7 @@ test "nothing is there before the library was read" {
     assert t.called("Library", "load") == "[]"
     assert !t.has("page/shelf")
     t.reply("Library", 500, "disk")
-    assert t.text("page/problem/text") == "The library could not be read. disk"
+    assert t.text("page/problem/all/text") == "The library could not be read. disk"
     assert !t.has("page/shelf")
     t.tap("page/problem/again")
     assert !t.has("page/problem")
@@ -211,7 +211,7 @@ test "picked files come in one by one, and a refused one says why" {
     assert t.called("Library", "add").contains("content://a/2")
     t.reply("Library", 200, "{\"error\":\"b.cbz: This file is empty.\"}")
     t.reply("Library", 200, "{\"error\":\"c.cbz: This file is empty.\"}")
-    assert t.text("page/problem/text") == "b.cbz: This file is empty.\nc.cbz: This file is empty."
+    assert t.text("page/problem/all/text") == "b.cbz: This file is empty.\nc.cbz: This file is empty."
     assert t.text("page/shelf/0/head/add") == "Add books"
     t.tap("page/shelf/0/head/add")
     assert !t.has("page/problem")
@@ -222,17 +222,17 @@ test "a call that fails altogether says so and holds nothing up" {
     t.reply("Library", 500, "no list")
     t.tap("page/shelf/0/head/add")
     t.reply("Library", 500, "no picker")
-    assert t.text("page/problem/text") == "No files could be chosen. no picker"
+    assert t.text("page/problem/all/text") == "No files could be chosen. no picker"
     t.tap("page/problem/again")
     assert !t.has("page/problem")
     t.tap("page/shelf/0/head/add")
     t.reply("Library", 200, "nonsense")
-    assert t.text("page/problem/text").starts_with("The list of files could not be read.")
+    assert t.text("page/problem/all/text").starts_with("The list of files could not be read.")
     t.tap("page/shelf/0/head/add")
     t.reply("Library", 200, "[\"content://a/1\",\"content://a/2\"]")
     t.reply("Library", 500, "disk")
     t.reply("Library", 200, "{\"title\":\"no id\"}")
-    assert t.text("page/problem/text").starts_with("A file could not be added. disk\nThe answer for a file could not be read.")
+    assert t.text("page/problem/all/text").starts_with("A file could not be added. disk\nThe answer for a file could not be read.")
     assert t.text("page/shelf/0/head/add") == "Add books"
     assert shelf_of(t).library.books.len() == 0
 }
@@ -321,7 +321,7 @@ test "keeping a book leaves the reasons for refused files alone" {
     hold(mut t, "page/shelf/0/covers/b0")
     t.reply("Library", 200, "{\"error\":\"a.cbz: This file is empty.\"}")
     t.reply("alert", 0, "")
-    assert t.text("page/problem/text") == "a.cbz: This file is empty."
+    assert t.text("page/problem/all/text") == "a.cbz: This file is empty."
 }
 
 test "whole covers fill the shelf, dot for dot" {

@@ -75,9 +75,9 @@ class Cbz(path: File) : Closeable {
     if (length == 0L) throw NotABook("This file is empty.")
     val head = String(bytes(0, minOf(6, length).toInt()), Charsets.ISO_8859_1)
     when {
-      head.startsWith("Rar!") -> throw NotABook("This is a RAR archive with a different name. Only ZIP archives open.")
-      head.startsWith("7z\u00bc\u00af") -> throw NotABook("This is a 7-Zip archive with a different name. Only ZIP archives open.")
-      head.startsWith("%PDF") -> throw NotABook("This is a PDF with a different name.")
+      head.startsWith("Rar!") -> throw NotABook("This is a RAR archive. Only CBZ and ZIP files open.")
+      head.startsWith("7z\u00bc\u00af") -> throw NotABook("This is a 7-Zip archive. Only CBZ and ZIP files open.")
+      head.startsWith("%PDF") -> throw NotABook("This is a PDF. Only CBZ and ZIP files open.")
     }
   }
 

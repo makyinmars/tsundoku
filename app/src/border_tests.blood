@@ -74,7 +74,7 @@ test "a file that is not whole is damaged, and never overwritten" {
         let t = start()
         t.reply("Library", 200, disk(text))
         assert t.app.state.shelf is .None
-        assert t.text("page/problem/text").starts_with("The library file is damaged")
+        assert t.text("page/problem/all/text").starts_with("The library file is damaged")
         t.message("page/book", "{\"At\":{\"book\":\"a\",\"page\":8}}")
         assert t.called("Library", "save") == ""
     }
