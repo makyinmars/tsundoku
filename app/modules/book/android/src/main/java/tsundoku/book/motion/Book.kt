@@ -33,8 +33,8 @@ class Book(
 
   private class Finger(val x0: Double, val y0: Double, val t0: Double) {
     val path = Track().also { it.add(t0, x0) }
-    /** It has left the spot where it came down, so it is no tap. */
-    var moved = false
+    /** The furthest it has been from the spot where it came down, in pixels. */
+    var reach = 0.0
     /** The way it pulls a page off its stack: 1 onwards, -1 back, 0 not yet. */
     var way = 0.0
     /** It decides where its page goes: it caught it in the air, or went far enough to the side. */
@@ -242,8 +242,8 @@ class Book(
 
   fun down(x: Double, y: Double, time: Double) {
     if (stage != Stage.Opening && stage != Stage.Open) return
-    // The newest finger has the page. One that was moving a page lets go at its own speed, one that only rested there did nothing.
-    letGo(time, finger?.moved != true)
+    // The newest finger has the page. One that was moving a page lets go at its own speed, one that only came to rest there did nothing.
+    letGo(time, (finger?.reach ?: 0.0) <= ROLL * dp)
     val f = Finger(x, y, time)
     finger = f
     if (stage == Stage.Opening) return
@@ -258,7 +258,7 @@ class Book(
   fun move(x: Double, y: Double, time: Double) {
     val f = finger ?: return
     f.path.add(time, x)
-    if (hypot(x - f.x0, y - f.y0) > slop) f.moved = true
+    f.reach = max(f.reach, hypot(x - f.x0, y - f.y0))
     if (stage == Stage.Open) pull(f)
   }
 
@@ -296,14 +296,19 @@ class Book(
   }
 
   private fun leave(f: Finger, time: Double, lost: Boolean) {
-    if (calm && f.moved) {
-      val dx = (f.path.last - f.x0) * mirror
+    // Nobody takes hold of a page and thinks better of it in so short a time. So a brief touch is a tap or a swipe.
+    val brief = !lost && time - f.t0 <= BRIEF
+    val tap = brief && f.reach <= ROLL * dp
+    val dx = (f.path.last - f.x0) * mirror
+    if (calm && !tap) {
       if (!lost && abs(dx) > slop) turn(if (dx > 0) 1 else -1)
       return
     }
-    val tap = !lost && !f.moved && time - f.t0 <= TAP
     if (f.sure && !tap) {
-      leaves.letGo(leafX(f.path.last), if (lost) 0.0 else -mirror * f.path.speed(time) / pageWide)
+      val speed = if (lost) 0.0 else mirror * f.path.speed(time)
+      // A swipe turns its page, however gentle it was, unless it went down the page or the finger was on its way back to where it began.
+      val swipe = brief && abs(dx) > f.reach / 2 && (dx + speed * leaves.t.glide) * f.way > 0
+      leaves.letGo(leafX(f.path.last), -speed / pageWide, if (swipe) f.way else 0.0)
       return
     }
     // A page the tap touched carries on as it was, and one that had only just begun to lift lies down again.
@@ -475,8 +480,10 @@ class Book(
   companion object {
     /** Nothing comes nearer than this or goes further, in screen heights. */
     private const val DEEP = 1.3
-    /** A tap is shorter than this, in seconds. */
-    private const val TAP = 0.4
+    /** A tap or a swipe is shorter than this, in seconds. */
+    private const val BRIEF = 0.4
+    /** A thumb may roll this far and still tap, in dp. Android's own 8 dp are less than two millimetres on a big screen. */
+    private const val ROLL = 24.0
     /** Pages follow the finger this long before the frame, because a newer sample may not have come yet. */
     private const val AIM = 0.005
     /** A finger may go this many slops the wrong way before it means it. */

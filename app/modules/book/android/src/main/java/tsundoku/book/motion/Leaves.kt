@@ -82,11 +82,14 @@ class Leaves(var start: Int, var end: Int, var t: Paper) {
     driftY = driftY.copy(at = eye.y - goal.y)
   }
 
-  /** Let go at [x], which may be further than the last frame had it. [vx] is the finger's speed across the screen. */
-  fun letGo(x: Double, vx: Double) {
+  /**
+   * Let go at [x], which may be further than the last frame had it. [vx] is the finger's speed across the screen. A swipe has [sent] the
+   * leaf onwards (1) or back (-1).
+   */
+  fun letGo(x: Double, vx: Double, sent: Double = 0.0) {
     val h = held ?: return
     val leaf = air[h.i]
-    freed(h, release(leaf.pose, h.grip, h.x, x, vx, eye, leaf.way, t), vx)
+    freed(h, release(leaf.pose, h.grip, h.x, x, vx, eye, leaf.way, t, sent), vx)
   }
 
   /** The finger lifted without having moved, or the system took the touch away: the leaf goes on to where it was going. */

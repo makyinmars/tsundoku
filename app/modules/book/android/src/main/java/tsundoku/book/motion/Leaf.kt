@@ -249,12 +249,13 @@ private fun turning(x: Double, vx: Double, of: (Double) -> Double) = (of(x + 1e-
 
 /**
  * Let go of a held leaf. The finger left at [x] with the speed [vx], in page widths per second. The leaf and the [eye] are
- * those of the last frame, when the finger was at [drawn].
+ * those of the last frame, when the finger was at [drawn]. The finger's place and speed say where the leaf goes, unless a swipe has [sent] it.
  */
-fun release(p: Pose, g: Grip, drawn: Double, x: Double, vx: Double, eye: Eye, way: Double, t: Paper): Flight {
+fun release(p: Pose, g: Grip, drawn: Double, x: Double, vx: Double, eye: Eye, way: Double, t: Paper, sent: Double = 0.0): Flight {
   // The finger alone decides where the page goes. A frame that came late has bent it otherwise, so take a flat one.
   fun meant(x: Double) = handleX(g, x).let { fingerBearing(it, g.s, gaze(it, 0.0, t), t) }
-  val to = if (meant(x) + turning(x, vx, ::meant) * t.glide > PI / 2) PI else 0.0
+  val ahead = if (sent != 0.0) sent else meant(x) + turning(x, vx, ::meant) * t.glide - PI / 2
+  val to = if (ahead > 0) PI else 0.0
   // The page itself goes on at the speed it was seen to have. The eye rides along with the finger, so it is part of that.
   val a = cut(p, g.row)
   val on = handleX(g, drawn)

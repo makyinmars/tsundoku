@@ -6,6 +6,7 @@ import org.junit.Assert.fail
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 import kotlin.random.Random
@@ -598,6 +599,81 @@ class BookTest {
     }
   }
 
+  /** A thumb seldom stays where it landed. On a big screen Android's own limit for a tap is less than two millimetres. */
+  @Test fun aThumbMayRollWhileItTaps() {
+    val places = mapOf(560.0 to 10, 1880.0 to 8, 1212.0 to null)
+    for (mirror in listOf(1.0, -1.0)) for (rate in RATES) for (ms in listOf(40, 130, 390)) for ((x, place) in places) for (by in listOf(8, 40, 62)) for (way in 0..7) {
+      val desk = Desk(place = 9, mirror = mirror)
+      val start = desk.now
+      val steps = ms * rate / 1000
+      desk.book.down(SPINE + mirror * (x - SPINE), 600.0, start)
+      for (i in 1..steps) {
+        val far = by.toDouble() * i / steps
+        desk.book.move(SPINE + mirror * (x - SPINE) + far * cos(way * PI / 4), 600 + far * sin(way * PI / 4), start + i.toDouble() / rate)
+        if (desk.now + FRAME < start + (i + 1.0) / rate) desk.frame()
+      }
+      desk.book.up(start + ms / 1000.0)
+      desk.run(1.0)
+      val what = "a tap at $x that rolls $by pixels in $ms ms, way $way, $rate Hz, mirror $mirror"
+      assertEquals(what, place, desk.place)
+      assertEquals(what, place == null, News.Middle in desk.news)
+    }
+  }
+
+  /** However gently somebody swipes, the page turns the way the finger went. As it lifts, a finger often rolls back a little. */
+  @Test fun aBriefSwipeTurnsThePage() {
+    for (mirror in listOf(1.0, -1.0)) for (rate in RATES) for (from in listOf(300, 660)) for (sign in listOf(1, -1)) for (by in listOf(66, 110, 200, 400)) for (ms in listOf(50, 100, 250, 350)) for ((soft, roll) in listOf(false to 0, true to 0, true to 4)) {
+      val desk = Desk(place = 9, mirror = mirror)
+      val end = desk.swipe(rate, ms / 1000.0) { t ->
+        val p = minOf(1.0, t / (ms / 1000.0))
+        SPINE + sign * mirror * (by * (if (soft) p * p * (3 - 2 * p) else p) - from)
+      }
+      desk.book.move(SPINE + sign * mirror * (by - roll - from), 600.0, maxOf(end, desk.now) + 0.008)
+      desk.book.up(maxOf(end, desk.now) + 0.012)
+      desk.run(1.0)
+      assertEquals("$by pixels from $from in $ms ms, soft $soft, back $roll, way $sign, $rate Hz, mirror $mirror", 9 + sign, desk.place)
+    }
+  }
+
+  /** A thumb that comes to rest on the glass rolls a little, too. If the other hand is already there, it was no tap. */
+  @Test fun aThumbThatSettlesTurnsNothing() {
+    for (by in listOf(8, 22, 40, 62)) {
+      val desk = Desk(place = 9)
+      desk.book.down(560.0, 600.0, desk.now)
+      desk.pull(560.0 + by / 2, 560.0 + by)
+      desk.tap(1212.0)
+      desk.run(1.0)
+      assertEquals("a thumb that rolls $by pixels before the other hand comes", listOf<News>(News.Middle), desk.news)
+    }
+  }
+
+  /** Not every brief touch wants a page: one that went down the page, or that was on its way back. And a slow one may look and let go. */
+  @Test fun onlyASwipeTurnsThePage() {
+    fun after(what: String, finger: Desk.() -> Unit) {
+      val desk = Desk(place = 9)
+      desk.finger()
+      desk.run(1.0)
+      assertEquals(what, emptyList<News>(), desk.news)
+    }
+    after("down the page, with some drift") {
+      book.down(600.0, 200.0, now)
+      for (i in 1..9) {
+        book.move(600.0 + 12 * i, 200.0 + 60 * i, now + 0.004)
+        frame()
+      }
+      book.up(now)
+    }
+    after("out and back") {
+      val end = swipe(120, 0.35) { t -> 600 + 300 * sin(PI * 0.8 * t / 0.35) }
+      book.up(end + 0.004)
+    }
+    after("a slow look under the page") {
+      drag(600.0, 760.0, 0.5)
+      run(0.1)
+      book.up(now)
+    }
+  }
+
   /** A path that only goes one way has a speed that points that way, and none that the finger never had. */
   @Test fun theSpeedIsOneTheFingerHad() {
     repeat(3000) { seed ->
@@ -630,14 +706,14 @@ class BookTest {
     assertTrue("$speed, but it always did 40 pixels in 17 ms at the end", speed > 2350)
   }
 
-  /** The same for flicks, where the speed decides. */
+  /** The same for a finger that has held its page for a while and then flicks it. There the speed decides. */
   @Test fun aLateFrameDoesNotDecideAFlick() {
     for (mirror in listOf(1.0, -1.0)) for (rate in RATES) for (frames in listOf(4, 8, 12, 18)) {
       var turned = 0
       for (way in 24..700 step 6) {
         val places = listOf(false, true).map { late ->
           val desk = Desk(place = 9, mirror = mirror)
-          val end = desk.swipe(rate, frames * FRAME, late) { t -> SPINE + mirror * (-600 + way * t / (frames * FRAME)) }
+          val end = desk.swipe(rate, 0.4 + frames * FRAME, late) { t -> SPINE + mirror * (-600 + way * maxOf(0.0, t - 0.4) / (frames * FRAME)) }
           desk.book.up(end + 0.004)
           desk.run(1.0)
           desk.place
@@ -1003,6 +1079,7 @@ class BookTest {
     }
     after("a page pulled out a little and flicked back turns no other") {
       book.down(700.0, 600.0, now)
+      run(0.4)
       pull(705.0, 710.0, 715.0, 720.0, 725.0, 730.0, 710.0, 688.0)
       book.up(now)
     }
