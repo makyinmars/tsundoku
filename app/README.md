@@ -1,23 +1,24 @@
-# My Blood Native app
+# Tsundoku
 
-A phone app written in [Blood](https://blood-lang.org) that draws real native views. Made with [Blood Native](https://github.com/erkamyaman/blood-native).
+A manga reader for one person, made for a Daylight DC1. The shelf and the menus are written in [Blood](https://blood-lang.org) and drawn by [Blood Native](https://github.com/erkamyaman/blood-native). The book itself is a native view of its own, in Kotlin and OpenGL ES. Expo Go can't show that view, so the app always runs in a build of its own.
 
-```sh
-npm start          # scan the QR code with Expo Go, or press i or a
-npm test           # runs src/main_tests.blood on this computer, no phone needed
-npm run web        # the same app in a browser
-npm run doctor     # checks what this computer needs
-```
-
-The app is `src/main.blood`. Save it and the phone follows, with its state kept.
-
-Expo Go is enough while you write the app. To build your own app, with your code compiled for the phone:
+It opens CBZ files that are on the device, and nothing else. `../scripts/pdf2cbz.py --tablet *.pdf` turns PDFs of scanned manga into CBZ files and copies them to Download/Tsundoku on the tablet.
 
 ```sh
-npx expo run:ios --configuration Release
-npx expo run:android --variant release
+../scripts/android.sh release [adb serial]    # build, install, and compile it for speed
+../scripts/android.sh debug [adb serial]      # then: npx expo start --port 8097
+npm test                                      # the Blood tests, without a device
+(cd android && ./gradlew :book:testDebugUnitTest)     # the Kotlin tests, without a device
+../scripts/measure.py [adb serial] --book "a title on the shelf"     # how many frames come late
 ```
 
-Pictures go in `assets/`. The name, the icon and the ids are in `app.json`: change `com.example...` before you publish.
+| Where | What |
+| --- | --- |
+| `src/library.blood`, `src/main.blood` | the books, what can happen, and what is saved |
+| `src/shelf.blood` | the shelf and the menus |
+| `src/border.blood` | what Blood and the book view say to each other. Its other half is `Desk.kt` |
+| `modules/book/android/…/motion` | how the book moves. Plain Kotlin, no Android |
+| `modules/book/android/…/gl` | how it is drawn |
+| `modules/book/android/…/files` | how CBZ files are read, and where books are kept |
 
-`AGENTS.md` tells a coding agent how Blood and this library work. Add your own rules to it.
+Books are copied into the app. Deleting the app deletes them, and your place in each.
