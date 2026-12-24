@@ -296,13 +296,14 @@ class Book {
 
   // ---------- what to draw ----------
 
-  /** The faces the next moments can't do without. */
-  fun urgent(): List<Face> = faces().take(1 + 2 * ((if (stage == Stage.Opening) goal - turned else air.size) + 2))
+  /** What the opening shows, in the order it comes into view. It waits for these, so nothing else belongs here. */
+  fun urgent(): List<Face> =
+    if (stage != Stage.Opening) emptyList() else listOf(Face.Cover, Face.Inside) + (2 * first + 1..min(2 * goal + 1, 2 * total)).map { Face.Page(it) }
 
   /** The faces that are or soon will be on screen, most urgent first. */
   fun faces(): List<Face> {
     if (stage == Stage.Shelf) return emptyList()
-    val out = LinkedHashSet<Face>()
+    val out = LinkedHashSet(urgent())
     out.add(Face.Cover)
     fun leaf(n: Int) {
       if (n in 1..total) {

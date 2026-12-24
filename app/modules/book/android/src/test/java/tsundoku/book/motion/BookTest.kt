@@ -570,6 +570,20 @@ class BookTest {
     assertEquals(listOf(5, 0, 5), listOf(leaves.start, leaves.air.size, leaves.end))
   }
 
+  /** The cover waits for these pictures. One that nobody gets to see would only keep it shut. */
+  @Test fun theOpeningWaitsForWhatItShows() {
+    for (leaves in listOf(1, 2, 5, 7, 24, 40)) for (place in 0..leaves) {
+      val desk = Desk(leaves, place, open = false)
+      val waits = desk.book.urgent().toSet()
+      val shown = HashSet<Face>()
+      while (News.Opened !in desk.news) {
+        desk.frame()
+        for (i in 0 until desk.picture.sheets) desk.picture.sheet(i).run { shown.addAll(listOfNotNull(upper, lower)) }
+      }
+      assertEquals("$leaves leaves, opened at $place", shown, waits)
+    }
+  }
+
   /** After how many frames a book lies open. */
   private fun landing(): Int {
     val desk = Desk(place = 9, open = false)
