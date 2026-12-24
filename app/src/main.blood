@@ -112,6 +112,10 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         }
 
         .Open(book) => {
+            if shelf.library.last != book {
+                shelf.library.last = book.clone()
+                shelf.library.save(mut cmds)
+            }
             shelf.open = .Some(move book)
             shelf.menus = false
         }

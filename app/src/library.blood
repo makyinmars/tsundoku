@@ -4,7 +4,11 @@ namespace app
 // them is damaged, and not an empty library that the next save would write over it.
 
 @derive(Eq, std.Json)
-pub struct Library { pub books: Vec<Book> }
+pub struct Library {
+    pub books: Vec<Book>
+    /// The book opened last, "" before the first. The shelf starts at it.
+    pub last: str = ""
+}
 
 @derive(Eq, std.Json)
 pub struct Book {

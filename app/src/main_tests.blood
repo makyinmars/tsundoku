@@ -53,7 +53,6 @@ test "open, turn, menus, close" {
     t.tap("page/shelf/0/covers/b1")
     assert shown(t).starts_with("{\"book\":\"b1\",\"page\":28,\"go\":0")
     t.message("page/book", "{\"At\":{\"book\":\"b1\",\"page\":28}}")
-    assert t.called("Library", "save") == ""
     t.message("page/book", "{\"At\":{\"book\":\"b1\",\"page\":30}}")
     assert t.called("Library", "save").contains("\\\"page\\\":30")
     assert !t.has("page/top")
@@ -63,6 +62,20 @@ test "open, turn, menus, close" {
     assert shown(t) == "{}"
     assert !t.has("page/top")
     assert !t.has("page/bottom")
+}
+
+test "after a restart the shelf stands at the book opened last" {
+    let t = shelved(40)
+    assert t.prop("page/shelf", "contentOffset") == ""
+    let g = grid(LAND)
+    let row = 2 * g.across + 1
+    t.tap("page/shelf/2/covers/b$row")
+    let saved = t.called("Library", "save")
+    assert saved.contains("\\\"last\\\":\\\"b$row\\\"")
+    assert t.prop("page/shelf", "contentOffset") == ""
+    let again = start()
+    again.reply("Library", 200, disk(std.json.encode(shelf_of(t).library)))
+    assert again.prop("page/shelf", "contentOffset") == "{\"x\":0,\"y\":${g.row * 2.0}}"
 }
 
 test "a place counts for the book it names, open or not" {

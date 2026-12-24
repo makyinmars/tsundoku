@@ -43,7 +43,9 @@ pub fn Shelf.draw(shelf: Shelf, mut v: native.View<Msg>) {
     let g = grid(v.env)
     let count = shelf.library.books.len()
     let rows = std.num.max((count + g.across - 1) / g.across, 1)
-    v.list("shelf", rows, g.row, native.Style { padding_x: g.side, padding_top: HEAD, ..FILL }) { v, row =>
+    // This only counts when the shelf appears. Afterwards nobody but the reader moves it.
+    let from = (shelf.library.at(shelf.library.last) ?? 0) / g.across
+    v.list_from("shelf", from, rows, g.row, native.Style { padding_x: g.side, padding_top: HEAD, ..FILL }) { v, row =>
         // The head scrolls away with the first row. A half visible cover is then cut by the screen's edge and by nothing else, and the
         // book view, which draws over everything, puts a book back to exactly what can be seen.
         if row == 0 { head(shelf.adding.len(), mut v) }
