@@ -91,7 +91,7 @@ for opening in range(o.openings):
         elif kind == 2: tap(on, middle)
         elif kind == 3: swipe(off, middle, round(wide / 2), middle, 90)
         else: tap(off, middle)
-        time.sleep(0.4)
+        time.sleep(0.6)  # a page that was tapped flies for almost half a second, and is counted when it lies
     time.sleep(0.2)
     back()
     time.sleep(0.6)
