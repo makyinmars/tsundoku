@@ -68,6 +68,8 @@ export class Phone implements Device {
   watch(changed: () => void): void {
     const ios = Platform.OS === 'ios'
     this.subscriptions = [
+      // React Native leaves the app on Android's Back only once somebody listens for it. Until then Back does nothing.
+      BackHandler.addEventListener('hardwareBackPress', () => false),
       Dimensions.addEventListener('change', changed),
       Appearance.addChangeListener(changed),
       Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (event) => {
