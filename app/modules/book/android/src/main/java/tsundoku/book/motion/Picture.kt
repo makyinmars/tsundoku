@@ -1,7 +1,5 @@
 package tsundoku.book.motion
 
-import kotlin.math.PI
-
 /** What a side of a sheet shows. */
 sealed interface Face {
   data object Cover : Face
@@ -104,4 +102,3 @@ class Picture {
 fun stiff(angle: Double) = Pose(angle, angle, angle)
 
 val LEFT = stiff(0.0)
-val RIGHT = stiff(PI)

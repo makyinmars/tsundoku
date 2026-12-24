@@ -39,9 +39,6 @@ fun isPicture(name: String): Boolean {
   return extension(parts.last()) in PICTURES && !parts.last().startsWith(".") && "__MACOSX" !in parts
 }
 
-/** Whether [a] comes before [b] (below zero) the way people count: 2 before 10, 10 before 10.5, folders one at a time. */
-fun compareNames(a: String, b: String): Int = compare(partsOf(a), partsOf(b))
-
 private class Place(val entry: Entry) : Comparable<Place> {
   val parts = partsOf(entry.name)
   val folders get() = parts.dropLast(1)
@@ -62,6 +59,7 @@ private fun partsOf(name: String): List<String> {
   return parts.map { Normalizer.normalize(it, Normalizer.Form.NFKC).lowercase(Locale.ROOT) }
 }
 
+/** Below zero if [a] comes first, the way people count: 2 before 10, 10 before 10.5, folders one at a time. */
 private fun compare(a: List<String>, b: List<String>): Int {
   for (i in 0 until minOf(a.size, b.size)) compareParts(a[i], b[i]).let { if (it != 0) return it }
   return a.size.compareTo(b.size)
