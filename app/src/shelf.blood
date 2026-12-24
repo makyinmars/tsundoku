@@ -5,8 +5,9 @@ const INK: native.Color = native.rgb(0x141414)
 const SOFT: native.Color = native.rgb(0x5C5C5C)
 const FILL: native.Style = native.Style { position: .Absolute, top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 }
 
-/// Below every status bar. A fixed number: the bar comes and goes with the book, and the shelf must not move with it.
+/// Room for Android's bars, whichever kind they are. Fixed numbers: the bars come and go with the book, and nothing may move with them.
 const TOP: f32 = 56.0
+const LOW: f32 = 56.0
 const HEAD: f32 = 112.0
 const GAP: f32 = 24.0
 /// About how wide a cover is. It gets a little more or less, so that whole covers fill the shelf.
@@ -45,7 +46,7 @@ pub fn Shelf.draw(shelf: Shelf, mut v: native.View<Msg>) {
     let rows = std.num.max((count + g.across - 1) / g.across, 1)
     // This only counts when the shelf appears. Afterwards nobody but the reader moves it.
     let from = (shelf.library.at(shelf.library.last) ?? 0) / g.across
-    v.list_from("shelf", from, rows, g.row, native.Style { padding_x: g.side, padding_top: HEAD, ..FILL }) { v, row =>
+    v.list_from("shelf", from, rows, g.row, native.Style { padding_x: g.side, padding_top: HEAD, padding_bottom: LOW - GAP, ..FILL }) { v, row =>
         // The head scrolls away with the first row. A half visible cover is then cut by the screen's edge and by nothing else, and the
         // book view, which draws over everything, puts a book back to exactly what can be seen.
         if row == 0 { head(shelf.adding.len(), mut v) }
@@ -105,7 +106,7 @@ priv fn nothing(mut v: native.View<Msg>) {
 
 pub fn problem(text: str, answer: str, move msg: Msg, mut v: native.View<Msg>) {
     let side = grid(v.env).side
-    v.row("problem", native.Style { position: .Absolute, left: side, right: side, bottom: 32.0, padding: 16.0, gap: 16.0, radius: 12.0, align: .Center, background: INK }) { v =>
+    v.row("problem", native.Style { position: .Absolute, left: side, right: side, bottom: LOW, padding: 16.0, gap: 16.0, radius: 12.0, align: .Center, background: INK }) { v =>
         v.lines("text", text, 6, native.Style { flex: 1.0, font_size: 15.0, line_height: 20.0, color: PAPER })
         v.button("again", answer, msg.clone(), chip(false))
     }
@@ -123,7 +124,7 @@ pub fn Shelf.bars(shelf: Shelf, mut v: native.View<Msg>) {
         v.lines("title", b.title, 1, native.Style { flex: 1.0, margin_left: 8.0, font_size: 17.0, weight: .Semibold, color: INK })
         v.text("place", "Page ${b.page + 1} of ${b.pages}", native.Style { font_size: 15.0, tabular: true, color: INK })
     }
-    v.row("bottom", native.Style { bottom: 0.0, padding_top: 12.0, padding_bottom: 32.0, border_top: 1.5, ..bar }) { v =>
+    v.row("bottom", native.Style { bottom: 0.0, padding_top: 12.0, padding_bottom: LOW, border_top: 1.5, ..bar }) { v =>
         v.button("rtl", "Right to left", .Direction(true), chip(b.rtl))
         v.button("ltr", "Left to right", .Direction(false), chip(!b.rtl))
         v.space("between", native.Style { flex: 1.0 })

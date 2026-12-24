@@ -271,3 +271,21 @@ test "the page has the size of the window from the start" {
     assert t.prop("page", "width") == "923.0"
     assert t.prop("page", "height") == "411.0"
 }
+
+test "nothing lies under Android's bars, and the clock can be read" {
+    let dark = native.Env { bottom: 48.0, dark: true, ..LAND }
+    let t = native.Test.open_in<State, Msg>(State {}, dark, draw, on)
+    let l = Library { books: [] }
+    for i in 0..20 { l.books.push(Book { id: "b$i", pages: 200 }) }
+    t.reply("Library", 200, disk(std.json.encode(l)))
+    assert t.called("statusbar", "style") == "[\"dark\"]"
+    // The lines under a cover end where the gap to the next row begins.
+    let g = grid(dark)
+    let height = std.num.parse_f32(t.prop("page/shelf/~content", "height")) catch { _ => 0.0 }
+    assert height - HEAD - g.row * 4.0 + GAP >= dark.bottom
+    t.tap("page/shelf/0/covers/b0")
+    t.message("page/book", "{\"Middle\":{\"book\":\"b0\"}}")
+    assert t.prop("page/top", "paddingTop") == "$TOP"
+    assert t.prop("page/bottom", "paddingBottom") == "$LOW"
+    assert TOP >= dark.top && LOW >= dark.bottom
+}

@@ -173,6 +173,8 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
     // Its size is stated, not stretched. Android may size the window after the first layout, and a stretched page would fall back to what
     // it was in that one, which is no width at all, at the next change.
     v.col("page", native.Style { width: v.env.width, height: v.env.height, background: PAPER }) { v =>
+        // The page is white in every theme, and battery saver alone turns the dark one on.
+        v.status_bar(.Dark)
         match s.shelf {
             .Some(shelf) => {
                 shelf.files(mut v)
