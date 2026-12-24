@@ -292,6 +292,16 @@ test "a book that was repaired shows its new cover, and keeps its place" {
     assert t.called("Library", "save").contains("cover.jpg?7")
 }
 
+test "choosing more files leaves the reasons for those before" {
+    let t = shelved(1)
+    t.reply("Library", 200, "[]")
+    t.tap("page/shelf/0/head/add")
+    t.reply("Library", 200, "[\"content://a/1\",\"content://a/2\"]")
+    t.reply("Library", 200, "{\"error\":\"a.cbz: This file is empty.\"}")
+    t.tap("page/shelf/0/head/add")
+    assert t.text("page/problem/all/text") == "a.cbz: This file is empty."
+}
+
 test "a book that was copied in just before a crash is found again" {
     let t = shelved(2)
     t.reply("Library", 200, "[$TWO,{\"id\":\"b1\",\"pages\":200}]")

@@ -81,7 +81,8 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             if shelf.keep(move books) { shelf.library.save(mut cmds) }
         }
         .Import => {
-            shelf.refused.clear()
+            // While files still come in, the reasons belong to them.
+            if shelf.adding.is_empty() { shelf.refused.clear() }
             shelf.picking = true
         }
         .Picked(files) => {
