@@ -57,6 +57,12 @@ class RenderLoop(private val view: TextureView, private val scene: Scene, privat
     egl = null
   }
 
+  /** The GPU was reset and has forgotten everything, so everything is made anew. The book itself knows nothing of it. */
+  private fun again() {
+    stop()
+    view.surfaceTexture?.let { start(it, view.width, view.height) }
+  }
+
   private fun next() {
     busy = true
     if (waiting || egl == null) return
@@ -77,6 +83,7 @@ class RenderLoop(private val view: TextureView, private val scene: Scene, privat
     busy = scene.draw(nanos)
     val result = egl.swap(nanos)
     if (result != EGL14.EGL_SUCCESS) Log.e("tsundoku", "eglSwapBuffers 0x%x".format(result))
+    if (result == EGL14.EGL_CONTEXT_LOST) return again()
     takeNow()
     log.drawn(nanos, System.nanoTime())
     scene.shown()
