@@ -26,6 +26,9 @@ private val PACES = listOf(Pace(), Pace(hold = 0.5), Pace(hold = 0.5, slow = 0.7
 class Reader(
   assets: AssetManager,
   private val files: File?,
+  /** Pixels per dp, and how far a finger may wander and still tap, in pixels. */
+  dp: Double,
+  slop: Double,
   private val log: FrameLog,
   /** How often the screen refreshes, in Hz. */
   private val rate: () -> Double,
@@ -33,7 +36,7 @@ class Reader(
   private val say: (String) -> Unit,
   private val home: () -> Unit,
 ) : Scene {
-  private val book = Book()
+  private val book = Book(dp, slop)
   private val painter = Painter()
   private val smooth = Smooth()
   private val pictures = Pictures(assets, wake)
@@ -64,11 +67,10 @@ class Reader(
     book.pace = PACES[value.pace]
   }
 
-  fun open(value: BookValue, slot: Slot, copy: Bitmap?, slop: Double) {
+  fun open(value: BookValue, slot: Slot, copy: Bitmap?) {
     if (book.away) return
     find(value.book)
     pictures.lend(copy)
-    book.slop = slop
     room(value.tall)
     book.open(slot, value.leaves, value.place)
     place = value.place

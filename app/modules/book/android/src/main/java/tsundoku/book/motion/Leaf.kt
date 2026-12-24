@@ -30,7 +30,7 @@ data class Paper(
   val hold: Double = 0.2,
   /** How fast a caught leaf settles under the finger, per second. */
   val give: Double = 70.0,
-  /** How far ahead a release looks, in seconds. */
+  /** How far ahead a release looks, in seconds. [Book] sets it for its screen. */
   val glide: Double = 0.3,
   /** Seconds the root takes for a whole turn after a tap or a release. */
   val settle: Double = 0.36,

@@ -21,7 +21,12 @@ sealed interface News {
 }
 
 /** A book that can be opened, leafed through and closed. It is told about time and touches and says what to draw. */
-class Book {
+class Book(
+  /** Pixels per dp. */
+  private val dp: Double,
+  /** How far a finger may wander and still tap, in pixels. */
+  private val slop: Double,
+) {
   private enum class Stage { Shelf, Opening, Open, Closing }
 
   private class Finger(val x0: Double, val y0: Double, val t0: Double) {
@@ -39,13 +44,13 @@ class Book {
   var paper = Paper()
     set(value) {
       field = value
-      leaves.t = value
+      leaves.t = here
     }
+  /** The paper on this screen. A flick is a movement of the hand, so what counts is its speed in dp, not in page widths. */
+  private val here get() = paper.copy(glide = pageWide / dp / FLICK)
   var pace = Pace()
   /** -1 for a book that reads from left to right. */
   var mirror = 1.0
-  /** How far a finger may wander and still tap, in pixels. */
-  var slop = 20.0
   val news = ArrayDeque<News>()
 
   private var stage = Stage.Shelf
@@ -93,6 +98,7 @@ class Book {
     // Whole pixels above and below as well, so that a page at rest is drawn one to one.
     pageTall = height - 2 * ((height - pageWide * tall) / 2).roundToInt()
     this.tall = pageTall.toDouble() / pageWide
+    leaves.t = here
   }
 
   // ---------- opening and closing ----------
@@ -164,7 +170,7 @@ class Book {
     stance = pace.stance(clock, clock - due, shelf, pageWide.toDouble(), high, tall, mirror)
     if (clock - due < pace.landed) return
     stage = Stage.Open
-    leaves = Leaves(total - goal, goal, paper)
+    leaves = Leaves(total - goal, goal, here)
     told = goal
     finger?.let(::pull) // it may have come down while there was no page to pull yet
     look()
@@ -420,6 +426,8 @@ class Book {
     private const val AIM = 0.005
     /** A finger may go this many slops the wrong way before it means it. */
     private const val SLIP = 2
+    /** A page let go at this speed, in dp per second, goes on for one page width. */
+    private const val FLICK = 900.0
     /** Taps further than this from the spine turn a page. */
     private const val TURN_ZONE = 0.45
   }

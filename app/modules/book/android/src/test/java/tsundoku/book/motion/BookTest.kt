@@ -13,12 +13,14 @@ private const val WIDE = 2424
 private const val HIGH = 1080
 private const val SPINE = 1212.0
 private const val PAGE = 720.0
+const val DP = 2.625
+const val SLOP = 20.0
 /** How often a screen may look for the finger, times a second. */
 private val RATES = listOf(60, 120, 240)
 
 /** A book on a Pixel 9 in landscape, driven by a clock of its own. */
 private class Desk(leaves: Int = 24, place: Int = 9, mirror: Double = 1.0, open: Boolean = true) {
-  val book = Book().also {
+  val book = Book(DP, SLOP).also {
     it.mirror = mirror
     it.room(WIDE, HIGH, 1.5)
     it.open(Slot(100.0, 100.0, 200.0, 300.0), leaves, place)
@@ -228,7 +230,7 @@ class BookTest {
 
   @Test fun closingWorksFromAnywhere() {
     for (step in 0..120) {
-      val book = Book()
+      val book = Book(DP, SLOP)
       book.room(WIDE, HIGH, 1.5)
       book.open(Slot(100.0, 100.0, 200.0, 300.0), 24, 9)
       var now = 0.0
@@ -368,7 +370,7 @@ class BookTest {
   /** Two open pages are as big as the screen lets them be, to the pixel. */
   @Test fun pagesFillTheScreen() {
     for ((width, height) in listOf(2424 to 1080, 1600 to 1200, 2388 to 1668, 1601 to 1200)) for (tall in listOf(1.29, 1.4, 1.5, 1.5385, 1.5711, 1.65)) {
-      val book = Book()
+      val book = Book(DP, SLOP)
       book.room(width, height, tall)
       val what = "${book.pageWide} x ${book.pageTall} for $tall on $width x $height"
       assertTrue(what, book.pageTall == height || book.pageWide == width / 2)
@@ -380,7 +382,7 @@ class BookTest {
   /** The pages can go missing again, for example when the app comes back from behind another one. */
   @Test fun anOpenCoverNeverShutsAgain() {
     for (lost in 0..100) {
-      val book = Book()
+      val book = Book(DP, SLOP)
       book.room(WIDE, HIGH, 1.5)
       book.open(Slot(100.0, 100.0, 200.0, 300.0), 24, 9)
       val picture = Picture()
@@ -568,6 +570,31 @@ class BookTest {
     leaves.letGo(x, 0.0)
     repeat(60) { leaves.step(0.0, FRAME) }
     assertEquals(listOf(5, 0, 5), listOf(leaves.start, leaves.air.size, leaves.end))
+  }
+
+  /** A flick is a movement of the hand. The one that turns a page on a phone turns it on a tablet too, though that page is twice as wide. */
+  @Test fun aFlickNeedsTheSameHandOnEveryScreen() {
+    class Screen(val name: String, val wide: Int, val high: Int, val dp: Double)
+    val screens = listOf(Screen("Pixel 9", 2424, 1080, 2.625), Screen("DC1", 1600, 1200, 1.0), Screen("DC1", 1600, 1200, 1.33), Screen("DC1", 1600, 1200, 1.5), Screen("iPad", 2388, 1668, 2.0))
+    for (screen in screens) for ((seconds, goes) in listOf(0.15 to true, 0.25 to true, 0.8 to false)) {
+      val book = Book(screen.dp, SLOP)
+      book.room(screen.wide, screen.high, 1.5)
+      book.open(Slot(100.0, 100.0, 200.0, 300.0), 24, 9)
+      book.advance(3.0, 3.0, true)
+      book.news.clear()
+      // 95 dp is about 15 mm. The finger is fastest as it leaves.
+      val from = screen.wide / 2 - 0.8 * book.pageWide
+      val steps = (seconds * 120).roundToInt()
+      book.down(from, 500.0, 3.0)
+      for (i in 1..steps) {
+        val now = 3 + i / 120.0
+        book.move(from + 95 * screen.dp * i * i / steps / steps, 500.0, now)
+        if (i % 2 == 0) book.advance(FRAME, now, true)
+      }
+      book.up(3 + seconds + 0.004)
+      for (i in 1..60) book.advance(FRAME, 3 + seconds + i * FRAME, true)
+      assertEquals("${screen.name} at ${screen.dp}, 15 mm in $seconds s", if (goes) listOf(News.Place(10)) else emptyList<News>(), book.news.toList())
+    }
   }
 
   /** The cover waits for these pictures. One that nobody gets to see would only keep it shut. */

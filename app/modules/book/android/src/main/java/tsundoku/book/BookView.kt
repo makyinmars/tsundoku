@@ -36,7 +36,9 @@ class BookView(context: Context, appContext: AppContext) :
   /** Some screens slow down at rest, so ask while something moves. */
   private val rate = { (display?.refreshRate ?: 60f).toDouble() }
   private val log = FrameLog(files?.let { File(it, "frames.csv") }, rate)
-  private val reader = Reader(context.assets, files, log, rate, { loop.post {} }, ::say, ::home)
+  private val dp = resources.displayMetrics.density.toDouble()
+  private val slop = ViewConfiguration.get(context).scaledTouchSlop.toDouble()
+  private val reader = Reader(context.assets, files, dp, slop, log, rate, { loop.post {} }, ::say, ::home)
   private val loop: RenderLoop = RenderLoop(texture, reader, log)
   private var asked = BookValue()
   private var finger = NONE
@@ -70,7 +72,6 @@ class BookView(context: Context, appContext: AppContext) :
 
   private fun open(value: BookValue) {
     out = true
-    val slop = ViewConfiguration.get(context).scaledTouchSlop.toDouble()
     val found = ReactFindViewUtil.findView(rootView, "cover-${value.book}")
     cover = found
     val slot = if (found == null) Slot(width * 0.45, height * 0.4, width * 0.1, width * 0.15) else {
@@ -78,7 +79,7 @@ class BookView(context: Context, appContext: AppContext) :
       Slot((its[0] - mine[0]).toDouble(), (its[1] - mine[1]).toDouble(), found.width.toDouble(), found.height.toDouble())
     }
     val copy = found?.let(::copy)
-    loop.post { reader.open(value, slot, copy, slop) }
+    loop.post { reader.open(value, slot, copy) }
   }
 
   /** The cover exactly as the shelf shows it, so that nobody can see one take the other's place. */

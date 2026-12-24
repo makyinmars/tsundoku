@@ -21,7 +21,7 @@ class ReferenceTest {
     .filter { !it.startsWith("#") }.map { it.split("\t") }
     .map { Row(it[0], it[1].toDouble(), it.drop(2).map(String::toDouble)) }
 
-  private val book = Book().also {
+  private val book = Book(DP, SLOP).also {
     it.room(WIDE, HIGH, TALL)
     it.open(SLOT, 24, 9)
   }
