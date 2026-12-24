@@ -7,11 +7,16 @@ import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 import android.view.MotionEvent
 import android.view.TextureView
 import android.view.View
 import android.view.ViewConfiguration
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -24,39 +29,42 @@ import expo.modules.kotlin.AppContext
 import expo.modules.kotlin.viewevent.EventDispatcher
 import expo.modules.kotlin.views.ExpoView
 import tsundoku.book.files.Library
-import tsundoku.book.files.Volume
 import tsundoku.book.motion.Book
+import tsundoku.book.motion.News
 import tsundoku.book.motion.Slot
 import java.io.File
 import java.util.concurrent.Executors
 
-/** Lies over the shelf. Lets touches through until a book is out, then owns them all. */
+/** Lies over the shelf. Lets touches through until a book is out, then owns them all. Everything here runs on the UI thread. */
 class BookView(context: Context, appContext: AppContext) :
   ExpoView(context, appContext), TextureView.SurfaceTextureListener, ReactPointerEventsView {
   private val onMessage by EventDispatcher<Map<String, Any>>()
   private val texture = TextureView(context)
-  private val files = context.getExternalFilesDir(null)
+  private val ui = Handler(Looper.getMainLooper())
   /** Some screens slow down at rest, so ask while something moves. */
   private val rate = { (display?.refreshRate ?: 60f).toDouble() }
-  private val log = FrameLog(files?.let { File(it, "frames.csv") }, rate)
-  private val dp = resources.displayMetrics.density.toDouble()
-  private val slop = ViewConfiguration.get(context).scaledTouchSlop.toDouble()
-  private val reader = Reader(dp, slop, log, rate, { loop.post {} }, ::say, ::home)
+  private val log = FrameLog(context.getExternalFilesDir(null)?.let { File(it, "frames.csv") }, rate)
+  private val reader = Reader(
+    resources.displayMetrics.density.toDouble(), ViewConfiguration.get(context).scaledTouchSlop.toDouble(), log, rate, { loop.wake() }, ::heard,
+  )
   private val loop: RenderLoop = RenderLoop(texture, reader, log)
-  private var asked = BookValue()
+  private val desk = Desk()
   private var finger = NONE
 
-  /** The shelf's own picture of the open book. It is hidden while the copy of it is out. */
+  /** The shelf's own picture of the book that is out. It hides as soon as the book itself is on the screen. */
   private var cover: View? = null
 
-  /** A book is out of its slot, from the tap on its cover until it is back. */
-  private var out = false
+  private val back = object : OnBackPressedCallback(false) {
+    override fun handleOnBackPressed() = go(desk.back())
+  }
 
-  /** A book is open with no menus over it, so the whole screen belongs to it. */
-  private val reading get() = asked.book != "" && !asked.menus
+  /** Nobody has touched the book for a long time, so the screen may go dark as it does anywhere else. */
+  private val asleep = Runnable { keepScreenOn = false }
+
+  private var gone = false
 
   // React Native looks for a touched view by position alone, so a view with no book has to step aside.
-  override val pointerEvents get() = if (out) PointerEvents.AUTO else PointerEvents.NONE
+  override val pointerEvents get() = if (desk.takesInput) PointerEvents.AUTO else PointerEvents.NONE
 
   init {
     texture.isOpaque = false
@@ -64,44 +72,73 @@ class BookView(context: Context, appContext: AppContext) :
     addView(texture, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
   }
 
-  fun show(value: BookValue) {
-    val before = asked
-    val was = reading
-    asked = value
-    if (reading != was) edges()
-    loop.post { reader.tune(value) }
-    if (value.book != before.book) if (value.book != "") fetch(value) else loop.post { reader.close() }
+  // ---------- what the desk hears ----------
+
+  fun show(wish: Wish?) = go(desk.show(wish))
+
+  /** Whether anybody is to see a motion now. The setting is the one that "Remove animations" changes, which takes the focus from this window. */
+  private fun look() {
+    val calm = Settings.Global.getFloat(context.contentResolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f) == 0f
+    reader.calm = calm
+    go(desk.still(calm || !loop.runs))
+  }
+
+  private fun heard(news: News) = when (news) {
+    News.Opened -> {}
+    is News.Place -> go(desk.went(news.leaf))
+    News.Middle -> go(desk.middle())
+    News.Home -> {
+      uncover()
+      postOnAnimation { go(desk.home()) } // one frame later, so the two covers never leave a gap
+    }
+  }
+
+  // ---------- what the desk wants ----------
+
+  private fun go(acts: List<Act>) {
+    for (act in acts) when (act) {
+      is Act.Read -> read(act.book)
+      Act.Lift -> {
+        cover = find()
+        reader.lift(desk.out as Out.Open, slot(), cover?.let(::copy))
+      }
+      Act.Lie -> reader.lie(desk.out as Out.Open)
+      Act.Fold -> {
+        val now = find()
+        if (now !== cover) uncover() // the shelf has made it anew
+        cover = now
+        reader.fold(slot())
+      }
+      Act.Away -> {
+        uncover()
+        reader.away()
+      }
+      is Act.Say -> onMessage(mapOf("data" to act.word.text))
+    }
+    if (acts.isNotEmpty()) loop.wake()
+    back.isEnabled = desk.takesInput
+    bare = desk.hidesBars
+    awake()
   }
 
   /** Reads the book's list of pages off the UI thread. The cover stays where it is until then. */
-  private fun fetch(value: BookValue) {
-    out = true
-    disk.execute {
-      val volume = try {
-        Library.of(context).open(value.book)
-      } catch (e: Exception) { // its files are gone or damaged
-        Log.w("tsundoku", "The book can't be opened", e)
-        null
-      }
-      post {
-        // Back can come before the book does.
-        if (volume != null && asked.book == value.book) return@post open(volume, value)
-        volume?.close()
-        out = false
-        say(if (volume == null) """{"Failed":{"why":"This book's file is missing or damaged. Add it again."}}""" else closed(value.page))
-      }
+  private fun read(book: String) = disk.execute {
+    val pages = Library.of(context).open(book)
+    ui.post {
+      val acts = if (gone) emptyList() else desk.read(book, pages.wide)
+      if (acts.isEmpty()) return@post pages.close()
+      reader.take(pages)
+      go(acts)
     }
   }
 
-  private fun open(volume: Volume, value: BookValue) {
-    val found = ReactFindViewUtil.findView(rootView, "cover-${value.book}")
-    cover = found
-    val slot = if (found == null) Slot(width * 0.45, height * 0.4, width * 0.1, width * 0.15) else {
-      val (mine, its) = IntArray(2).also(::getLocationInWindow) to IntArray(2).also(found::getLocationInWindow)
-      Slot((its[0] - mine[0]).toDouble(), (its[1] - mine[1]).toDouble(), found.width.toDouble(), found.height.toDouble())
-    }
-    val copy = found?.let(::copy)
-    loop.post { reader.open(volume, value.page, slot, copy) }
+  private fun find(): View? = ReactFindViewUtil.findView(rootView, "cover-${desk.out!!.book}")?.takeIf { it.width > 0 }
+
+  /** Where the cover is now. The middle has to do if the shelf doesn't have it. */
+  private fun slot(): Slot {
+    val cover = cover ?: return Slot(width * 0.45, height * 0.4, width * 0.1, width * 0.15)
+    val (mine, its) = IntArray(2).also(::getLocationInWindow) to IntArray(2).also(cover::getLocationInWindow)
+    return Slot((its[0] - mine[0]).toDouble(), (its[1] - mine[1]).toDouble(), cover.width.toDouble(), cover.height.toDouble())
   }
 
   /** The cover exactly as the shelf shows it, so that nobody can see one take the other's place. */
@@ -112,40 +149,42 @@ class BookView(context: Context, appContext: AppContext) :
     null
   }
 
-  /** The picture that just reached the screen has the copy in it, so the cover may go. */
-  override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
-    if (reader.copied && out) cover?.alpha = 0f
-  }
-
-  /** The copy lies on its slot. The cover comes back first, and one frame later the copy goes. */
-  private fun home() {
-    out = false
+  private fun uncover() {
     cover?.alpha = 1f
     cover = null
-    postOnAnimation {
-      loop.post { reader.putAway() }
-      say(closed(reader.page))
-    }
   }
 
-  private fun closed(page: Int) = """{"Closed":{"page":$page}}"""
-
-  private fun say(what: String) = onMessage(mapOf("data" to what))
+  /** The picture that just reached the screen has the book in it, so the cover may go. */
+  override fun onSurfaceTextureUpdated(texture: SurfaceTexture) {
+    if (reader.seen) cover?.alpha = 0f
+  }
 
   fun quit() {
+    gone = true
+    ui.removeCallbacks(asleep)
     reader.quit()
     loop.stop()
   }
+
+  // ---------- the window ----------
+
+  /** Android's bars are away, and the whole screen belongs to the book. */
+  private var bare = false
+    set(value) {
+      if (field == value) return
+      field = value
+      edges()
+    }
 
   /**
    * While reading, a swipe from the side turns a page. Both halves are needed: with the bars hidden this way Android
    * stops listening for the back swipe, and the excluded area keeps a side swipe from calling the bars back.
    */
   private fun edges() {
-    ViewCompat.setSystemGestureExclusionRects(this, if (reading) listOf(Rect(0, 0, width, height)) else emptyList())
+    ViewCompat.setSystemGestureExclusionRects(this, if (bare) listOf(Rect(0, 0, width, height)) else emptyList())
     val window = appContext.currentActivity?.window ?: return
     val bars = WindowCompat.getInsetsController(window, window.decorView)
-    if (reading) {
+    if (bare) {
       bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
       bars.hide(WindowInsetsCompat.Type.systemBars())
     } else {
@@ -153,21 +192,49 @@ class BookView(context: Context, appContext: AppContext) :
     }
   }
 
+  private fun awake() {
+    ui.removeCallbacks(asleep)
+    keepScreenOn = desk.takesInput
+    if (keepScreenOn) ui.postDelayed(asleep, LONG)
+  }
+
   override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) {
     super.onLayout(changed, l, t, r, b)
-    if (changed && reading) edges()
+    if (changed && bare) edges()
   }
 
   override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
     super.onWindowFocusChanged(hasWindowFocus)
-    if (hasWindowFocus && reading) edges() // the bars can come back while another window is in front
+    if (!hasWindowFocus) return
+    look()
+    if (bare) edges() // the bars can come back while another window is in front
+  }
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    (appContext.currentActivity as? ComponentActivity)?.onBackPressedDispatcher?.addCallback(back)
   }
 
   override fun onDetachedFromWindow() {
-    asked = BookValue()
-    edges()
+    back.remove()
+    bare = false
     super.onDetachedFromWindow()
   }
+
+  override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+    loop.start(texture, width, height)
+    look()
+  }
+
+  override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = loop.start(texture, width, height)
+
+  override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+    loop.stop()
+    look()
+    return true
+  }
+
+  // ---------- touches ----------
 
   override fun onInterceptTouchEvent(event: MotionEvent) = true
 
@@ -175,7 +242,7 @@ class BookView(context: Context, appContext: AppContext) :
   override fun onTouchEvent(event: MotionEvent): Boolean {
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {
-        if (!out) return false.also { reader.tapped = event.eventTime }
+        if (!desk.takesInput) return false.also { reader.tapped = event.eventTime }
         NativeGestureUtil.notifyNativeGestureStarted(this, event)
         requestUnbufferedDispatch(event) // every sample as it comes; Android forgets this when the finger lifts
         grab(event, 0)
@@ -195,6 +262,7 @@ class BookView(context: Context, appContext: AppContext) :
     finger = event.getPointerId(i)
     val (x, y) = event.getX(i).toDouble() to event.getY(i).toDouble()
     val time = event.eventTime / 1000.0
+    awake()
     touch { down(x, y, time) }
   }
 
@@ -220,19 +288,15 @@ class BookView(context: Context, appContext: AppContext) :
     touch { if (lost) cancel(time) else up(time) }
   }
 
-  private fun touch(change: Book.() -> Unit) = loop.post { reader.touch(change) }
-
-  override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) = loop.start(texture, width, height)
-
-  override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) = loop.start(texture, width, height)
-
-  override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
-    loop.stop()
-    return true
+  private fun touch(change: Book.() -> Unit) {
+    reader.touch(change)
+    loop.wake()
   }
 
   private companion object {
     const val NONE = -1
+    /** Longer than anybody looks at two pages, in milliseconds. */
+    const val LONG = 10 * 60_000L
     val disk = Executors.newSingleThreadExecutor()
   }
 }

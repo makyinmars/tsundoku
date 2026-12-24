@@ -2,8 +2,6 @@ package tsundoku.book
 
 import android.graphics.SurfaceTexture
 import android.opengl.EGL14
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import android.view.Choreographer
 import android.view.TextureView
@@ -25,12 +23,14 @@ interface Scene {
  * reaches the screen with that thread's window draw and no other way: a second clock races it and loses pictures.
  */
 class RenderLoop(private val view: TextureView, private val scene: Scene, private val log: FrameLog) : Choreographer.FrameCallback {
-  private val ui = Handler(Looper.getMainLooper())
   private val choreographer = Choreographer.getInstance()
   private var egl: Egl? = null
   private var waiting = false
   /** The next refresh has something to draw. */
   private var busy = false
+
+  /** There is a surface to draw on. */
+  val runs get() = egl != null
 
   /** For a new surface, and for the same one at a new size. */
   fun start(texture: SurfaceTexture, width: Int, height: Int) {
@@ -38,17 +38,15 @@ class RenderLoop(private val view: TextureView, private val scene: Scene, privat
     (egl ?: Egl(samples = 4).also { egl = it }).attach(texture)
     if (fresh) scene.created()
     scene.resized(width, height)
-    next()
+    wake()
   }
 
-  /** Changes the scene, then draws it. Any thread may call. */
-  fun post(change: () -> Unit) {
-    if (Looper.myLooper() != ui.looper) {
-      ui.post { post(change) }
-      return
-    }
-    change()
-    next()
+  /** The scene has changed, so the next refresh has something to draw. */
+  fun wake() {
+    busy = true
+    if (waiting || egl == null) return
+    waiting = true
+    choreographer.postFrameCallback(this)
   }
 
   fun stop() {
@@ -61,13 +59,6 @@ class RenderLoop(private val view: TextureView, private val scene: Scene, privat
   private fun again() {
     stop()
     view.surfaceTexture?.let { start(it, view.width, view.height) }
-  }
-
-  private fun next() {
-    busy = true
-    if (waiting || egl == null) return
-    waiting = true
-    choreographer.postFrameCallback(this)
   }
 
   private fun rest() {

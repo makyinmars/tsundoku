@@ -14,6 +14,7 @@ import kotlin.math.sin
 /** What the outside hears. Only finished things, never frames. */
 sealed interface News {
   data object Opened : News
+  /** Once every page in the air is down, this many leaves will have turned. */
   data class Place(val leaf: Int) : News
   data object Middle : News
   /** The cover is back over its slot. */
@@ -27,7 +28,8 @@ class Book(
   /** How far a finger may wander and still tap, in pixels. */
   private val slop: Double,
 ) {
-  private enum class Stage { Shelf, Opening, Open, Closing }
+  /** Waiting is the shelf too: a book that is to lie open without a motion, as soon as its pages are there. */
+  private enum class Stage { Shelf, Waiting, Opening, Open, Closing }
 
   private class Finger(val x0: Double, val y0: Double, val t0: Double) {
     val path = Track().also { it.add(t0, x0) }
@@ -53,7 +55,7 @@ class Book(
   var mirror = 1.0
   /** A page is printed on the inside of the cover, so the paper there has to be as big as a page. */
   var printed = false
-  /** Reduce motion: pages change at once, and so do books, as soon as their pages are there. */
+  /** Reduce motion: no page follows the finger, and a tap or a swipe changes it at once. */
   var calm = false
   val news = ArrayDeque<News>()
 
@@ -88,7 +90,8 @@ class Book(
 
   /** The cover is about as big as it is on the shelf. */
   val small get() = stage != Stage.Open && stance.size * BOARD < slot.wide * 1.1
-  val away get() = stage != Stage.Shelf
+  /** It is drawn, so the shelf's own cover has to hide. */
+  val out get() = stage != Stage.Shelf && stage != Stage.Waiting
   /** How big a page is on screen while reading, in whole pixels. */
   var pageWide = 1
     private set
@@ -107,36 +110,58 @@ class Book(
 
   // ---------- opening and closing ----------
 
+  /** Takes the book out of its [slot] and opens it at [place]. */
   fun open(slot: Slot, leaves: Int, place: Int) {
-    if (stage != Stage.Shelf) return
+    prepare(leaves, place, Pace.LEAVES)
     this.slot = slot
-    total = leaves
-    goal = place
-    first = place - min(if (calm) 1 else Pace.LEAVES, place)
     stage = Stage.Opening
     clock = 0.0
     due = pace.hold
-    finger = null
     riffle()
     stance = shelf
   }
 
-  fun close() {
-    if (stage != Stage.Opening && stage != Stage.Open) return
-    // A page in the air was turned. Say so now, because nothing lands once the book closes.
-    if (stage == Stage.Open) tell(leaves.end + leaves.air.count { it.flight.to == PI })
+  /**
+   * Lays the book open at [place], without a motion. An open one changes at once. Any other lies there as soon as its pages have come:
+   * sooner it would show blank paper.
+   */
+  fun lay(leaves: Int, place: Int) {
+    prepare(leaves, place, 1)
+    if (stage != Stage.Open) {
+      stage = Stage.Waiting
+      return
+    }
+    lie(place)
+    look()
+  }
+
+  /** Folds the book, from however it is, into its [slot]. */
+  fun close(slot: Slot) {
+    if (!out) { // nobody has seen it leave
+      putAway()
+      news.add(News.Home)
+      return
+    }
+    this.slot = slot
     // Flat paper looks the same from everywhere, so the perspective can go before the cover folds over.
     from = if (stage == Stage.Open && air.isEmpty()) stance.copy(near = 0.0, eyeX = 0.0, eyeY = 0.0, shade = 0.0) else stance
     coverFrom = cover
     finger = null
     stage = Stage.Closing
-    clock = if (calm) 10.0 else 0.0
-    if (calm) advanceClosing(0.0)
+    clock = 0.0
   }
 
-  /** The shelf shows its own cover again, so this one can go. */
+  /** Back to the shelf at once. */
   fun putAway() {
-    if (home) stage = Stage.Shelf
+    finger = null
+    stage = Stage.Shelf
+  }
+
+  private fun prepare(leaves: Int, place: Int, riffled: Int) {
+    finger = null
+    total = leaves
+    goal = place
+    first = place - min(riffled, place)
   }
 
   private val home get() = stage == Stage.Closing && pace.left(clock) * wide < 1
@@ -168,10 +193,6 @@ class Book(
   }
 
   private fun advanceOpening(dt: Double, ready: Boolean) {
-    if (calm) {
-      if (ready) landed()
-      return
-    }
     val shut = clock <= due
     clock += dt
     if (shut && !ready) due = max(due, clock)
@@ -189,19 +210,13 @@ class Book(
     news.add(News.Opened)
   }
 
-  /** Lays the paper of an open book anew, because the direction or the pairs have changed. Nothing moves. */
-  fun lay(leaves: Int, place: Int) {
-    if (stage != Stage.Open) return
-    finger = null
-    total = leaves
-    lie(place)
-    look()
-  }
-
   private fun lie(place: Int) {
-    leaves = Leaves(max(0, total - place - 1), place, here) // the last leaf lies on the back cover and stays
+    leaves = lying(place)
     told = place
   }
+
+  /** The last leaf lies on the back cover and stays. */
+  private fun lying(place: Int) = Leaves(max(0, total - place - 1), place, here)
 
   private fun advanceClosing(dt: Double) {
     clock += dt
@@ -274,7 +289,15 @@ class Book(
   private fun letGo(time: Double, lost: Boolean) {
     val f = finger ?: return
     finger = null
-    if (stage == Stage.Opening) return
+    if (stage != Stage.Open) return
+    leave(f, time, lost)
+    // The page is turned now, and not when it has landed. Android may end the app in between.
+    val place = leaves.end + leaves.air.count { it.flight.to == PI }
+    if (place != told) news.add(News.Place(place))
+    told = place
+  }
+
+  private fun leave(f: Finger, time: Double, lost: Boolean) {
     if (calm && f.moved) {
       val dx = (f.path.last - f.x0) * mirror
       if (!lost && abs(dx) > slop) turn(if (dx > 0) 1 else -1)
@@ -296,23 +319,13 @@ class Book(
 
   private fun turn(way: Int) {
     if (!calm) return leaves.turn(way.toDouble(), paper.settle)
-    val place = (leaves.end + way).coerceIn(0, leaves.end + leaves.start)
-    if (place == leaves.end) return
-    lie(place)
+    leaves = lying((leaves.end + way).coerceIn(0, leaves.end + leaves.start))
     look()
-    news.add(News.Place(place))
   }
 
   private fun advanceReading(dt: Double, now: Double) {
     if (dt > 0) leaves.step(finger?.let { leafX(it.path.at(now - AIM)) } ?: 0.0, dt)
     look()
-    if (air.isEmpty()) tell(turned)
-  }
-
-  private fun tell(place: Int) {
-    if (place == told) return
-    told = place
-    news.add(News.Place(place))
   }
 
   private fun look() {
@@ -328,12 +341,13 @@ class Book(
   fun advance(dt: Double, now: Double, ready: Boolean): Boolean {
     when (stage) {
       Stage.Shelf -> {}
+      Stage.Waiting -> if (ready) landed()
       Stage.Opening -> advanceOpening(dt, ready)
       Stage.Open -> advanceReading(dt, now)
       Stage.Closing -> if (!home) advanceClosing(dt)
     }
     return when (stage) {
-      Stage.Shelf -> false
+      Stage.Shelf, Stage.Waiting -> false // the next page that comes wakes the book
       Stage.Opening -> true
       // A page held still is a still picture. The next touch wakes the book.
       Stage.Open -> air.isNotEmpty() && !(leaves.still && finger?.path?.rests(now - AIM) == true)
@@ -345,7 +359,7 @@ class Book(
 
   /** What the opening shows, in the order it comes into view. It waits for these, so nothing else belongs here. */
   fun urgent(): List<Face> =
-    if (stage != Stage.Opening) emptyList() else listOf(Face.Cover, Face.Inside) + (2 * first + 1..min(2 * goal + 1, 2 * total)).map { Face.Page(it) }
+    if (stage != Stage.Opening && stage != Stage.Waiting) emptyList() else listOf(Face.Cover, Face.Inside) + (2 * first + 1..min(2 * goal + 1, 2 * total)).map { Face.Page(it) }
 
   /** The faces that are or soon will be on screen, most urgent first. */
   fun faces(): List<Face> {
@@ -359,18 +373,19 @@ class Book(
         out.add(Face.Page(2 * n))
       }
     }
-    val last = if (stage == Stage.Opening) goal + 1 else turned + air.size + 1
-    for (n in turned..last) leaf(n)
+    val near = if (stage == Stage.Waiting) goal else turned
+    val last = (if (stage == Stage.Opening || stage == Stage.Waiting) goal else turned + air.size) + 1
+    for (n in near..last) leaf(n)
     for (step in 1..3) {
       leaf(last + step)
-      leaf(turned - step)
+      leaf(near - step)
     }
     return out.toList()
   }
 
   fun draw(picture: Picture) {
     picture.clear()
-    if (stage == Stage.Shelf) return
+    if (!out) return
     val s = stance
     // The black beside pages that don't fill the screen comes last and goes first.
     picture.dim = (1 - (1 - s.dim) * (1 - s.alone.pow(8))).toFloat()

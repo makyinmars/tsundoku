@@ -7,7 +7,7 @@ import tsundoku.book.files.spreadOf
 import tsundoku.book.motion.Face
 
 /** Which page and which part of it each face of the paper shows. */
-class Layout(private val wide: List<Boolean>, private val rightToLeft: Boolean, shift: Boolean) {
+data class Layout(private val wide: List<Boolean>, val rightToLeft: Boolean, private val shift: Boolean) {
   private val sides = sides(wide, shift)
 
   /** Leaves after the cover. The last one has a front and nothing behind it, so it must not turn. */
@@ -29,7 +29,7 @@ class Layout(private val wide: List<Boolean>, private val rightToLeft: Boolean, 
     else -> 0.5f to 0.5f
   }
 
-  /** How many leaves have turned when a page is on show, and the page to remember for that. */
+  /** How many leaves have turned when a page is on show, and the page to remember for that. A book with nothing but a cover has just that. */
   fun turned(page: Int) = maxOf(0, spreadOf(sides, page) - 1)
-  fun page(turned: Int) = pageAt(sides, turned + 1)
+  fun page(turned: Int) = if (leaves == 0) 0 else pageAt(sides, turned + 1)
 }

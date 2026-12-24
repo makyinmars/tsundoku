@@ -11,8 +11,8 @@ import android.os.Looper
 import android.util.Log
 import tsundoku.book.Egl
 import tsundoku.book.files.PageLoader
+import tsundoku.book.files.Pages
 import tsundoku.book.files.Pixels
-import tsundoku.book.files.Volume
 import tsundoku.book.files.Want
 import kotlin.math.max
 import kotlin.math.min
@@ -62,13 +62,13 @@ class Pictures(private val arrived: () -> Unit) {
   }
 
   /** Another book, another page size, or no book: everything starts over. */
-  fun show(volume: Volume?, width: Int, height: Int) {
+  fun show(pages: Pages?, width: Int, height: Int) {
     loader?.close()
     textures.values.forEach(::delete)
     textures.clear()
     val made = ++round
-    loader = volume?.let { book ->
-      PageLoader(2, { book.page(it.page, width, height, it.quick) }, { want, pixels -> gpu.post { upload(want.page, pixels, made) } })
+    loader = pages?.let {
+      PageLoader(2, { want -> it.page(want.page, width, height, want.quick) }, { want, pixels -> gpu.post { upload(want.page, pixels, made) } })
     }
   }
 

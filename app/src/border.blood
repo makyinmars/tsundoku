@@ -1,0 +1,90 @@
+namespace app
+
+// Everything that crosses between Blood and native code. Text is made and read here and nowhere else.
+
+// ---------- the book view ----------
+//
+// Blood says which book lies open and how its reader has it. The view says where the reader is. Neither says that a book opens, closes or
+// fails: the view gets from any value to any other by itself. Its half is modules/book/android/src/main/java/tsundoku/book/Desk.kt.
+
+/// The book that lies open. With none the text is `{}`.
+@derive(std.Json)
+struct Shown {
+    book: str
+    /// Where the book opens. Later it only counts with a new `go`, because the view's own word is newer.
+    page: u32
+    go: u32
+    rtl: bool
+    shift: bool
+    menus: bool
+}
+
+/// What the view says. Every message names its book, so it is right whenever it arrives.
+@derive(Eq, std.Json)
+pub enum Said {
+    /// The reader is at this page now: a book opened there, a finger let go, or Blood moved the page. It is said before the paper lies
+    /// still, because Android may end the app at any moment.
+    At { book: str, page: u32 }
+    /// A tap in the middle.
+    Middle { book: str }
+    /// Android's Back.
+    Back { book: str }
+}
+
+pub fn State.shown(s: State) -> str {
+    let .Some(shelf) = s.shelf else { return "{}" }
+    let .Some(open) = shelf.open else { return "{}" }
+    let .Some(at) = shelf.library.at(open) else { return "{}" }
+    let b = shelf.library.books[at]
+    std.json.encode(Shown { book: b.id, page: b.page, go: shelf.go, rtl: b.rtl, shift: b.shift, menus: shelf.menus })
+}
+
+pub fn heard(text: str) -> Msg { .Said(std.json.decode<Said>(text) catch { e => return .Strange("$text, $e") }) }
+
+// ---------- the module Library ----------
+//
+//     load()               {"root": what the cover paths start from, "library": the file's text, "" only when there is no file yet}
+//     save(text)           replaces the file in one step, no answer
+//     pick()               ["content://…"], [] when nothing was chosen
+//     add(address, width)  a Book, or {"error": a sentence for the reader}. The cover gets this width, in pixels
+//     list()               [Book] for every book on the disk
+//     remove(id)           deletes the app's own copy
+
+@derive(std.Json)
+struct Disk {
+    root: str
+    library: str
+}
+
+@derive(std.Json)
+struct Refusal { error: str = "" }
+
+pub fn loaded(r: native.Reply) -> Msg {
+    if !r.ok { return .Loaded(.Err("The library could not be read. ${r.body}")) }
+    let disk = std.json.decode<Disk>(r.body) catch { e => return .Loaded(.Err("The library could not be read. $e")) }
+    if disk.library == "" { return .Loaded(.Ok(Shelf { root: disk.root })) }
+    let library = std.json.decode<Library>(disk.library) catch { e => return .Loaded(.Err("The library file is damaged. $e")) }
+    .Loaded(.Ok(Shelf { root: disk.root, library }))
+}
+
+pub fn picked(r: native.Reply) -> Msg {
+    if !r.ok { return .Picked(.Err("No files could be chosen. ${r.body}")) }
+    .Picked(.Ok(std.json.decode<Vec<str>>(r.body) catch { e => return .Picked(.Err("The list of files could not be read. $e")) }))
+}
+
+pub fn added(r: native.Reply) -> Msg {
+    if !r.ok { return .Added(.Err("A file could not be added. ${r.body}")) }
+    let refusal = std.json.decode<Refusal>(r.body) ?? Refusal {}
+    if refusal.error != "" { return .Added(.Err(refusal.error.clone())) }
+    .Added(.Ok(std.json.decode<Book>(r.body) catch { e => return .Added(.Err("The answer for a file could not be read. $e")) }))
+}
+
+pub fn found(r: native.Reply) -> Msg {
+    if !r.ok { return .Found([]) }
+    .Found(std.json.decode<Vec<Book>>(r.body) catch { e => return .Strange("${r.body}, $e") })
+}
+
+/// Saves everything that lasts. It takes a library, and only a good load makes one.
+pub fn Library.save(l: Library, mut cmds: native.Cmds<Msg>) { cmds.call("Library", "save", "[${native.quoted(std.json.encode(l))}]") }
+
+pub fn erase(id: str, mut cmds: native.Cmds<Msg>) { cmds.call("Library", "remove", "[${native.quoted(id)}]") }

@@ -1,11 +1,12 @@
 package tsundoku.book.motion
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 
-/** Reduce motion: every frame shows a book that lies still, on the shelf or open. */
+/** Reduce motion: every frame shows a book that lies still, and none is ever followed by another. */
 class CalmTest {
   private val picture = Picture()
   private var now = 0.0
@@ -16,14 +17,13 @@ class CalmTest {
     book.calm = true
     book.mirror = mirror
     book.room(1600, 1200, 1.5)
-    book.open(Slot(160.0, 360.0, 204.0, 306.0), 24, place)
+    book.lay(24, place)
     frame(ready)
   }
 
   private fun frame(ready: Boolean = true) {
     now += 1 / 60.0
-    val waits = book.advance(1 / 60.0, now, ready)
-    assertEquals("it asks for more frames only while it waits for pages", !ready, waits)
+    assertFalse("it asks for another frame", book.advance(1 / 60.0, now, ready))
     book.draw(picture)
     for (i in 0 until picture.sheets) for (a in picture.sheet(i).pose) assertTrue("a sheet stands at $a", a == 0f || a == PI.toFloat())
   }
@@ -59,23 +59,24 @@ class CalmTest {
       swipe(x(1300.0), x(1200.0))
       swipe(x(700.0), x(705.0))
       assertEquals(listOf(News.Place(10), News.Place(9), News.Middle, News.Place(10), News.Place(9), News.Middle), news())
-      book.close()
-      frame()
-      assertEquals(listOf<News>(News.Home), news())
       book.putAway()
-      assertTrue(!book.away)
+      frame()
+      assertEquals(0, picture.sheets)
+      assertEquals(emptyList<News>(), news())
     }
   }
 
-  /** Opened any sooner, the book would show blank paper. */
+  /** Any sooner, the book would show blank paper. */
   @Test fun theShelfStaysUntilThePagesAreThere() {
     start(9, ready = false)
     repeat(20) { frame(ready = false) }
     assertEquals(emptyList<News>(), news())
-    assertEquals(0f, picture.dim, 1e-6f)
-    assertTrue(book.urgent().containsAll(listOf(Face.Page(18), Face.Page(19))))
+    assertFalse(book.out)
+    assertEquals(0, picture.sheets)
+    assertEquals(listOf(Face.Cover, Face.Inside, Face.Page(17), Face.Page(18), Face.Page(19)), book.urgent())
     frame()
     assertEquals(listOf<News>(News.Opened), news())
+    assertTrue(book.out)
     assertTrue(picture.dim > 0.9f)
   }
 
@@ -83,20 +84,9 @@ class CalmTest {
     start(0)
     tap(1540.0)
     assertEquals(listOf<News>(News.Opened), news())
-    start(24)
+    start(23)
     news()
     tap(60.0)
     assertEquals(emptyList<News>(), news())
-  }
-
-  @Test fun theBookIsHomeOnItsSlot() {
-    start(9)
-    book.close()
-    frame()
-    val m = picture.camera
-    // The hinge of a closed right-to-left book is the right edge of its slot.
-    assertEquals(364.0, (m[12] / m[15] + 1) * 1600 / 2.0, 0.01)
-    assertEquals(513.0, (1 - m[13] / m[15]) * 1200 / 2.0, 0.01)
-    assertEquals(0f, picture.dim, 1e-6f)
   }
 }

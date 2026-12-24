@@ -2,48 +2,43 @@ namespace app
 
 /// A Pixel 9 on its side.
 const LAND: native.Env = native.Env { platform: .Android, width: 923.0, height: 411.0, scale: 2.625, top: 24.0, bottom: 24.0, left: 52.0, right: 0.0, os: 36 }
+const ROOT: str = "file:///data/books/"
 
-priv fn disk(library: str) -> str { std.json.encode(Disk { root: "file:///data/books/", library: library.clone() }) }
+fn disk(library: str) -> str { std.json.encode(Disk { root: ROOT, library: library.clone() }) }
 
-priv fn start() -> native.Test<State, Msg> { native.Test.open_in<State, Msg>(State {}, LAND, draw, on) }
+fn start() -> native.Test<State, Msg> { native.Test.open_in<State, Msg>(State {}, LAND, draw, on) }
 
-/// The app with some books on its shelf.
-priv fn shelved(n: u32) -> native.Test<State, Msg> {
-    let l = Library {}
-    for i in 0..n { l.books.push(Book { id: "b$i", title: "Book $i", cover: "b$i/cover.jpg", pages: 40, page: 6 }) }
+/// The app with some books on its shelf. Each has 28 pages more than the one before, and is read up to the last ones of that.
+fn shelved(n: u32) -> native.Test<State, Msg> {
+    let l = Library { books: [] }
+    for i in 0..n { l.books.push(Book { id: "b$i", title: "Book $i", cover: "b$i/cover.jpg", pages: 200, page: i * 28 }) }
     let t = start()
     t.reply("Library", 200, disk(std.json.encode(l)))
     t
 }
 
-priv fn shown(t: native.Test<State, Msg>) -> Showing { std.json.decode<Showing>(t.prop("page/book", "value")) catch { _ => Showing { book: "BAD" } } }
+/// What the book view is told.
+fn shown(t: native.Test<State, Msg>) -> str { t.prop("page/book", "value") }
 
-test "nothing is saved before the library was read" {
+fn shelf_of(t: native.Test<State, Msg>) -> Shelf {
+    let .Some(shelf) = t.app.state.shelf else { return Shelf { root: "NO SHELF" } }
+    shelf.clone()
+}
+
+fn book(t: native.Test<State, Msg>, at: u64) -> Book { shelf_of(t).library.books[at].clone() }
+
+test "nothing is there before the library was read" {
     let t = start()
     assert t.called("Library", "load") == "[]"
+    assert !t.has("page/shelf")
     t.reply("Library", 500, "disk")
-    assert !t.app.state.ready
-    assert !t.has("page/shelf/0/head/add")
-    assert t.called("Library", "save") == ""
+    assert t.text("page/problem/text") == "The library could not be read. disk"
+    assert !t.has("page/shelf")
     t.tap("page/problem/again")
+    assert !t.has("page/problem")
     t.reply("Library", 200, disk(""))
-    assert t.app.state.ready
     assert t.text("page/nothing/empty") == "No books yet"
-}
-
-test "a damaged library is reported and never overwritten" {
-    let t = start()
-    t.reply("Library", 200, disk("{\"version\":1,\"books\":[{\"id\":\"a\",\"ti"))
-    assert !t.app.state.ready
-    assert t.app.state.problem.starts_with("The library file is damaged")
     assert t.called("Library", "save") == ""
-}
-
-test "an older file without the new fields still opens" {
-    let t = start()
-    t.reply("Library", 200, disk("{\"books\":[{\"id\":\"a\",\"gone\":true}]}"))
-    assert t.app.state.ready
-    assert t.app.state.library.books[0].rtl
 }
 
 test "covers have a name, a full address and no fade" {
@@ -55,67 +50,86 @@ test "covers have a name, a full address and no fade" {
 
 test "open, turn, menus, close" {
     let t = shelved(3)
-    assert shown(t).book == ""
     t.tap("page/shelf/0/covers/b1")
-    assert shown(t).book == "b1"
-    assert shown(t).page == 6
-    t.tap("page/shelf/0/covers/b2")
-    assert t.app.state.open == "b1"
-    t.message("page/book", "\"Opened\"")
-    t.message("page/book", "{\"Turned\":{\"page\":8}}")
-    assert t.app.state.library.books[1].page == 8
-    assert shown(t).go == 0
-    assert t.called("Library", "save").contains("\\\"page\\\":8")
-    t.message("page/book", "\"Middle\"")
-    assert t.text("page/top/place") == "Page 9 of 40"
-    assert shown(t).menus
-    t.tap("page/bottom/start")
-    assert shown(t).page == 0
-    assert shown(t).go == 1
-    t.back()
-    assert t.app.state.closing
+    assert shown(t).starts_with("{\"book\":\"b1\",\"page\":28,\"go\":0")
+    t.message("page/book", "{\"At\":{\"book\":\"b1\",\"page\":28}}")
+    assert t.called("Library", "save") == ""
+    t.message("page/book", "{\"At\":{\"book\":\"b1\",\"page\":30}}")
+    assert t.called("Library", "save").contains("\\\"page\\\":30")
+    assert !t.has("page/top")
+    t.message("page/book", "{\"Middle\":{\"book\":\"b1\"}}")
+    assert t.text("page/top/place") == "Page 31 of 200"
+    t.tap("page/top/close")
+    assert shown(t) == "{}"
     assert !t.has("page/top")
     assert !t.has("page/bottom")
-    assert shown(t).book == ""
-    assert !shown(t).menus
-    t.message("page/book", "{\"Turned\":{\"page\":10}}")
-    t.message("page/book", "{\"Closed\":{\"page\":10}}")
-    assert t.app.state.open == ""
-    assert t.app.state.library.books[1].page == 10
+}
+
+test "a place counts for the book it names, open or not" {
+    let t = shelved(3)
+    t.tap("page/shelf/0/covers/b1")
+    t.message("page/book", "{\"Back\":{\"book\":\"b1\"}}")
+    t.message("page/book", "{\"At\":{\"book\":\"b1\",\"page\":32}}")
+    assert book(t, 1).page == 32
     t.tap("page/shelf/0/covers/b2")
-    assert shown(t).book == "b2"
+    t.message("page/book", "{\"At\":{\"book\":\"b1\",\"page\":34}}")
+    t.message("page/book", "{\"Middle\":{\"book\":\"b1\"}}")
+    t.message("page/book", "{\"Back\":{\"book\":\"b1\"}}")
+    assert book(t, 1).page == 34
+    assert shown(t).starts_with("{\"book\":\"b2\",\"page\":56,\"go\":0")
+    assert !t.has("page/top")
+    t.message("page/book", "{\"At\":{\"book\":\"gone\",\"page\":3}}")
+    assert shelf_of(t).library.books.len() == 3
 }
 
-test "the reading direction belongs to one book" {
+test "another cover opens another book, without its menus" {
+    let t = shelved(3)
+    t.tap("page/shelf/0/covers/b1")
+    t.message("page/book", "{\"Middle\":{\"book\":\"b1\"}}")
+    t.tap("page/shelf/0/covers/b2")
+    assert shown(t).starts_with("{\"book\":\"b2\"")
+    assert !t.has("page/top")
+}
+
+test "going to the start is an order each time" {
     let t = shelved(2)
-    t.tap("page/shelf/0/covers/b0")
-    t.message("page/book", "\"Middle\"")
+    t.tap("page/shelf/0/covers/b1")
+    t.message("page/book", "{\"Middle\":{\"book\":\"b1\"}}")
+    t.tap("page/bottom/start")
+    assert shown(t).starts_with("{\"book\":\"b1\",\"page\":0,\"go\":1")
+    t.message("page/book", "{\"At\":{\"book\":\"b1\",\"page\":1}}")
+    assert shown(t).starts_with("{\"book\":\"b1\",\"page\":1,\"go\":1")
+    t.message("page/book", "{\"At\":{\"book\":\"b1\",\"page\":4}}")
+    t.tap("page/bottom/start")
+    assert shown(t).starts_with("{\"book\":\"b1\",\"page\":0,\"go\":2")
+}
+
+test "direction and pairs belong to one book" {
+    let t = shelved(2)
+    t.tap("page/shelf/0/covers/b1")
+    t.message("page/book", "{\"Middle\":{\"book\":\"b1\"}}")
     t.tap("page/bottom/ltr")
-    assert !shown(t).rtl
-    assert !t.app.state.library.books[0].rtl
-    assert t.app.state.library.books[1].rtl
+    t.tap("page/bottom/shift")
+    assert shown(t).ends_with("\"rtl\":false,\"shift\":true,\"menus\":true}")
+    assert book(t, 0) == Book { id: "b0", title: "Book 0", cover: "b0/cover.jpg", pages: 200 }
+    t.tap("page/bottom/rtl")
+    t.tap("page/bottom/shift")
+    assert shown(t).ends_with("\"rtl\":true,\"shift\":false,\"menus\":true}")
 }
 
-test "a book that cannot be opened goes back to the shelf with a reason" {
-    let t = shelved(1)
-    t.tap("page/shelf/0/covers/b0")
-    t.message("page/book", "{\"Failed\":{\"why\":\"No pages.\"}}")
-    assert t.app.state.open == ""
-    assert t.text("page/problem/text") == "This book could not be opened. No pages."
+test "how far a book is read" {
+    let l = Library { books: [] }
+    for page in [0u32, 1, 2, 38, 39] { l.books.push(Book { id: "p$page", pages: 40, page }) }
+    let t = start()
+    t.reply("Library", 200, disk(std.json.encode(l)))
+    assert t.text("page/shelf/0/covers/p0/place") == "40 pages"
+    assert t.text("page/shelf/0/covers/p1/place") == "40 pages"
+    assert t.text("page/shelf/0/covers/p2/place") == "Page 3 of 40"
+    assert t.text("page/shelf/0/covers/p38/place") == "Read"
+    assert t.text("page/shelf/0/covers/p39/place") == "Read"
 }
 
-test "a message we do not understand is logged and changes nothing" {
-    let t = shelved(1)
-    t.tap("page/shelf/0/covers/b0")
-    t.message("page/book", "{\"Later\":1}")
-    assert t.called("console", "log").contains("Later")
-    t.message("page/book", "{\"Turned\":{\"page\":8.0}}")
-    assert t.called("console", "log").contains("8.0")
-    assert t.app.state.open == "b0"
-    assert t.app.state.library.books[0].page == 6
-}
-
-const ONE: str = "{\"id\":\"x1\",\"title\":\"Uno \\\"1\\\" 一\",\"rtl\":true,\"pages\":12,\"cover\":\"x1/cover.png\",\"cover_width\":200,\"cover_height\":286}"
+const ONE: str = "{\"id\":\"x1\",\"title\":\"Uno\",\"rtl\":true,\"pages\":12,\"cover\":\"x1/cover.png\",\"cover_width\":200,\"cover_height\":286}"
 const TWO: str = "{\"id\":\"x2\",\"title\":\"Dos\",\"rtl\":false,\"pages\":9,\"cover\":\"x2/cover.png\",\"cover_width\":200,\"cover_height\":300}"
 
 test "picked files come in one by one, and a refused one says why" {
@@ -133,54 +147,55 @@ test "picked files come in one by one, and a refused one says why" {
     t.reply("Library", 200, "{\"error\":\"c.cbz: This file is empty.\"}")
     assert t.text("page/problem/text") == "b.cbz: This file is empty.\nc.cbz: This file is empty."
     assert t.text("page/shelf/0/head/add") == "Add books"
-    assert t.app.state.library.books[0].cover_height == 286
     t.tap("page/shelf/0/head/add")
     assert !t.has("page/problem")
 }
 
+test "a call that fails altogether says so and holds nothing up" {
+    let t = shelved(0)
+    t.reply("Library", 500, "no list")
+    t.tap("page/shelf/0/head/add")
+    t.reply("Library", 500, "no picker")
+    assert t.text("page/problem/text") == "No files could be chosen. no picker"
+    t.tap("page/problem/again")
+    assert !t.has("page/problem")
+    t.tap("page/shelf/0/head/add")
+    t.reply("Library", 200, "[\"content://a/1\",\"content://a/2\"]")
+    t.reply("Library", 500, "disk")
+    t.reply("Library", 200, "{\"title\":\"no id\"}")
+    assert t.text("page/problem/text").starts_with("A file could not be added. disk\nThe answer for a file could not be read.")
+    assert t.text("page/shelf/0/head/add") == "Add books"
+    assert shelf_of(t).library.books.len() == 0
+}
+
 test "the same book twice keeps its place, and cancelling adds nothing" {
-    let t = shelved(1)
+    let t = shelved(2)
     t.reply("Library", 200, "[]")
     t.tap("page/shelf/0/head/add")
     t.reply("Library", 200, "[\"content://a/1\"]")
-    t.reply("Library", 200, "{\"id\":\"b0\",\"title\":\"Book 0\",\"pages\":40}")
-    assert t.app.state.library.books.len() == 1
-    assert t.app.state.library.books[0].page == 6
+    t.reply("Library", 200, "{\"id\":\"b1\",\"title\":\"Book 1\",\"pages\":200}")
+    assert shelf_of(t).library.books.len() == 2
+    assert book(t, 1).page == 28
     t.tap("page/shelf/0/head/add")
     t.reply("Library", 200, "[]")
-    assert !t.app.state.picking
-    assert t.app.state.adding.len() == 0
+    assert !shelf_of(t).picking
+    assert shelf_of(t).adding.len() == 0
 }
 
 test "a book that was copied in just before a crash is found again" {
-    let t = shelved(1)
-    t.reply("Library", 200, "[$TWO,{\"id\":\"b0\",\"pages\":40}]")
-    assert t.app.state.library.books.len() == 2
-    assert t.app.state.library.books[0].page == 6
-    assert !t.app.state.library.books[1].rtl
-    assert t.called("Library", "save").contains("x2")
-}
-
-test "moving the pages by one belongs to one book" {
     let t = shelved(2)
-    t.tap("page/shelf/0/covers/b1")
-    t.message("page/book", "\"Middle\"")
-    t.tap("page/bottom/shift")
-    assert shown(t).shift
-    assert shown(t).page == 6
-    assert !t.app.state.library.books[0].shift
-}
-
-test "reduce motion reaches the book" {
-    let still = native.Test.open_in<State, Msg>(State {}, native.Env { reduce_motion: true, ..LAND }, draw, on)
-    assert shown(still).calm
+    t.reply("Library", 200, "[$TWO,{\"id\":\"b1\",\"pages\":200}]")
+    assert shelf_of(t).library.books.len() == 3
+    assert book(t, 1).page == 28
+    assert !book(t, 2).rtl
+    assert t.called("Library", "save").contains("x2")
 }
 
 test "new books stand by title, whatever order they came in" {
     let t = shelved(0)
     t.reply("Library", 200, "[{\"id\":\"c\",\"title\":\"Vol 10\"},{\"id\":\"a\",\"title\":\"Vol 2\"},{\"id\":\"b\",\"title\":\"Vol 1\"}]")
-    assert t.app.state.library.books[0].id == "b"
-    assert t.app.state.library.books[2].id == "c"
+    assert book(t, 0).id == "b"
+    assert book(t, 2).id == "c"
 }
 
 /// Keeps a finger on a cover until the app asks, then lets go.
@@ -194,27 +209,24 @@ test "holding a cover asks, and only Remove removes" {
     let t = shelved(3)
     hold(mut t, "page/shelf/0/covers/b1")
     assert t.called("alert", "ask").contains("Remove Book 1?")
-    assert t.app.state.open == ""
+    assert shown(t) == "{}"
     t.reply("alert", 0, "")
-    assert t.app.state.library.has("b1")
+    assert t.has("page/shelf/0/covers/b1")
     assert t.called("Library", "remove") == ""
     hold(mut t, "page/shelf/0/covers/b1")
     t.reply("alert", 1, "")
     assert !t.has("page/shelf/0/covers/b1")
-    assert t.app.state.library.books.len() == 2
+    assert shelf_of(t).library.books.len() == 2
     assert t.called("Library", "remove") == "[\"b1\"]"
     assert !t.called("Library", "save").contains("b1")
 }
 
-test "an open book is never removed" {
+test "removing the open book closes it" {
     let t = shelved(2)
     hold(mut t, "page/shelf/0/covers/b0")
     t.tap("page/shelf/0/covers/b0")
     t.reply("alert", 1, "")
-    assert t.app.state.library.has("b0")
-    assert shown(t).book == "b0"
-    hold(mut t, "page/shelf/0/covers/b1")
-    assert !t.called("alert", "ask").contains("Book 1")
+    assert shown(t) == "{}"
 }
 
 test "whole covers fill the shelf, dot for dot" {

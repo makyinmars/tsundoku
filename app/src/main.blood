@@ -2,262 +2,186 @@ namespace app
 
 @derive(Eq, std.Json)
 pub struct State {
-    /// The library was read. Nothing is saved before that.
-    pub ready: bool = false
+    /// None until the library's file has been read well. All else hangs on it, so before that there is nothing to save.
+    pub shelf: Option<Shelf> = .None
+    /// Why it could not be read. With neither a shelf nor a problem, it is being read.
+    pub problem: str = ""
+}
+
+@derive(Eq, std.Json)
+pub struct Shelf {
     /// Where the books folder is today, "file:///…/books/". Never saved.
-    pub root: str = ""
-    pub library: Library = Library {}
-    /// The book in the book view, from the tap until its cover has landed again.
-    pub open: str = ""
-    pub closing: bool = false
-    /// Goes up by one each time Blood, not the finger, moves the page.
-    pub go: u32 = 0
+    pub root: str
+    pub library: Library = Library { books: [] }
+    /// The open book. One that is on its way out or back is no matter of Blood's.
+    pub open: Option<str> = .None
+    /// Bars with buttons lie over it.
     pub menus: bool = false
+    /// One more each time Blood itself moves the page. The view obeys a new number, and it never goes back.
+    pub go: u32 = 0
+    /// Books on the disk that the library did not know are in it now.
+    pub checked: bool = false
     /// The file picker is open.
     pub picking: bool = false
     /// Files to copy in. The first one is on its way.
     pub adding: Vec<str> = []
-    /// Books on the disk that the library did not know are in it now.
-    pub checked: bool = false
-    pub problem: str = ""
+    /// Why files were not taken.
+    pub refused: Vec<str> = []
 }
 
 @derive(Eq)
 pub enum Msg {
-    Loaded(bool, str)
-    Retry
+    Load
+    Loaded(Result<Shelf, str>)
+
+    Found(Vec<Book>)
     Import
-    Picked(bool, str)
-    Added(bool, str)
-    Found(bool, str)
+    Picked(Result<Vec<str>, str>)
+    Added(Result<Book, str>)
     Dismiss
     Hold(str)
     Remove(str)
+
     Open(str)
-    Said(Said)
     Close
-    GoTo(u32)
+    Start
     Direction(bool)
     Shift(bool)
+    Said(Said)
+
+    Strange(str)
 }
-
-/// What the book view tells us.
-@derive(Eq, std.Json)
-pub enum Said { Opened, Turned { page: u32 }, Middle, Closed { page: u32 }, Failed { why: str = "" }, Unknown { text: str = "" } }
-
-/// What the book view should show. An empty `book` means the shelf.
-@derive(std.Json)
-pub struct Showing {
-    pub book: str = ""
-    pub page: u32 = 0
-    pub go: u32 = 0
-    pub rtl: bool = true
-    pub shift: bool = false
-    pub menus: bool = false
-    pub calm: bool = false
-}
-
-/// The answer of Book.load.
-@derive(std.Json)
-pub struct Disk {
-    pub root: str = ""
-    pub library: str = ""
-}
-
-/// What Library.add answers instead of a book when it can't take a file.
-@derive(std.Json)
-pub struct Refused { pub error: str = "" }
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
+    match s.shelf.take() {
+        .Some(shelf) => {
+            shelf.on(move msg, mut cmds)
+            s.shelf = .Some(move shelf)
+        }
+        .None => s.load(move msg)
+    }
+}
+
+/// Before the library is there, nothing else can happen.
+priv fn State.load(mut s: State, move msg: Msg) {
     match move msg {
-        .Loaded(ok, body) => s.load(ok, body)
-        .Retry => { s.problem = "" }
+        .Load => { s.problem = "" }
+        .Loaded(.Ok(shelf)) => { s.shelf = .Some(move shelf) }
+        .Loaded(.Err(why)) => { s.problem = move why }
+        _ => ()
+    }
+}
+
+priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
+    match move msg {
+        .Found(books) => {
+            shelf.checked = true
+            shelf.keep(move books, mut cmds)
+        }
         .Import => {
-            if !s.ready || s.picking || s.open != "" { return }
-            s.problem = ""
-            s.picking = true
+            shelf.refused.clear()
+            shelf.picking = true
         }
-        .Picked(ok, body) => {
-            s.picking = false
-            if ok { s.queue(body) }
+        .Picked(files) => {
+            shelf.picking = false
+            match move files {
+                // One that waits already is not taken twice: the same call again would not start.
+                .Ok(files) => { for file in files { if !shelf.adding.contains(file) { shelf.adding.push(file.clone()) } } }
+                .Err(why) => shelf.refused.push(move why)
+            }
         }
-        .Added(ok, body) => {
-            s.adding.remove(0) catch { _ => return }
-            s.add(ok, body, mut cmds)
+        .Added(book) => {
+            let _ = shelf.adding.remove(0) ?? ""
+            match move book {
+                .Ok(book) => shelf.keep([move book], mut cmds)
+                .Err(why) => shelf.refused.push(move why)
+            }
         }
-        .Found(ok, body) => {
-            s.checked = true
-            if ok { s.keep(std.json.decode<Vec<Book>>(body) catch { _ => return }, mut cmds) }
-        }
-        .Dismiss => { s.problem = "" }
+        .Dismiss => shelf.refused.clear()
         .Hold(id) => {
-            let at = s.library.at(id)
-            if s.open != "" || at == s.library.books.len() { return }
-            cmds.ask("Remove ${s.library.books[at].title}?", "The app's own copy and your place in it are deleted. The file you added it from stays.", [
+            let .Some(at) = shelf.library.at(id) else { return }
+            cmds.ask("Remove ${shelf.library.books[at].title}?", "The app's own copy and your place in it are deleted. The file you added it from stays.", [
                 native.Choice { label: "Keep", msg: .Dismiss, cancel: true }
                 native.Choice { label: "Remove", msg: .Remove(move id), danger: true }
             ])
         }
         .Remove(id) => {
-            let at = s.library.at(id)
-            if s.open == id { return }
-            s.library.books.remove(at) catch { _ => return }
-            s.save(mut cmds)
-            cmds.call("Library", "remove", "[${native.quoted(id)}]")
+            shelf.library.books.retain { b => b.id != id }
+            shelf.library.save(mut cmds)
+            erase(id, mut cmds)
         }
-        .Open(id) => {
-            if s.open != "" || !s.library.has(id) { return }
-            s.open = move id
-        }
-        .Said(said) => s.hear(move said, mut cmds)
-        .Close => {
-            if s.open == "" { return }
-            s.menus = false
-            s.closing = true
-        }
-        .GoTo(page) => {
-            let at = s.library.at(s.open)
-            if at == s.library.books.len() || page >= s.library.books[at].pages { return }
-            s.go += 1
-            s.place(at, page, mut cmds)
-        }
-        .Direction(rtl) => {
-            let at = s.library.at(s.open)
-            if at == s.library.books.len() { return }
-            s.library.books[at].rtl = rtl
-            s.save(mut cmds)
-        }
-        .Shift(shift) => {
-            let at = s.library.at(s.open)
-            if at == s.library.books.len() { return }
-            s.library.books[at].shift = shift
-            s.save(mut cmds)
-        }
-    }
-}
 
-priv fn State.load(mut s: State, ok: bool, body: str) {
-    if !ok {
-        s.problem = "The library could not be read. $body"
-        return
-    }
-    let disk = std.json.decode<Disk>(body) catch { e => {
-        s.problem = "The library could not be read. $e"
-        return
-    } }
-    if disk.library.len() > 0 {
-        s.library = std.json.decode<Library>(disk.library) catch { e => {
-            s.problem = "The library file is damaged. $e"
-            return
-        } }
-    }
-    s.root = disk.root.clone()
-    s.ready = true
-}
+        .Open(book) => {
+            shelf.open = .Some(move book)
+            shelf.menus = false
+        }
+        .Close => { shelf.open = .None }
+        .Start => {
+            shelf.go += 1
+            shelf.change_open(mut cmds) { b => b.page = 0 }
+        }
+        .Direction(rtl) => shelf.change_open(mut cmds) { b => b.rtl = rtl }
+        .Shift(shift) => shelf.change_open(mut cmds) { b => b.shift = shift }
+        .Said(.At { book, page }) => shelf.change(book, mut cmds) { b => b.page = page }
+        .Said(.Middle { book }) => { if shelf.open == .Some(book.clone()) { shelf.menus = !shelf.menus } }
+        .Said(.Back { book }) => { if shelf.open == .Some(book.clone()) { shelf.open = .None } }
 
-/// Takes the addresses of files from the picker. One that waits already is not taken twice: the
-/// same call again would not start.
-priv fn State.queue(mut s: State, body: str) {
-    let files = std.json.decode<Vec<str>>(body) catch { _ => return }
-    for file in files { if !s.adding.contains(file) { s.adding.push(file.clone()) } }
-}
-
-priv fn State.add(mut s: State, ok: bool, body: str, mut cmds: native.Cmds<Msg>) {
-    let refused = if ok { (std.json.decode<Refused>(body) catch { _ => Refused {} }).error.clone() } else { body.clone() }
-    if refused != "" {
-        s.problem = if s.problem == "" { refused } else { "${s.problem}\n$refused" }
-        return
+        .Strange(text) => cmds.log("Native code said something strange: $text")
+        // It is loaded.
+        .Load => ()
+        .Loaded(_) => ()
     }
-    let book = std.json.decode<Book>(body) catch { e => {
-        s.problem = "The import answer could not be read. $e"
-        return
-    } }
-    s.keep([move book], mut cmds)
 }
 
 /// Puts new books on the shelf. One that is there already keeps its place.
-priv fn State.keep(mut s: State, move books: Vec<Book>, mut cmds: native.Cmds<Msg>) {
-    let before = s.library.books.len()
+priv fn Shelf.keep(mut shelf: Shelf, move books: Vec<Book>, mut cmds: native.Cmds<Msg>) {
+    let before = shelf.library.books.len()
     for b in move books {
-        if !s.library.has(b.id) { s.library.books.push(Book { added: cmds.time(), ..move b }) }
+        if shelf.library.at(b.id) is .None { shelf.library.books.push(move b) }
     }
-    if s.library.books.len() == before { return }
-    s.library.books.sort_by { a, b => by_name(a.title, b.title) }
-    s.save(mut cmds)
+    if shelf.library.books.len() == before { return }
+    shelf.library.books.sort_by { a, b => by_name(a.title, b.title) }
+    shelf.library.save(mut cmds)
 }
 
-priv fn State.hear(mut s: State, move said: Said, mut cmds: native.Cmds<Msg>) {
-    let at = s.library.at(s.open)
-    if at == s.library.books.len() { return }
-    match move said {
-        .Opened => ()
-        .Turned { page } => s.place(at, page, mut cmds)
-        .Middle => { if !s.closing { s.menus = !s.menus } }
-        .Closed { page } => {
-            s.place(at, page, mut cmds)
-            s.shelve()
-        }
-        .Failed { why } => {
-            s.shelve()
-            s.problem = "This book could not be opened. $why"
-        }
-        .Unknown { text } => cmds.log("The book view sent something we do not understand: $text")
-    }
+/// The one way to change a book, so that every change is saved.
+priv fn Shelf.change(mut shelf: Shelf, id: str, mut cmds: native.Cmds<Msg>, change: (mut Book) -> ()) {
+    let .Some(at) = shelf.library.at(id) else { return }
+    let before = shelf.library.books[at].clone()
+    change(mut shelf.library.books[at])
+    if shelf.library.books[at] != before { shelf.library.save(mut cmds) }
 }
 
-priv fn State.place(mut s: State, at: u64, page: u32, mut cmds: native.Cmds<Msg>) {
-    if s.library.books[at].page == page { return }
-    s.library.books[at].page = page
-    s.save(mut cmds)
-}
-
-priv fn State.shelve(mut s: State) {
-    s.open = ""
-    s.closing = false
-    s.menus = false
-}
-
-priv fn State.save(s: State, mut cmds: native.Cmds<Msg>) {
-    if !s.ready { return }
-    let text = native.quoted(std.json.encode(s.library))
-    cmds.call("Library", "save", "[$text]")
+priv fn Shelf.change_open(mut shelf: Shelf, mut cmds: native.Cmds<Msg>, change: (mut Book) -> ()) {
+    let .Some(book) = shelf.open.clone() else { return }
+    shelf.change(book, mut cmds, change)
 }
 
 pub fn draw(s: State, mut v: native.View<Msg>) {
-    if !s.ready && s.problem == "" { v.call("load", "Library", "load", "[]") { move r => .Loaded(r.ok, r.body.clone()) } }
-    if s.ready { files(s, mut v) }
-    if s.open != "" { v.on_back(.Close) }
     // Its size is stated, not stretched. Android may size the window after the first layout, and a stretched page would fall back to what
     // it was in that one, which is no width at all, at the next change.
-    v.col("page", native.Style { width: v.env.width, height: v.env.height }) { v =>
-        shelf(s, mut v)
-        v.custom("book", "ViewManagerAdapter_Book", s.showing(v.env.reduce_motion), FILL) { move data => .Said(read(data)) }
-        if s.menus { menus(s, mut v) }
+    v.col("page", native.Style { width: v.env.width, height: v.env.height, background: PAPER }) { v =>
+        match s.shelf {
+            .Some(shelf) => {
+                shelf.files(mut v)
+                shelf.draw(mut v)
+            }
+            .None => {
+                if s.problem == "" { v.call("load", "Library", "load", "[]") { move r => loaded(r) } } else { problem(s.problem, "Try again", .Load, mut v) }
+            }
+        }
+        // Always here, above the shelf and below the menus. A view that Blood stops drawing is gone, and its book with it.
+        v.custom("book", "ViewManagerAdapter_Book", s.shown(), FILL) { move text => heard(text) }
+        if s.shelf is .Some(shelf) { shelf.bars(mut v) }
     }
 }
 
 /// Everything that brings books in. One file at a time, so that each book shows up as soon as it is there.
-priv fn files(s: State, mut v: native.View<Msg>) {
-    if !s.checked { v.call("list", "Library", "list", "[]") { move r => .Found(r.ok, r.body.clone()) } }
-    if s.picking { v.call("pick", "Library", "pick", "[]") { move r => .Picked(r.ok, r.body.clone()) } }
-    if s.adding.len() > 0 {
+priv fn Shelf.files(shelf: Shelf, mut v: native.View<Msg>) {
+    if !shelf.checked { v.call("list", "Library", "list", "[]") { move r => found(r) } }
+    if shelf.picking { v.call("pick", "Library", "pick", "[]") { move r => picked(r) } }
+    if shelf.adding.len() > 0 {
         let width = (grid(v.env).slot * v.env.scale).round().to_u32()
-        v.call("add", "Library", "add", "[${native.quoted(s.adding[0])},$width]") { move r => .Added(r.ok, r.body.clone()) }
+        v.call("add", "Library", "add", "[${native.quoted(shelf.adding[0])},$width]") { move r => added(r) }
     }
-}
-
-priv fn read(data: str) -> Said { std.json.decode<Said>(data) catch { e => .Unknown { text: "$data, $e" } } }
-
-priv fn State.showing(s: State, calm: bool) -> str {
-    let at = s.library.at(s.open)
-    if s.closing || at == s.library.books.len() { return std.json.encode(Showing { calm }) }
-    std.json.encode(Showing {
-        book: s.open.clone()
-        page: s.library.books[at].page
-        go: s.go
-        rtl: s.library.books[at].rtl
-        shift: s.library.books[at].shift
-        menus: s.menus
-        calm
-    })
 }

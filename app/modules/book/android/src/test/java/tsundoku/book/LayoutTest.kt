@@ -32,7 +32,7 @@ class LayoutTest {
   private val cases = File("../shared/files/sides.tsv").readLines().filter { it.isNotEmpty() && !it.startsWith("#") }.map(::Case)
 
   /** A book that lies open. */
-  private class Desk(private var case: Case, private val rightToLeft: Boolean, at: Int) {
+  private class Table(private var case: Case, private val rightToLeft: Boolean, at: Int) {
     var layout = Layout(case.wide, rightToLeft, case.shift)
     val book = Book(DP, SLOP).also {
       it.mirror = if (rightToLeft) 1.0 else -1.0
@@ -88,12 +88,12 @@ class LayoutTest {
 
   @Test fun everySpreadLiesRight() {
     for (case in cases) for (rightToLeft in listOf(true, false)) {
-      for ((i, spread) in case.spreads.withIndex()) assertEquals("${case.name} opened at $i", spread, Desk(case, rightToLeft, i).spread())
-      val desk = Desk(case, rightToLeft, 0)
+      for ((i, spread) in case.spreads.withIndex()) assertEquals("${case.name} opened at $i", spread, Table(case, rightToLeft, i).spread())
+      val table = Table(case, rightToLeft, 0)
       // One tap more than there are leaves: the last one stays.
       for (i in 1..case.spreads.size) {
-        desk.next()
-        assertEquals("${case.name} after $i taps", case.spreads[minOf(i, case.spreads.size - 1)], desk.spread())
+        table.next()
+        assertEquals("${case.name} after $i taps", case.spreads[minOf(i, case.spreads.size - 1)], table.spread())
       }
     }
   }
@@ -101,16 +101,16 @@ class LayoutTest {
   /** The switch for the pairs, used in an open book. */
   @Test fun thePageOnShowStaysOnShow() {
     for (one in cases) for (other in cases) if (one.wide == other.wide && one.shift != other.shift) for (i in one.spreads.indices) {
-      val desk = Desk(one, true, i)
-      desk.book.news.clear()
-      val page = desk.layout.page(i)
-      desk.switch(other, page)
-      val at = desk.layout.turned(page)
-      assertEquals("${one.name} at $i", other.spreads[at], desk.spread())
-      assertTrue("${one.name} at $i lost page $page", "$page" in desk.spread().split(','))
-      assertFalse("${one.name} at $i reported a place", desk.book.news.any { it is News.Place })
-      desk.next()
-      assertEquals("${one.name} at $i, one tap on", other.spreads[minOf(at + 1, other.spreads.size - 1)], desk.spread())
+      val table = Table(one, true, i)
+      table.book.news.clear()
+      val page = table.layout.page(i)
+      table.switch(other, page)
+      val at = table.layout.turned(page)
+      assertEquals("${one.name} at $i", other.spreads[at], table.spread())
+      assertTrue("${one.name} at $i lost page $page", "$page" in table.spread().split(','))
+      assertFalse("${one.name} at $i reported a place", table.book.news.any { it is News.Place })
+      table.next()
+      assertEquals("${one.name} at $i, one tap on", other.spreads[minOf(at + 1, other.spreads.size - 1)], table.spread())
     }
   }
 

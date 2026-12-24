@@ -15,6 +15,7 @@ private const val SPINE = 1212.0
 private const val PAGE = 720.0
 const val DP = 2.625
 const val SLOP = 20.0
+private val SLOT = Slot(100.0, 100.0, 200.0, 300.0)
 /** How often a screen may look for the finger, times a second. */
 private val RATES = listOf(60, 120, 240)
 
@@ -23,7 +24,7 @@ private class Desk(leaves: Int = 24, place: Int = 9, mirror: Double = 1.0, open:
   val book = Book(DP, SLOP).also {
     it.mirror = mirror
     it.room(WIDE, HIGH, 1.5)
-    it.open(Slot(100.0, 100.0, 200.0, 300.0), leaves, place)
+    it.open(SLOT, leaves, place)
   }
   val picture = Picture()
   val news = ArrayList<News>()
@@ -61,7 +62,9 @@ private class Desk(leaves: Int = 24, place: Int = 9, mirror: Double = 1.0, open:
     for (c in picture.camera) if (!c.isFinite()) fail("the camera is not a number at $now")
   }
 
+  /** The last place that was told, and the one that can be seen: the page on the left says which one it is. */
   val place get() = (news.lastOrNull { it is News.Place } as News.Place?)?.leaf
+  val open get() = (picture.sheet(0).upper as Face.Page).index / 2
 
   fun tap(x: Double, y: Double = 600.0) {
     book.down(x, y, now)
@@ -139,7 +142,7 @@ class BookTest {
   }
 
   @Test fun aLeafCaughtInTheAirCanGoEitherWay() {
-    for (goal in listOf(700.0 to null, 1800.0 to 10)) {
+    for (goal in listOf(700.0 to 9, 1800.0 to 10)) {
       val desk = Desk(place = 9)
       desk.drag(600.0, 1000.0, 0.09)
       desk.book.up(desk.now)
@@ -193,14 +196,15 @@ class BookTest {
 
   /** The finger does anything at all. Nothing may break, and the book must come to rest on a page that exists. */
   @Test fun wildFingers() {
-    (1..300).toList().parallelStream().forEach { seed ->
+    (1..1000).toList().parallelStream().forEach { seed ->
       val random = Random(seed)
-      val leaves = random.nextInt(1, 12)
-      val desk = Desk(leaves, random.nextInt(0, leaves + 1), if (random.nextBoolean()) 1.0 else -1.0)
+      val leaves = random.nextInt(0, 12)
+      val start = random.nextInt(0, maxOf(1, leaves))
+      val desk = Desk(leaves, start, if (random.nextBoolean()) 1.0 else -1.0)
       desk.book.paper = Paper(lag = random.nextDouble(0.02, 0.09), rest = random.nextDouble(0.0, 0.6), twist = random.nextDouble(0.0, 0.39))
       var down = false
       var x = 0.0
-      repeat(150) {
+      repeat(random.nextInt(5, 150)) {
         when (random.nextInt(if (down) 8 else 4)) {
           0, 1 -> desk.run(random.nextDouble() * 0.1)
           2, 3 -> {
@@ -223,8 +227,7 @@ class BookTest {
       if (down) desk.book.up(desk.now)
       desk.run(2.0)
       assertTrue("seed $seed never came to rest", !desk.book.advance(FRAME, desk.now, true))
-      val place = desk.place ?: return@forEach
-      assertTrue("seed $seed ends at $place of $leaves", place in 0..leaves)
+      if (leaves > 0) assertEquals("seed $seed says another place than it shows, of $leaves", desk.open, desk.place ?: start)
     }
   }
 
@@ -232,22 +235,72 @@ class BookTest {
     for (step in 0..120) {
       val book = Book(DP, SLOP)
       book.room(WIDE, HIGH, 1.5)
-      book.open(Slot(100.0, 100.0, 200.0, 300.0), 24, 9)
+      book.open(SLOT, 24, 9)
       var now = 0.0
       repeat(step) {
         now += FRAME
         book.advance(FRAME, now, true)
       }
       book.news.clear()
-      book.close()
+      book.close(SLOT)
       repeat(40) {
         now += FRAME
         book.advance(FRAME, now, true)
       }
       assertEquals("closed after $step frames", listOf<News>(News.Home), book.news.toList())
       book.putAway()
-      assertTrue(!book.away)
+      assertTrue(!book.out)
     }
+  }
+
+  /** The shelf can change while a book is open, so the book goes to where its slot is by then. */
+  @Test fun theBookLandsOnItsSlot() {
+    val desk = Desk(place = 9)
+    desk.book.close(Slot(1800.0, 360.0, 204.0, 306.0))
+    desk.run(1.0)
+    assertEquals(listOf<News>(News.Home), desk.news)
+    val m = desk.picture.camera
+    // The hinge of a closed right-to-left book is the right edge of its slot.
+    assertEquals(2004.0, (m[12] / m[15] + 1) * WIDE / 2.0, 0.01)
+    assertEquals(513.0, (1 - m[13] / m[15]) * HIGH / 2.0, 0.01)
+    assertEquals(0f, desk.picture.dim, 1e-6f)
+  }
+
+  /** Whatever the book was doing, it lies still at once. One that nobody has seen yet waits for its pages, and one that is put away is gone. */
+  @Test fun layingItDownWorksFromAnywhere() {
+    for (step in 0..150 step 3) for (closing in listOf(null, 0, 5, 40)) {
+      val desk = Desk(place = 9, open = false)
+      desk.run(step * FRAME)
+      if (closing != null) {
+        desk.book.close(SLOT)
+        desk.run(closing * FRAME)
+      }
+      desk.news.clear()
+      desk.book.down(540.0, 600.0, desk.now)
+      desk.book.lay(24, 14)
+      desk.book.move(900.0, 600.0, desk.now + 0.01) // the finger that is still down has nothing to pull any more
+      desk.book.up(desk.now + 0.02)
+      val what = "after $step frames, closing for $closing"
+      assertTrue("$what it still moves", !desk.book.advance(FRAME, desk.now + FRAME, true))
+      assertTrue(what, desk.book.out)
+      desk.frame()
+      assertEquals(what, listOf(28, 29), desk.picture.run { listOf(sheet(1).lower, sheet(0).upper).map { (it as Face.Page).index } })
+      assertTrue(what, News.Home !in desk.news && desk.news.none { it is News.Place })
+      desk.tap(540.0)
+      desk.run(1.0)
+      assertEquals(what, 15, desk.place)
+    }
+  }
+
+  /** A book that waits for its pages can be closed too. Nobody saw it leave, so it is home at once. */
+  @Test fun closingABookThatNobodyHasSeen() {
+    val book = Book(DP, SLOP)
+    book.room(WIDE, HIGH, 1.5)
+    book.lay(24, 9)
+    assertTrue(!book.advance(FRAME, 1.0, false))
+    book.close(SLOT)
+    assertEquals(listOf<News>(News.Home), book.news.toList())
+    assertTrue(!book.out && !book.advance(FRAME, 2.0, true))
   }
 
   /** The point that was grabbed stays under the finger, wherever it was grabbed and however the page is pulled. */
@@ -301,16 +354,40 @@ class BookTest {
     }
   }
 
-  /** The place is told before the book is home, also when a page was still flying. */
-  @Test fun aPageInTheAirCountsWhenTheBookCloses() {
+  /** Not when it lands: Android may end the app in between. */
+  @Test fun aPageCountsAsSoonAsTheFingerLetsGo() {
     for ((x, place) in listOf(540.0 to 10, 1880.0 to 8)) for (pause in listOf(0.0, 0.1, 0.3)) {
       val desk = Desk(place = 9)
       desk.tap(x)
+      assertEquals(listOf<News>(News.Place(place)), desk.book.news.toList())
       desk.run(pause)
-      desk.book.close()
+      desk.book.close(SLOT)
       desk.run(1.0)
       assertEquals("closed $pause s after a tap at $x", listOf(News.Place(place), News.Home), desk.news)
     }
+    val flick = Desk(place = 9)
+    flick.drag(600.0, 1100.0, 0.09)
+    assertEquals(emptyList<News>(), flick.news)
+    flick.book.up(flick.now)
+    assertEquals(listOf<News>(News.Place(10)), flick.book.news.toList())
+  }
+
+  /** Two pages fly, and a finger takes one of them back. The front one takes the one behind it along. */
+  @Test fun aPageThatIsTakenBackCountsNoMore() {
+    val places = (700..1700 step 50).map { x ->
+      val desk = Desk(place = 9)
+      desk.tap(540.0)
+      desk.run(0.1)
+      desk.tap(540.0)
+      desk.run(0.1)
+      assertEquals(listOf<News>(News.Place(10), News.Place(11)), desk.news)
+      desk.drag(x.toDouble(), x - 1300.0, 0.3)
+      desk.book.up(desk.now)
+      desk.run(1.0)
+      assertEquals("caught at $x", desk.open, desk.place)
+      desk.place
+    }
+    assertEquals(setOf(9, 10), places.toSet())
   }
 
   /** A finger that lands often slides a little the wrong way before it sets off. */
@@ -384,7 +461,7 @@ class BookTest {
     for (lost in 0..100) {
       val book = Book(DP, SLOP)
       book.room(WIDE, HIGH, 1.5)
-      book.open(Slot(100.0, 100.0, 200.0, 300.0), 24, 9)
+      book.open(SLOT, 24, 9)
       val picture = Picture()
       var before = 0f
       var now = 0.0
@@ -606,7 +683,7 @@ class BookTest {
     for (screen in screens) for ((seconds, goes) in listOf(0.15 to true, 0.25 to true, 0.8 to false)) {
       val book = Book(screen.dp, SLOP)
       book.room(screen.wide, screen.high, 1.5)
-      book.open(Slot(100.0, 100.0, 200.0, 300.0), 24, 9)
+      book.open(SLOT, 24, 9)
       book.advance(3.0, 3.0, true)
       book.news.clear()
       // 95 dp is about 15 mm. The finger is fastest as it leaves.
@@ -626,7 +703,7 @@ class BookTest {
 
   /** The cover waits for these pictures. One that nobody gets to see would only keep it shut. */
   @Test fun theOpeningWaitsForWhatItShows() {
-    for (leaves in listOf(1, 2, 5, 7, 24, 40)) for (place in 0..leaves) {
+    for (leaves in listOf(0, 1, 2, 5, 7, 24, 40)) for (place in 0..leaves) {
       val desk = Desk(leaves, place, open = false)
       val waits = desk.book.urgent().toSet()
       val shown = HashSet<Face>()

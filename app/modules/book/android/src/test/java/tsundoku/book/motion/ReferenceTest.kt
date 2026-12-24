@@ -86,7 +86,7 @@ class ReferenceTest {
   /** The video shows the page first and the cover once it has folded over. */
   @Test fun theBookClosesAsInTheVideo() {
     repeat(180) { drawn(1.0 / 60) }
-    book.close()
+    book.close(SLOT)
     check("closing", 3.0, distances(listOf("close")) { row ->
       val page = row.time < 0.1
       val s = sheet { if (page) it.lower == Face.Page(18) else it.upper == Face.Cover }!!

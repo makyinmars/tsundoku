@@ -134,8 +134,8 @@ private fun isGrey(p: Int): Boolean {
   return max(r, max(g, b)) - min(r, min(g, b)) <= 10
 }
 
-/** What a page that can't be read looks like: paper with a sentence on it. */
-fun brokenPage(width: Int, height: Int, page: Int, why: String): Pixels {
+/** Paper with a sentence on it, for what can't be shown. */
+fun notice(width: Int, height: Int, text: String): Pixels {
   val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
   val canvas = Canvas(bitmap)
   canvas.drawColor(Color.WHITE)
@@ -143,7 +143,6 @@ fun brokenPage(width: Int, height: Int, page: Int, why: String): Pixels {
   val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = max(2f, width / 300f); color = Color.GRAY }
   canvas.drawRect(edge, edge, width - edge, height - edge, line)
   val pen = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = width / 20f; color = Color.DKGRAY }
-  val text = "Page ${page + 1} can't be shown.\n$why"
   val block = StaticLayout.Builder.obtain(text, 0, text.length, pen, width * 3 / 4).setAlignment(Layout.Alignment.ALIGN_CENTER).build()
   canvas.translate(width / 8f, (height - block.height) / 2f)
   block.draw(canvas)

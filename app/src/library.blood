@@ -1,8 +1,14 @@
 namespace app
 
-/// One book. Everything here is saved, so a new field always needs a default.
+// This is the library's file. No name may ever change, and a new field needs a default. Only `books` and `id` have none: a file without
+// them is damaged, and not an empty library that the next save would write over it.
+
+@derive(Eq, std.Json)
+pub struct Library { pub books: Vec<Book> }
+
 @derive(Eq, std.Json)
 pub struct Book {
+    /// Made from the pages, so the same book has the same id each time it comes in.
     pub id: str
     pub title: str = ""
     /// Inside the books folder, never a full path: iOS moves the app's folder.
@@ -10,28 +16,19 @@ pub struct Book {
     pub cover_width: u32 = 2
     pub cover_height: u32 = 3
     pub pages: u32 = 0
+    /// A page the reader has open. 0 is the cover, and so the start.
     pub page: u32 = 0
     pub rtl: bool = true
     /// The pages up to the next wide one lie one side further on.
     pub shift: bool = false
-    pub added: i64 = 0
 }
 
-@derive(Eq, std.Json)
-pub struct Library {
-    pub version: u32 = 1
-    pub books: Vec<Book> = []
-}
-
-/// Where a book stands, or the number of books when it is not there.
-pub fn Library.at(l: Library, id: str) -> u64 {
+pub fn Library.at(l: Library, id: str) -> Option<u64> {
     for i in 0..l.books.len() {
-        if l.books[i].id == id { return i }
+        if l.books[i].id == id { return .Some(i) }
     }
-    l.books.len()
+    .None
 }
-
-pub fn Library.has(l: Library, id: str) -> bool { l.at(id) < l.books.len() }
 
 /// The way people count: "Volume 2" comes before "Volume 10". Capitals don't matter.
 pub fn by_name(a: str, b: str) -> Ordering {

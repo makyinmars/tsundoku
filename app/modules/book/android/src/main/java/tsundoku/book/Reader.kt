@@ -5,7 +5,7 @@ import android.opengl.GLES30
 import android.os.SystemClock
 import android.util.Log
 import tsundoku.book.files.BLANK
-import tsundoku.book.files.Volume
+import tsundoku.book.files.Pages
 import tsundoku.book.files.Want
 import tsundoku.book.gl.Painter
 import tsundoku.book.gl.Pictures
@@ -27,21 +27,16 @@ class Reader(
   /** How often the screen refreshes, in Hz. */
   private val rate: () -> Double,
   wake: () -> Unit,
-  private val say: (String) -> Unit,
-  private val home: () -> Unit,
+  private val tell: (News) -> Unit,
 ) : Scene {
   private val book = Book(dp, slop)
   private val painter = Painter(::part)
   private val smooth = Smooth()
   private val pictures = Pictures(wake)
-  private var volume: Volume? = null
+  private val picture = Picture()
+  private var pages: Pages? = null
   /** Until a book comes, that of a book with one page. */
   private var layout = Layout(listOf(false), rightToLeft = true, shift = false)
-  private var asked = BookValue()
-  /** The page to remember for what is on show. */
-  var page = 0
-    private set
-  private val picture = Picture()
   private var wide = 0
   private var high = 0
   private var before = 0L
@@ -50,77 +45,76 @@ class Reader(
   private var run = ""
   /** A book is out whose first pages have not come yet. */
   private var missing = false
-  private val after = ArrayList<() -> Unit>()
 
-  /** A frame with the copy of the cover in it has been handed over. */
-  var copied = false
+  /** A frame with the book in it has been handed over, so the shelf's own cover may go. */
+  var seen = false
     private set
 
   /** When the finger last touched the shelf, to see how long a book takes to start moving. */
   var tapped = 0L
 
-  fun tune(value: BookValue) {
-    val again = volume != null && value.book != "" && (value.rtl != asked.rtl || value.shift != asked.shift || value.go != asked.go)
-    asked = value
-    book.calm = value.calm
-    if (again) {
-      page = value.page
-      lay()
-      book.lay(layout.leaves, layout.turned(page))
-    }
+  var calm by book::calm
+
+  /** The [pages] are this reader's from here on, and are closed when the book is back on the shelf. */
+  fun take(pages: Pages) {
+    this.pages = pages
+    fit()
   }
 
-  /** The [volume] is this reader's from here on, and is closed when the book is back on the shelf. */
-  fun open(volume: Volume, page: Int, slot: Slot, copy: Bitmap?) {
-    if (book.away) return volume.close()
-    this.volume = volume
-    this.page = page
-    lay()
-    fit()
+  /** [copy] is the shelf's own picture of the cover. */
+  fun lift(open: Out.Open, slot: Slot, copy: Bitmap?) {
+    lay(open.layout)
     pictures.lend(copy)
-    book.open(slot, layout.leaves, layout.turned(page))
-    place = layout.turned(page)
+    book.open(slot, layout.leaves, open.leaf)
+    place = open.leaf
     missing = true
     begin("opening")
   }
 
-  /** Says which page lies on which side of the paper. */
-  private fun lay() {
-    val volume = volume ?: return
-    layout = Layout(volume.pages.map { it.wide }, asked.rtl, asked.shift)
-    book.mirror = if (asked.rtl) 1.0 else -1.0
-    book.printed = layout.page(Face.Inside) != BLANK
+  fun lie(open: Out.Open) {
+    finish(whole = false)
+    lay(open.layout)
+    book.lay(layout.leaves, open.leaf)
+    place = open.leaf
   }
 
-  /** The size of a page depends on the screen and on the book. */
-  private fun fit() {
-    val volume = volume ?: return
-    if (wide == 0) return // no surface yet
-    book.room(wide, high, 1 / volume.shape)
-    pictures.show(volume, book.pageWide, book.pageTall)
-  }
-
-  fun close() {
+  fun fold(slot: Slot) {
     begin("closing")
-    book.close()
+    book.close(slot)
   }
 
-  fun putAway() {
+  fun away() {
+    finish(whole = false)
     book.putAway()
-    copied = false
-    pictures.show(null, 0, 0) // before the volume, which it reads from
-    volume?.close()
-    volume = null
+    seen = false
+    pictures.show(null, 0, 0) // before the pages, which it reads from
+    pages?.close()
+    pages = null
   }
 
   fun quit() {
-    putAway()
+    away()
     pictures.quit()
   }
 
   fun touch(change: Book.() -> Unit) {
-    book.change()
     if (run == "") begin("turning") // a touch while the book opens or closes belongs to that
+    book.change()
+    tellAll()
+  }
+
+  private fun lay(new: Layout) {
+    layout = new
+    book.mirror = if (new.rightToLeft) 1.0 else -1.0
+    book.printed = new.page(Face.Inside) != BLANK
+  }
+
+  /** The size of a page depends on the screen and on the book. */
+  private fun fit() {
+    val pages = pages ?: return
+    if (wide == 0) return // no surface yet
+    book.room(wide, high, 1 / pages.shape)
+    pictures.show(pages, book.pageWide, book.pageTall)
   }
 
   private fun begin(name: String) {
@@ -128,9 +122,10 @@ class Reader(
     log.begin(name)
   }
 
-  private fun finish() {
+  private fun finish(whole: Boolean) {
+    if (run == "") return
     run = ""
-    log.end()
+    log.end(whole)
   }
 
   override fun created() {
@@ -147,11 +142,10 @@ class Reader(
   }
 
   override fun draw(nanos: Long): Boolean {
-    pictures.want(pages(book.faces()).map { Want(it) })
-    val urgent = pages(book.urgent())
+    pictures.want(numbers(book.faces()).map { Want(it) })
     // A page answers the finger in the very first frame. The opening begins with the cover still in its slot.
     val dt = if (before != 0L) min((nanos - before) / 1e9, 0.05) else if (run == "opening") 0.0 else 1 / rate()
-    val ready = pictures.ready(urgent)
+    val ready = pictures.ready(numbers(book.urgent()))
     if (ready && missing) {
       missing = false
       Log.i("tsundoku", "pages there ${SystemClock.uptimeMillis() - tapped} ms after the touch")
@@ -159,36 +153,34 @@ class Reader(
     val moving = book.advance(dt, nanos / 1e9, ready)
     book.draw(picture)
     smooth.draw { painter.draw(picture, book.mirror < 0, ::texture) }
-    if (book.away && !copied) after.add {
-      copied = true
-      Log.i("tsundoku", "first frame ${SystemClock.uptimeMillis() - tapped} ms after the touch")
-    }
-    while (book.news.isNotEmpty()) when (val news = book.news.removeFirst()) {
-      News.Opened -> finish()
-      News.Middle -> after.add { say("\"Middle\"") }
-      is News.Place -> {
-        log.turned(abs(news.leaf - place))
-        place = news.leaf
-        page = layout.page(news.leaf)
-        after.add { say("""{"Turned":{"page":$page}}""") }
-      }
-      News.Home -> {
-        finish()
-        after.add(home)
-      }
-    }
-    if (!moving && run == "turning") finish()
+    if (!moving && run == "turning") finish(whole = true)
     before = if (moving) nanos else 0L
     return moving
   }
 
-  /** The frame is on its way to the screen, so what it shows may now be said. */
+  /** The frame is on its way to the screen, so what it shows may now be told. */
   override fun shown() {
-    after.forEach { it() }
-    after.clear()
+    if (book.out && !seen) Log.i("tsundoku", "first frame ${SystemClock.uptimeMillis() - tapped} ms after the touch")
+    seen = book.out
+    tellAll()
   }
 
-  private fun pages(faces: List<Face>) = faces.map(layout::page).filter { it != BLANK }.distinct()
+  private fun tellAll() {
+    while (true) {
+      val news = book.news.removeFirstOrNull() ?: return
+      when (news) {
+        News.Opened, News.Home -> finish(whole = true)
+        is News.Place -> {
+          log.turned(abs(news.leaf - place))
+          place = news.leaf
+        }
+        News.Middle -> {}
+      }
+      tell(news)
+    }
+  }
+
+  private fun numbers(faces: List<Face>) = faces.map(layout::page).filter { it != BLANK }.distinct()
 
   private fun texture(face: Face) = if (borrowed(face)) pictures.lent else pictures.texture(layout.page(face))
 

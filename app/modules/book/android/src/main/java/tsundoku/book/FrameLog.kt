@@ -11,7 +11,6 @@ class FrameLog(private val file: File?, private val rate: () -> Double) {
   /** One movement, from its first frame to its last. */
   private class Run(val name: String) {
     var turned = 0
-    /** It came to its own end, and wasn't cut short by the next one. */
     var whole = false
   }
 
@@ -30,15 +29,15 @@ class FrameLog(private val file: File?, private val rate: () -> Double) {
     next = Run(name)
   }
 
-  /** The frame that is being drawn is the last one of its run. */
-  fun end() {
-    run?.whole = true
+  /** The frame that is being drawn is the last one of its run. It is [whole] if the movement came to its own end. */
+  fun end(whole: Boolean) {
+    if (whole) run?.whole = true
     next = null
   }
 
-  /** In the frame that is being drawn the book came to rest, so many [pages] on or back. */
+  /** A finger let go of so many [pages], for good. */
   fun turned(pages: Int) {
-    run?.let { it.turned += pages }
+    next?.let { it.turned += pages } // a quick tap comes and goes before the first frame of its run
   }
 
   /**

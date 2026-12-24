@@ -28,34 +28,64 @@ class Page(val entry: Entry, val size: Size?) {
   val wide get() = size != null && size.width > size.height
 }
 
-/** An open book. Safe to read from several threads. */
-class Volume(val pages: List<Page>, file: File) : Closeable {
-  private val cbz = Cbz(file)
+/** The pages of an open book, the cover first. Safe to read from several threads. */
+interface Pages : Closeable {
+  /** Which ones are twice as wide as a leaf, or null if the book can't be read. Then it has a cover and one page that says so. */
+  val wide: List<Boolean>?
 
   /** Width over height of an ordinary page. Every leaf and the cover on the shelf get this shape. */
-  val shape: Double = run {
+  val shape: Double
+
+  /** Always gives a picture: a page that can't be read becomes one that says so. A wide page is two leaves wide. */
+  fun page(index: Int, leafWidth: Int, leafHeight: Int, quick: Boolean): Pixels
+}
+
+private class Volume(val pages: List<Page>, file: File) : Pages {
+  private val cbz = Cbz(file)
+
+  override val wide = pages.map { it.wide }
+
+  override val shape: Double = run {
     val some = pages.filter { !it.wide }.ifEmpty { pages }
     val shapes = some.mapNotNull { p -> p.size?.let { it.width.toDouble() / it.height / if (p.wide) 2 else 1 } }.sorted()
     (if (shapes.isEmpty()) 2.0 / 3 else shapes[shapes.size / 2]).coerceIn(0.5, 1.0)
   }
 
-  /** Always gives a picture: a page that can't be read becomes one that says so. A wide page is two leaves wide. The first is the cover. */
-  fun page(index: Int, leafWidth: Int, leafHeight: Int, quick: Boolean): Pixels {
+  override fun page(index: Int, leafWidth: Int, leafHeight: Int, quick: Boolean): Pixels {
     val page = pages[index]
     val width = if (page.wide) leafWidth * 2 else leafWidth
-    return try {
-      decodePage(cbz.read(page.entry), width, leafHeight, quick, cover = index == 0)
+    val why = try {
+      return decodePage(cbz.read(page.entry), width, leafHeight, quick, cover = index == 0)
     } catch (e: NotAPage) {
-      brokenPage(width, leafHeight, index, "It is ${e.message}.")
+      "It is ${e.message}."
     } catch (_: OutOfMemoryError) {
-      brokenPage(width, leafHeight, index, "The picture is too big.")
+      "The picture is too big."
     } catch (e: Exception) { // whatever a tablet's own decoders come up with, the book goes on
       Log.w("tsundoku", "page ${index + 1}", e)
-      brokenPage(width, leafHeight, index, "The picture is damaged.")
+      "The picture is damaged, or of a kind that Android can't read."
     }
+    return notice(width, leafHeight, "Page ${index + 1} can't be shown.\n$why")
   }
 
   override fun close() = cbz.close()
+}
+
+/** A book whose files are gone or damaged. The cover from the shelf may still be there. */
+private class Lost(cover: File) : Pages {
+  private val cover = try { cover.readBytes() } catch (_: IOException) { ByteArray(0) }
+  override val wide = null
+  override val shape = sizeOf(ByteBuffer.wrap(this.cover))?.let { it.width.toDouble() / it.height } ?: (2.0 / 3)
+
+  override fun page(index: Int, leafWidth: Int, leafHeight: Int, quick: Boolean): Pixels {
+    if (index == 0) try {
+      return decodePage(Content(cover, cover.size, true), leafWidth, leafHeight, quick, cover = true)
+    } catch (e: Exception) {
+      Log.w("tsundoku", "The cover can't be read either", e)
+    }
+    return notice(leafWidth, leafHeight, "This book can't be opened. Its file is missing or damaged.\nAdd the file again to read on where you stopped.")
+  }
+
+  override fun close() {}
 }
 
 /**
@@ -130,15 +160,26 @@ class Library private constructor(private val context: Context) {
     gone.deleteRecursively()
   }
 
-  fun open(id: String): Volume {
-    val about = JSONObject(File(folder(id), "book.json").readText())
+  /** Always gives a book, so nobody waits for one in vain. */
+  fun open(id: String): Pages {
+    val folder = File(home, id)
+    return try {
+      volume(folder)
+    } catch (e: Exception) {
+      Log.w("tsundoku", "The book can't be opened", e)
+      Lost(File(folder, "cover.png"))
+    }
+  }
+
+  private fun volume(folder: File): Volume {
+    val about = JSONObject(File(folder, "book.json").readText())
     val rows = about.getJSONArray("pages")
     val pages = List(rows.length()) {
       val r = rows.getJSONArray(it)
       val entry = Entry("", ByteArray(0), r.getInt(1), r.getInt(2) == 1, r.getLong(3), r.getLong(4), r.getLong(5), r.getLong(0))
       Page(entry, Size(r.getInt(6), r.getInt(7)).takeIf { size -> size.width > 0 })
     }
-    return Volume(pages, File(folder(id), "book.cbz"))
+    return Volume(pages, File(folder, "book.cbz"))
   }
 
   private fun folder(id: String): File {
@@ -148,6 +189,7 @@ class Library private constructor(private val context: Context) {
 
   /** What the shelf needs to know. Null if there is no readable book in the folder. */
   private fun summary(folder: File): JSONObject? = try {
+    volume(folder).close()
     JSONObject(File(folder, "book.json").readText()).apply {
       put("pages", getJSONArray("pages").length())
       put("cover", "${folder.name}/cover.png")
