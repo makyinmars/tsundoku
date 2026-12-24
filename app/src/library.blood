@@ -6,10 +6,14 @@ namespace app
 @derive(Eq, std.Json)
 pub struct Library {
     pub books: Vec<Book>
-    /// The book opened last, "" before the first. The shelf starts at it.
+    /// The book read last, "" before the first. The shelf starts at it.
     pub last: str = ""
     /// How many chosen files were still to be added when this was saved. Any at a start are missing, because the app ended before.
     pub waiting: u32 = 0
+    /// The book read last stands first. Otherwise they stand by title.
+    pub recent_first: bool = false
+    /// The pages read in books that were begun again or removed.
+    pub past: u32 = 0
 }
 
 @derive(Eq, std.Json)
@@ -24,6 +28,10 @@ pub struct Book {
     pub pages: u32 = 0
     /// A page the reader has open. 0 is the cover, and so the start.
     pub page: u32 = 0
+    /// The furthest one that was open since the book was begun. A file from before this has 0 here.
+    pub far: u32 = 0
+    /// The higher, the later it was read. 0 is never. No clock is asked, because one may be set wrong.
+    pub recent: u32 = 0
     pub rtl: bool = true
     /// The pages up to the next wide one lie one side further on.
     pub shift: bool = false

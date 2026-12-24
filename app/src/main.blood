@@ -13,10 +13,7 @@ pub struct Shelf {
     /// Where the books folder is today, "file:///…/books/". Never saved.
     pub root: str
     pub library: Library = Library { books: [] }
-    /// The open book. One that is on its way out or back is no matter of Blood's.
-    pub open: Option<str> = .None
-    /// Bars with buttons lie over it.
-    pub menus: bool = false
+    pub stage: Stage = .Shelf
     /// One more each time Blood itself moves the page. The view obeys a new number, and it never goes back.
     pub go: u32 = 0
     /// The file picker is open.
@@ -25,6 +22,25 @@ pub struct Shelf {
     pub adding: Vec<str> = []
     /// Why files were not taken.
     pub refused: Vec<str> = []
+    /// What the reader looks for, and which books the reader wants to see. Never saved, so a start shows them all.
+    pub find: str = ""
+    pub only: Option<Progress> = .None
+    /// The books on the shelf, by id and in their order. Only `arrange` changes this, so a cover never moves by itself.
+    pub line: Vec<str> = []
+    /// The number of the list they stand in. A new one starts at its beginning.
+    pub list: u32 = 0
+    /// Something asked for another line while a book was out, and perhaps for a new list as well.
+    pub late: Option<bool> = .None
+}
+
+/// Where the one book is that may be out of its slot. The covers stay where they are until it is back.
+@derive(Eq, std.Json)
+pub enum Stage {
+    Shelf
+    /// It is open, or on its way there. Bars with buttons may lie over it.
+    Open { book: str, menus: bool }
+    /// It was closed, and flies home.
+    Landing
 }
 
 @derive(Eq)
@@ -41,8 +57,14 @@ pub enum Msg {
     Remove(str)
     Stay
 
+    Find(str)
+    Only(Option<Progress>)
+    Sort(bool)
+    Reset
+
     Open(str)
     Close
+    Home
     Start
     Restart
     Direction(bool)
@@ -67,10 +89,12 @@ priv fn State.load(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
         .Load => { s.problem = "" }
         .Loaded(.Ok((shelf, found))) => {
+            shelf.library.remember()
             if found.len() > 0 {
                 shelf.keep(move found)
                 shelf.save(mut cmds)
             }
+            shelf.arrange(false)
             s.shelf = .Some(move shelf)
         }
         .Loaded(.Err(why)) => { s.problem = move why }
@@ -88,8 +112,12 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Picked(files) => {
             shelf.picking = false
             match move files {
-                // One that waits already is not taken twice: the same call again would not start.
-                .Ok(files) => { for file in files { if !shelf.adding.contains(file) { shelf.adding.push(file.clone()) } } }
+                .Ok(files) => {
+                    // One that waits already is not taken twice: the same call again would not start.
+                    for file in files { if !shelf.adding.contains(file) { shelf.adding.push(file.clone()) } }
+                    // The reader wants to see the new books come in.
+                    if files.len() > 0 && shelf.asks() { shelf.reset() }
+                }
                 .Err(why) => shelf.refused.push(move why)
             }
             shelf.save(mut cmds)
@@ -97,7 +125,10 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Added(book) => {
             shelf.adding.drop_front(1)
             match move book {
-                .Ok(book) => shelf.keep([move book])
+                .Ok(book) => {
+                    shelf.keep([move book])
+                    shelf.arrange(false)
+                }
                 .Err(why) => shelf.refused.push(move why)
             }
             shelf.save(mut cmds)
@@ -105,43 +136,83 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Dismiss => shelf.refused.clear()
         .Hold(id) => {
             let .Some(at) = shelf.library.at(id) else { return }
-            cmds.ask("Remove ${shelf.library.books[at].title}?", "The app's own copy and your place in it are deleted. The file you added it from stays.", [
+            cmds.ask("Remove ${shelf.library.books[at].title}?", "The app's own copy and your place in it are deleted. The file you added it from stays, and the pages you read stay in the total.", [
                 native.Choice { label: "Keep", msg: .Stay, cancel: true }
                 native.Choice { label: "Remove", msg: .Remove(move id), danger: true }
             ])
         }
         .Remove(id) => {
-            shelf.library.books.retain { b => b.id != id }
-            if shelf.open == .Some(id.clone()) { shelf.open = .None }
+            if shelf.has_open(id) { shelf.stage = .Landing }
+            shelf.library.remove(id)
             shelf.save(mut cmds)
             erase(id, mut cmds)
+            shelf.arrange(false)
         }
 
-        .Open(book) => {
-            if shelf.library.last != book {
-                shelf.library.last = book.clone()
-                shelf.save(mut cmds)
-            }
-            shelf.open = .Some(move book)
-            shelf.menus = false
+        .Find(text) => {
+            // A search begins with all books. A filter chosen after it narrows what it found.
+            if words(shelf.find).is_empty() && !words(text).is_empty() { shelf.only = .None }
+            shelf.find = move text
+            // A letter that changes nothing leaves the shelf where it is.
+            shelf.arrange(shelf.library.line(shelf.find, shelf.only) != shelf.line)
         }
-        .Close => { shelf.open = .None }
+        .Only(only) => {
+            shelf.only = only
+            shelf.arrange(true)
+        }
+        .Sort(recent_first) => {
+            shelf.library.recent_first = recent_first
+            shelf.save(mut cmds)
+            shelf.arrange(true)
+        }
+        .Reset => shelf.reset()
+
+        .Open(book) => {
+            if shelf.library.at(book) is .None { return }
+            shelf.stage = .Open { book, menus: false }
+            // The keyboard would lie over the book.
+            cmds.blur()
+        }
+        .Close => { shelf.stage = .Landing }
+        .Home => {
+            shelf.stage = .Shelf
+            if shelf.late is .Some(begin) { shelf.arrange(begin) }
+        }
         .Start => {
-            let .Some(at) = shelf.library.at(shelf.open ?? "") else { return }
-            cmds.ask("Go to the start?", "Your place in this book, page ${shelf.library.books[at].page + 1}, is forgotten.", [
+            let .Some(at) = shelf.open() else { return }
+            cmds.ask("Go to the start?", "Your place in this book, page ${shelf.library.books[at].page + 1}, is forgotten, and it counts as not started. The pages you read stay in the total.", [
                 native.Choice { label: "Stay", msg: .Stay, cancel: true }
                 native.Choice { label: "Go to the start", msg: .Restart, danger: true }
             ])
         }
         .Restart => {
+            let .Some(at) = shelf.open() else { return }
             shelf.go += 1
-            shelf.change_open(mut cmds) { b => b.page = 0 }
+            shelf.library.forget(at)
+            shelf.save(mut cmds)
         }
-        .Direction(rtl) => shelf.change_open(mut cmds) { b => b.rtl = rtl }
-        .Shift(shift) => shelf.change_open(mut cmds) { b => b.shift = shift }
-        .Said(.At { book, page }) => shelf.change(book, mut cmds) { b => b.page = page }
-        .Said(.Middle { book }) => { if shelf.open == .Some(book.clone()) { shelf.menus = !shelf.menus } }
-        .Said(.Back { book }) => { if shelf.open == .Some(book.clone()) { shelf.open = .None } }
+        .Direction(rtl) => {
+            let .Some(at) = shelf.open() else { return }
+            shelf.library.books[at].rtl = rtl
+            shelf.save(mut cmds)
+        }
+        .Shift(shift) => {
+            let .Some(at) = shelf.open() else { return }
+            shelf.library.books[at].shift = shift
+            shelf.save(mut cmds)
+        }
+        .Said(.At { book, page }) => {
+            let .Some(at) = shelf.library.at(book) else { return }
+            // At every opening the view says where the book is. That is no news, and nothing was read.
+            if page == shelf.library.books[at].page { return }
+            shelf.library.went(at, page)
+            shelf.save(mut cmds)
+        }
+        .Said(.Middle { book }) => {
+            let .Open { book: open, menus } = shelf.stage else { return }
+            if open == book { shelf.stage = .Open { book, menus: !menus } }
+        }
+        .Said(.Back { book }) => { if shelf.has_open(book) { shelf.stage = .Landing } }
 
         // The answer to a question was no.
         .Stay => ()
@@ -163,17 +234,36 @@ priv fn Shelf.keep(mut shelf: Shelf, move books: Vec<Book>) {
     shelf.library.books.sort_by { a, b => by_name(a.title, b.title) }
 }
 
-/// The one way to change a book, so that every change is saved.
-priv fn Shelf.change(mut shelf: Shelf, id: str, mut cmds: native.Cmds<Msg>, change: (mut Book) -> ()) {
-    let .Some(at) = shelf.library.at(id) else { return }
-    let before = shelf.library.books[at].clone()
-    change(mut shelf.library.books[at])
-    if shelf.library.books[at] != before { shelf.save(mut cmds) }
+/// Puts the books in line that the reader wants to see. With `begin` in a new list, or else the shelf stays where it is. While a book is out
+/// this waits: its slot, and every other cover, has to stay where it was.
+priv fn Shelf.arrange(mut shelf: Shelf, begin: bool) {
+    if !(shelf.stage is .Shelf) {
+        shelf.late = .Some(begin || shelf.late == .Some(true))
+        return
+    }
+    shelf.late = .None
+    shelf.line = shelf.library.line(shelf.find, shelf.only)
+    if begin { shelf.list += 1 }
 }
 
-priv fn Shelf.change_open(mut shelf: Shelf, mut cmds: native.Cmds<Msg>, change: (mut Book) -> ()) {
-    let .Some(book) = shelf.open.clone() else { return }
-    shelf.change(book, mut cmds, change)
+/// Something is typed, or a filter is on.
+pub fn Shelf.asks(shelf: Shelf) -> bool { shelf.find != "" || !(shelf.only is .None) }
+
+priv fn Shelf.reset(mut shelf: Shelf) {
+    shelf.find = ""
+    shelf.only = .None
+    shelf.arrange(true)
+}
+
+/// Where the open book stands in the library.
+pub fn Shelf.open(shelf: Shelf) -> Option<u64> {
+    let .Open { book, .. } = shelf.stage else { return .None }
+    shelf.library.at(book)
+}
+
+priv fn Shelf.has_open(shelf: Shelf, id: str) -> bool {
+    let .Open { book, .. } = shelf.stage else { return false }
+    book == id
 }
 
 pub fn draw(s: State, mut v: native.View<Msg>) {
@@ -186,14 +276,29 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
             .Some(shelf) => {
                 shelf.files(mut v)
                 shelf.draw(mut v)
+                shelf.back(mut v)
             }
             .None => {
-                if s.problem == "" { v.call("load", "Library", "load", "[]") { move r => loaded(r) } } else { problem(s.problem, "Try again", .Load, mut v) }
+                if s.problem == "" { v.call("load", "Library", "load", "[]") { move r => loaded(r) } } else { problem(s.problem, "Try again", .Load, grid(v.env).side, mut v) }
             }
         }
         // Always here, above the shelf and below the menus. A view that Blood stops drawing is gone, and its book with it.
         v.custom("book", "ViewManagerAdapter_Book", s.shown(), FILL) { move text => heard(text) }
         if s.shelf is .Some(shelf) { shelf.bars(mut v) }
+    }
+}
+
+/// What Android's Back does. It closes the keyboard by itself before it asks anybody. An open book listens on its own, and is only asked when
+/// nobody does here.
+priv fn Shelf.back(shelf: Shelf, mut v: native.View<Msg>) {
+    match shelf.stage {
+        .Shelf => { if shelf.asks() { v.on_back(.Reset) } }
+        .Open { .. } => ()
+        .Landing => {
+            // The way home takes 0.53 s at most. A second Back meanwhile does not leave the app.
+            v.after("home", 700.0, .Home)
+            v.on_back(.Stay)
+        }
     }
 }
 

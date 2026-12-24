@@ -1,0 +1,89 @@
+namespace app
+
+// Which covers stand on the shelf, and in which order. In a title that is typed capitals, accents, wide letters, zeros in front of a number
+// and the two kinds of kana make no difference.
+
+/// The books the reader asked to see, by id, in the order they stand. Ids, because `books` is sorted anew whenever one comes in.
+pub fn Library.line(l: Library, find: str, only: Option<Progress>) -> Vec<str> {
+    let typed = words(find)
+    let hits: Vec<(u32, u32, u64)> = []
+    for at in 0..l.books.len() {
+        let b = l.books[at]
+        let fit = fit(b.title, typed)
+        if fit > 0 && (only is .None || only == .Some(b.progress())) { hits.push((fit, if l.recent_first { b.recent } else { 0 }, at)) }
+    }
+    // Whole numbers first. What is the same here stays as it was, and `books` stands by title.
+    hits.sort_by { a, b => if a.0 != b.0 { b.0.cmp(a.0) } else { b.1.cmp(a.1) } }
+    hits.map { h => l.books[h.2].id.clone() }
+}
+
+/// The numbers beside the filters: how many books have what was typed, whatever filter is on.
+@derive(Copy, Eq)
+pub struct Tally {
+    pub new: u32 = 0
+    pub reading: u32 = 0
+    pub finished: u32 = 0
+}
+
+pub fn Library.tally(l: Library, find: str) -> Tally {
+    let typed = words(find)
+    let t = Tally {}
+    for b in l.books {
+        if fit(b.title, typed) == 0 { continue }
+        match b.progress() {
+            .New => { t.new += 1 }
+            .Reading => { t.reading += 1 }
+            .Finished => { t.finished += 1 }
+        }
+    }
+    t
+}
+
+/// The words and numbers of a text: "One Piece v022" has "one", "piece", "v" and "22".
+pub fn words(text: str) -> Vec<str> {
+    let list: Vec<str> = []
+    let word = ""
+    let digit = false
+    for c in text.chars() {
+        let c = bare(c)
+        // Accents that are characters of their own, and apostrophes, are left out: "JoJo's" is "jojos".
+        if c >= 0x300 && c < 0x370 || c == '\'' || c == 0x2019 { continue }
+        let number = c >= '0' && c <= '9'
+        let letter = !number && std.text.is_alphanumeric(std.text.Char(c))
+        if (number != digit || !number && !letter) && word != "" { list.push(std.mem.take(mut word)) }
+        if number && word == "0" { word = "" }
+        if number || letter { word.push_char(std.text.Char(c)) }
+        digit = number
+    }
+    if word != "" { list.push(move word) }
+    list
+}
+
+/// How well a title fits: 0 not at all, 1 when each typed word begins one of its words, 2 when the typed numbers are whole as well.
+/// "22" is whole in 22, only begins 220, and is not found in 122.
+pub fn fit(title: str, typed: Vec<str>) -> u32 {
+    if typed.is_empty() { return 2 }
+    let list = words(title)
+    let has = " ${std.text.join(list, " ")} "
+    let whole = true
+    for w in typed {
+        // Japanese has no spaces, so there a word may begin anywhere.
+        let begins = has.contains(if w.byte(0) < 0xE3 { " $w" } else { w.clone() })
+        // A lone 0 may still become "022", so it fits everything. And "yugioh" is Yu-Gi-Oh.
+        if !begins && w != "0" && !std.text.join(list, "").starts_with(w) { return 0 }
+        if std.text.is_ascii_digit(w.byte(0)) && !has.contains(" $w ") { whole = false }
+    }
+    if whole { 2 } else { 1 }
+}
+
+/// The letter without case, accent and width.
+priv fn bare(c: u32) -> u32 {
+    if c >= 0xFF01 && c <= 0xFF5E { return bare(c - 0xFEE0) }
+    // Hiragana as katakana.
+    if c >= 0x3041 && c <= 0x3096 { return c + 0x60 }
+    let small = std.text.fold_char(std.text.Char(c))
+    if small >= 0xC0 && small < 0x180 { BARE.byte((small - 0xC0).to_u64()).to_u32() } else { small }
+}
+
+/// Each letter from À (U+00C0) to ſ (U+017F) without its accent.
+const BARE: str = "aaaaaaaceeeeiiiidnooooo ouuuuytsaaaaaaaceeeeiiiidnooooo ouuuuytyaaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiiiiijjkkkllllllllllnnnnnnnnnoooooooorrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzzs"

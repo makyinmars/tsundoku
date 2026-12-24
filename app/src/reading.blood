@@ -1,0 +1,85 @@
+namespace app
+
+// What was read. The library keeps places only, and everything else is worked out from them here.
+
+/// Every book is exactly one of these.
+@derive(Copy, Eq, std.Json)
+pub enum Progress { New, Reading, Finished }
+
+/// The furthest page that was open since the book was begun, counted from 0 as `page` is. A file from before `far` has only the place.
+pub fn Book.reached(b: Book) -> u32 { std.num.max(b.far, b.page) }
+
+/// A gallery, the imprint and the back cover follow the story: eight pages in many volumes, and none in others. So a book is finished when a
+/// twentieth of its pages is left, ten at most. One that only lies open at its start is still new.
+pub fn Book.progress(b: Book) -> Progress {
+    let far = b.reached()
+    let rest = std.num.clamp(b.pages / 20, 1, 10)
+    if far > 0 && far + 1 + rest >= b.pages { .Finished } else if far < 2 { .New } else { .Reading }
+}
+
+/// The pages read so far. This is no guess: the last ones count once they lay open. The view names the first page of an open pair.
+pub fn Book.pages_read(b: Book) -> u32 {
+    let far = b.reached()
+    if far > 0 && far + 2 >= b.pages { b.pages } else if far < 2 { 0 } else { far + 1 }
+}
+
+/// All pages read so far. This never falls.
+pub fn Library.pages_read(l: Library) -> u32 {
+    let sum = l.past
+    for b in l.books { sum += b.pages_read() }
+    sum
+}
+
+/// The reader has turned to this page of this book.
+pub fn Library.went(mut l: Library, at: u64, page: u32) {
+    l.books[at].far = std.num.max(l.books[at].reached(), page)
+    l.books[at].page = page
+    // A new book opens at page 1. A look at one does not make it the book read last.
+    if page < 2 { return }
+    l.last = l.books[at].id.clone()
+    let highest: u32 = 0
+    for i in 0..l.books.len() { if i != at { highest = std.num.max(highest, l.books[i].recent) } }
+    l.books[at].recent = highest + 1
+}
+
+/// The book goes back to its start, or goes away. The pages read in it stay in the sum.
+pub fn Library.forget(mut l: Library, at: u64) {
+    l.past += l.books[at].pages_read()
+    l.books[at].page = 0
+    l.books[at].far = 0
+}
+
+/// Takes a book away. If it was the one read last, that is now the one read before it.
+pub fn Library.remove(mut l: Library, id: str) {
+    let .Some(at) = l.at(id) else { return }
+    l.forget(at)
+    l.books.retain { b => b.id != id }
+    if l.last != id { return }
+    l.last = ""
+    let highest: u32 = 0
+    for b in l.books {
+        if b.recent > highest {
+            highest = b.recent
+            l.last = b.id.clone()
+        }
+    }
+}
+
+/// A file from before `recent` says which book was opened last and which ones were begun. More is not known of their order.
+pub fn Library.remember(mut l: Library) {
+    if l.books.any({ b => b.recent > 0 }) { return }
+    for at in 0..l.books.len() {
+        if l.books[at].id == l.last { l.books[at].recent = 2 } else if l.books[at].page > 1 { l.books[at].recent = 1 }
+    }
+}
+
+/// "4,913": in groups of three, as people read a number.
+pub fn grouped(n: u32) -> str {
+    let text = "$n"
+    let out = ""
+    for i in 0..text.len() {
+        if i > 0 && (text.len() - i) % 3 == 0 { out.push(",") }
+        out.push(text[i..i + 1])
+    }
+    out
+}

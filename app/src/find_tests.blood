@@ -1,0 +1,123 @@
+namespace app
+
+priv fn finds(typed: str, title: str) -> bool { fit(title, words(typed)) > 0 }
+
+priv fn plain(text: str) -> str { std.text.join(words(text), "|") }
+
+/// The titles a shelf would show for this text, in its order.
+priv fn hits(typed: str, titles: Vec<str>) -> Vec<str> {
+    let l = Library { books: [] }
+    for t in titles { l.books.push(Book { id: t.clone(), title: t.clone(), pages: 200 }) }
+    l.books.sort_by { a, b => by_name(a.title, b.title) }
+    l.line(typed, .None)
+}
+
+test "a title as the search sees it" {
+    assert plain("One Piece Volume 022") == "one|piece|volume|22"
+    assert plain("One Piece v022 (Digital)") == "one|piece|v|22|digital"
+    assert plain("20th Century Boys v01") == "20|th|century|boys|v|1"
+    assert plain("One Piece - Chapter 1000.5") == "one|piece|chapter|1000|5"
+    assert plain("JoJo's Bizarre Adventure") == "jojos|bizarre|adventure"
+    assert plain("よつばと! 第1巻") == "ヨツバト|第|1|巻"
+    assert plain("") == "" && plain("  !? ") == ""
+    assert plain("000") == "0" && plain("a0") == "a|0" && plain("0a") == "0|a" && plain("0 0") == "0|0" && plain("100") == "100" && plain("a 00100 b") == "a|100|b"
+}
+
+test "One Piece Volume 022 is found by its number, its words and parts of both" {
+    for typed in ["22", "022", "volume 22", "piece 22", "vol 22", "vol.22", "v22", "V 022", "22 one", "ONE", "one piece", "One Piece Volume 022", "o p v 22", "onepiece", "OnePiece 22", " 22 ", "2", "0", "02", "", " ", "!"] {
+        assert finds(typed, "One Piece Volume 022")
+    }
+    for typed in ["122", "220", "221", "23", "op", "iece", "ne", "volume 21", "two 22", "piecevolume", "onepiece 23"] {
+        assert !finds(typed, "One Piece Volume 022")
+    }
+}
+
+test "22 finds 22 first, then 220 to 229, and never 122" {
+    let all: Vec<str> = []
+    for n in 1..=300 { all.push("One Piece $n") }
+    assert hits("22", all) == ["One Piece 22", "One Piece 220", "One Piece 221", "One Piece 222", "One Piece 223", "One Piece 224", "One Piece 225", "One Piece 226", "One Piece 227", "One Piece 228", "One Piece 229"]
+    assert hits("300", all) == ["One Piece 300"]
+    assert hits("301", all) == []
+    // Also when another series would stand before it.
+    assert hits("22", ["One Piece 022", "Berserk 220", "Berserk 122", "One Piece Volume 022", "Akira 22"]) == ["Akira 22", "One Piece 022", "One Piece Volume 022", "Berserk 220"]
+}
+
+test "the shelf never gets empty on the way to 022" {
+    let all: Vec<str> = []
+    for n in 1..=106 { all.push("One Piece ${if n < 10 { "00" } else if n < 100 { "0" } else { "" }}$n") }
+    assert hits("0", all).len() == 106
+    assert hits("02", all) == ["One Piece 002", "One Piece 020", "One Piece 021", "One Piece 022", "One Piece 023", "One Piece 024", "One Piece 025", "One Piece 026", "One Piece 027", "One Piece 028", "One Piece 029"]
+    assert hits("022", all) == ["One Piece 022"]
+    assert hits("1", all).len() == 18
+    assert hits("10", all).len() == 8
+}
+
+test "accents, wide letters and Japanese" {
+    for typed in ["pokemon", "POKÉMON", "Pokémon", "poke\u{301}mon 1", "ｐｏｋｅｍｏｎ", "ＰＯＫＥ　０１"] { assert finds(typed, "Pokémon v01") }
+    assert finds("pokemon", "Poke\u{301}mon v01") && finds("one piece", "ＯＮＥ ＰＩＥＣＥ ２２") && finds("22", "ＯＮＥ ＰＩＥＣＥ ２２")
+    assert finds("shonen", "Shōnen Jump") && finds("shōnen", "Shonen Jump") && finds("uber", "Über")
+    for typed in ["よつば", "ヨツバ", "ばと", "第1巻", "1", "よつばと 1", "巻", "１"] { assert finds(typed, "よつばと! 第1巻") }
+    for typed in ["2", "よつば 2", "はと"] { assert !finds(typed, "よつばと! 第1巻") }
+    assert finds("わんぴ", "ワンピース 22") && finds("ピース22", "ワンピース 22") && finds("進撃", "進撃の巨人 1") && finds("巨人", "進撃の巨人 1")
+    for (typed, title) in [("yugioh", "Yu-Gi-Oh! v01"), ("yu gi", "Yu-Gi-Oh! v01"), ("dgrayman", "D.Gray-man 3"), ("drstone", "Dr. STONE 3"), ("20th", "20th Century Boys v01"), ("20", "20th Century Boys v01")] { assert finds(typed, title) }
+    assert finds("jojos", "JoJo's Bizarre Adventure") && finds("jojo’s", "JoJo's Bizarre Adventure") && finds("jojo", "JoJo's Bizarre Adventure")
+}
+
+test "zeros on the way to a number fit every title that the other words fit" {
+    for typed in ["0", "00", "000", "one piece 0", "o p 00"] { assert finds(typed, "One Piece 022") && finds(typed, "One Piece Volume 022") }
+    assert finds("vol 0", "One Piece Volume 022") && !finds("vol 0", "One Piece 022")
+}
+
+/// Six volumes. 2 and 4 are finished, 1 and 5 are begun, 3 and 6 are new. 5 was read last, before it 1, 4 and 2.
+priv fn six() -> Library {
+    let l = Library { books: [] }
+    for n in 1..=6 { l.books.push(Book { id: "b$n", title: "One Piece 00$n", pages: 200 }) }
+    for (at, page) in [(1u64, 198u32), (3, 198), (0, 56), (4, 8)] { l.went(at, page) }
+    l
+}
+
+priv fn Library.ids(l: Library, find: str, only: Option<Progress>) -> str { std.text.join(l.line(find, only), " ") }
+
+test "every book is under exactly one filter" {
+    let l = six()
+    assert l.ids("", .None) == "b1 b2 b3 b4 b5 b6"
+    assert l.ids("", .Some(.New)) == "b3 b6"
+    assert l.ids("", .Some(.Reading)) == "b1 b5"
+    assert l.ids("", .Some(.Finished)) == "b2 b4"
+}
+
+test "the book read last stands first, and those never read by title" {
+    let l = six()
+    l.recent_first = true
+    assert l.ids("", .None) == "b5 b1 b4 b2 b3 b6"
+    assert l.ids("", .Some(.Finished)) == "b4 b2"
+    // The app never gives the same number twice, except for a file from before the numbers. There the title decides.
+    for at in 0..6 { l.books[at].recent = 3 }
+    assert l.ids("", .None) == "b1 b2 b3 b4 b5 b6"
+}
+
+test "search, filter and order together" {
+    let l = six()
+    l.recent_first = true
+    assert l.ids("piece", .None) == "b5 b1 b4 b2 b3 b6"
+    assert l.ids("2", .None) == "b2"
+    assert l.ids("2", .Some(.New)) == ""
+    // The whole number goes before the order of reading.
+    l.books.push(Book { id: "b20", title: "One Piece 020", pages: 200, page: 60, recent: 9 })
+    assert l.ids("2", .None) == "b2 b20"
+    assert l.ids("piece", .None) == "b20 b5 b1 b4 b2 b3 b6"
+}
+
+test "the numbers beside the filters count what was found, whatever filter is on" {
+    let l = six()
+    assert l.tally("") == Tally { new: 2, reading: 2, finished: 2 }
+    assert l.tally("2") == Tally { finished: 1 }
+    assert l.tally("piece 5") == Tally { reading: 1 }
+    for find in ["", "0", "2", "piece", "nobody"] {
+        let t = l.tally(find)
+        assert l.line(find, .Some(.New)).len() == t.new.to_u64()
+        assert l.line(find, .Some(.Reading)).len() == t.reading.to_u64()
+        assert l.line(find, .Some(.Finished)).len() == t.finished.to_u64()
+        assert l.line(find, .None).len() == (t.new + t.reading + t.finished).to_u64()
+    }
+}

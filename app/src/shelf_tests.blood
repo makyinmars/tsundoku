@@ -1,0 +1,436 @@
+namespace app
+
+// Search, filter and order, on the tablet's window. Above all: no cover may move while a book is out.
+
+/// The tablet: 1584 x 1184 px at 270 dpi, and four covers in a row.
+const DC1: native.Env = native.Env { platform: .Android, width: 938.6667, height: 701.6296, scale: 1.6875, top: 24.0, bottom: 24.0, left: 0.0, right: 0.0, os: 33 }
+
+/// 115 books by title. 0 to 39 are finished, 40 to 47 are being read, the others are new. 47 was read last, 46 before it, and so on.
+fn many(set: |mut Library| -> ()) -> native.Test<State, Msg> {
+    let l = Library { books: [], last: "b47" }
+    for i in 0u32..115 {
+        let page = if i < 40 { 199u32 } else if i < 48 { 57 } else { 0 }
+        l.books.push(Book { id: "b$i", title: "Vol $i", pages: 200, page, recent: if i < 48 { i + 1 } else { 0 } })
+    }
+    set(mut l)
+    let t = native.Test.open_in<State, Msg>(State {}, DC1, draw, on)
+    t.reply("Library", 200, disk(std.json.encode(l)))
+    let _ = t.changes()
+    t
+}
+
+/// The same with the shelf at its top.
+fn from_top() -> native.Test<State, Msg> { many { l => l.last = "b0" } }
+
+fn list(t: native.Test<State, Msg>) -> str { "page/shelf-${shelf_of(t).list}" }
+
+/// Where a book that is on the shelf stands.
+fn spot(t: native.Test<State, Msg>, id: str) -> str {
+    let at = shelf_of(t).line.find_index({ i => i == id }) ?? 9999
+    "${list(t)}/${at / grid(DC1).across}/covers/$id"
+}
+
+fn line(t: native.Test<State, Msg>) -> str { std.text.join(shelf_of(t).line, " ") }
+
+/// Scrolls there, and forgets what that made.
+fn to_row(mut t: native.Test<State, Msg>, row: u64) {
+    let g = grid(DC1)
+    let rows = (shelf_of(t).line.len() + g.across - 1) / g.across
+    t.scroll_in(list(t), g.row * row.to_f32(), g.row * rows.to_f32() + TOP + LOW - GAP)
+    // Something that draws the page and changes nothing.
+    t.message("page/book", "{\"At\":{\"book\":\"nobody\",\"page\":1}}")
+    let _ = t.changes()
+}
+
+/// No cover was made or thrown away since the last question.
+fn nothing_moved(mut t: native.Test<State, Msg>) -> bool {
+    let (made, gone) = t.changes()
+    !made.any({ a => a.starts_with("cover-") }) && !gone.any({ a => a.starts_with("cover-") })
+}
+
+fn says(mut t: native.Test<State, Msg>, word: str, id: str) { t.message("page/book", "{\"$word\":{\"book\":\"$id\"}}") }
+fn at(mut t: native.Test<State, Msg>, id: str, page: u32) { t.message("page/book", "{\"At\":{\"book\":\"$id\",\"page\":$page}}") }
+
+const NEW: str = "{\"id\":\"n\",\"title\":\"Vol 1\",\"pages\":200,\"cover\":\"n/cover.png\",\"cover_width\":263,\"cover_height\":395}"
+
+test "a tap never moves a cover, whatever the order" {
+    for row in [0u64, 1, 4, 12, 26] {
+        let t = many { l => l.recent_first = true }
+        assert shelf_of(t).line[0] == "b47"
+        to_row(mut t, row)
+        let id = shelf_of(t).line[row * 4 + 2].clone()
+        let path = spot(t, id)
+        t.tap(path)
+        at(mut t, id, 120)
+        at(mut t, id, 122)
+        says(mut t, "Back", id)
+        t.wait(3000.0)
+        assert t.has(path) && nothing_moved(mut t)
+        assert book(t, shelf_of(t).library.at(id) ?? 0).page == 122
+        // The next choice puts it first, and so does the next start.
+        t.tap("page/rail/recent")
+        assert shelf_of(t).line[0] == id && t.has(spot(t, id))
+        let again = start()
+        again.reply("Library", 200, disk(saved(t)))
+        assert shelf_of(again).line[0] == id
+    }
+}
+
+test "a book that no longer passes the filter stays until the reader chooses again" {
+    for (filter, id, page) in [("reading", "b42", 198u32), ("new", "b50", 30)] {
+        let t = from_top()
+        t.tap("page/rail/$filter")
+        let _ = t.changes()
+        let path = spot(t, id)
+        t.tap(path)
+        at(mut t, id, page)
+        says(mut t, "Back", id)
+        t.wait(3000.0)
+        assert t.has(path) && nothing_moved(mut t)
+        t.tap("page/rail/$filter")
+        assert !line(t).split(" ").any({ i => i == id })
+    }
+}
+
+test "a choice on a book's way home waits for it, and shows at once that it was heard" {
+    let t = from_top()
+    t.tap(spot(t, "b2"))
+    t.wait(5000.0)
+    says(mut t, "Back", "b2")
+    t.wait(350.0)
+    t.tap("page/rail/new")
+    assert t.prop("page/rail/new", "accessibilityState") == "{\"selected\":true}"
+    t.wait(349.0)
+    assert t.has("page/shelf-0/0/covers/b2") && nothing_moved(mut t)
+    t.wait(2.0)
+    assert list(t) == "page/shelf-1" && t.has("page/shelf-1/0/covers/b48")
+    // Another book opened meanwhile keeps the shelf as it is until that one is home too.
+    let u = from_top()
+    u.tap(spot(u, "b2"))
+    says(mut u, "Back", "b2")
+    u.wait(350.0)
+    u.tap("page/rail/new")
+    u.tap(spot(u, "b3"))
+    u.wait(5000.0)
+    says(mut u, "Back", "b3")
+    u.wait(699.0)
+    assert u.has("page/shelf-0/0/covers/b3") && nothing_moved(mut u)
+    u.wait(2.0)
+    assert u.has("page/shelf-1/0/covers/b48")
+}
+
+test "a book that comes in after a choice does not undo it" {
+    let t = from_top()
+    t.tap("page/rail/more/add")
+    t.reply("Library", 200, "[\"one\"]")
+    t.tap(spot(t, "b2"))
+    says(mut t, "Back", "b2")
+    t.wait(350.0)
+    t.tap("page/rail/new")
+    t.reply("Library", 200, NEW)
+    t.wait(351.0)
+    assert list(t) == "page/shelf-1"
+}
+
+test "books and reasons that come in while one is open wait for it" {
+    let t = from_top()
+    t.tap("page/rail/more/add")
+    t.reply("Library", 200, "[\"one\",\"two\"]")
+    t.tap(spot(t, "b4"))
+    let _ = t.changes()
+    t.reply("Library", 200, NEW)
+    t.reply("Library", 200, "{\"error\":\"two: This file is empty.\"}")
+    assert shelf_of(t).library.books.len() == 116
+    says(mut t, "Back", "b4")
+    t.wait(699.0)
+    assert t.has("page/shelf-0/1/covers/b4") && nothing_moved(mut t) && !t.has("page/problem")
+    t.wait(2.0)
+    // The new one has made room for itself, and the shelf stands where it stood.
+    assert t.has("page/shelf-0/0/covers/n") && t.has("page/shelf-0/1/covers/b3") && t.has("page/problem")
+    // While a book is open the box is not there either: it may lie over the slot the book came from.
+    t.tap(spot(t, "b4"))
+    assert !t.has("page/problem")
+}
+
+test "books that come in and go leave the shelf where it is" {
+    let t = from_top()
+    t.tap("page/rail/more/add")
+    t.reply("Library", 200, "[\"one\"]")
+    to_row(mut t, 12)
+    t.reply("Library", 200, NEW)
+    assert line(t).starts_with("b0 b1 n b2") && list(t) == "page/shelf-0" && t.has("page/shelf-0/12/covers")
+    hold(mut t, spot(t, "b50"))
+    t.reply("alert", 1, "")
+    assert !line(t).contains("b50") && list(t) == "page/shelf-0" && t.has(spot(t, "b51"))
+}
+
+test "a book that is removed while another is out leaves its place empty until then" {
+    let t = from_top()
+    hold(mut t, spot(t, "b0"))
+    t.tap(spot(t, "b2"))
+    let _ = t.changes()
+    t.reply("alert", 1, "")
+    let (made, gone) = t.changes()
+    assert !made.any({ a => a.starts_with("cover-") }) && gone.filter({ a => a.starts_with("cover-") }) == ["cover-b0"]
+    assert t.prop("page/shelf-0/0/covers/gone-0", "width") == "${grid(DC1).slot}"
+    says(mut t, "Back", "b2")
+    t.wait(699.0)
+    assert t.has("page/shelf-0/0/covers/gone-0") && nothing_moved(mut t)
+    t.wait(2.0)
+    assert !t.has("page/shelf-0/0/covers/gone-0") && shelf_of(t).line.len() == 114 && t.has("page/shelf-0/0/covers/b4")
+}
+
+test "a letter shows its books at once from any row, and the field stays the same one" {
+    let t = from_top()
+    to_row(mut t, 12)
+    t.type_text("page/rail/search/find", "4")
+    assert t.has("${list(t)}/0/covers/b4")
+    t.type_text("page/rail/search/find", "42")
+    assert line(t) == "b42" && t.has("${list(t)}/0/covers/b42")
+    let (made, gone) = t.changes()
+    assert !made.contains("AndroidTextInput") && !gone.contains("AndroidTextInput")
+}
+
+test "a letter that changes nothing moves nothing, and a press on the same filter goes to its top" {
+    let t = many { _l => () }
+    to_row(mut t, 11)
+    for text in ["v", "vo", "vol", "vol ", "vol"] {
+        t.type_text("page/rail/search/find", text)
+        assert nothing_moved(mut t) && list(t) == "page/shelf-0"
+    }
+    t.type_text("page/rail/search/find", "vol 4")
+    assert t.has("page/shelf-1/0/covers/b4")
+    t.tap("page/rail/search/clear")
+    assert shelf_of(t).find == "" && !t.has("page/rail/search/clear")
+    t.tap("page/rail/new")
+    to_row(mut t, 5)
+    t.tap("page/rail/new")
+    assert t.has("${list(t)}/0/covers/b48")
+}
+
+test "all books by title start at the one read last, whichever way they were reached" {
+    let t = many { _l => () }
+    let top = t.prop(list(t), "contentOffset")
+    assert t.has(spot(t, "b47")) && !t.has("page/shelf-0/0") && top != ""
+    let find = "page/rail/search/find"
+    t.type_text(find, "4")
+    assert t.prop(list(t), "contentOffset") == ""
+    t.type_text(find, "")
+    assert t.prop(list(t), "contentOffset") == top
+    t.type_text(find, "4")
+    t.tap("page/rail/search/clear")
+    assert t.prop(list(t), "contentOffset") == top
+    t.tap("page/rail/new")
+    assert t.prop(list(t), "contentOffset") == ""
+    t.tap("page/rail/all")
+    assert t.prop(list(t), "contentOffset") == top
+    t.tap("page/rail/recent")
+    assert t.prop(list(t), "contentOffset") == "" && t.has("${list(t)}/0/covers/b47")
+    t.tap("page/rail/title")
+    assert t.prop(list(t), "contentOffset") == top
+}
+
+test "a search begins with all books, and a filter narrows what it found" {
+    let t = from_top()
+    t.tap("page/rail/new")
+    // Blanks are not yet a search.
+    t.type_text("page/rail/search/find", " ")
+    assert shelf_of(t).only == .Some(.New)
+    t.type_text("page/rail/search/find", " 4")
+    assert shelf_of(t).only is .None && line(t) == "b4 b40 b41 b42 b43 b44 b45 b46 b47 b48 b49"
+    assert t.text("page/rail/all/count") == "11" && t.text("page/rail/finished/count") == "1"
+    assert t.text("page/rail/reading/count") == "8" && t.text("page/rail/new/count") == "2"
+    t.tap("page/rail/reading")
+    assert shelf_of(t).line.len() == 8
+    // The next letter keeps it, and so does the end of the search.
+    t.type_text("page/rail/search/find", "42")
+    assert line(t) == "b42"
+    t.tap("page/rail/search/clear")
+    assert shelf_of(t).line.len() == 8
+    // "All" takes only the filter away.
+    t.type_text("page/rail/search/find", "4")
+    t.tap("page/rail/reading")
+    t.tap("page/rail/all")
+    assert shelf_of(t).line.len() == 11 && shelf_of(t).find == "4"
+}
+
+test "a filter that would show nothing can't be pressed" {
+    let t = from_top()
+    t.type_text("page/rail/search/find", "42")
+    t.tap("page/rail/finished")
+    assert shelf_of(t).only is .None && line(t) == "b42"
+    assert t.prop("page/rail/finished/label", "color") == "#${FAINT.argb}"
+    assert t.prop("page/rail/reading/label", "color") == "#${INK.argb}"
+}
+
+test "why nothing is there, and the way on" {
+    let t = from_top()
+    t.type_text("page/rail/search/find", "57x")
+    assert t.text("page/nothing/why") == "No title has “57x”" && t.text("page/nothing/way") == "Clear the search"
+    t.tap("page/nothing/way")
+    assert shelf_of(t).line.len() == 115 && !t.has("page/nothing")
+    t.type_text("page/rail/search/find", "4")
+    t.tap("page/rail/new")
+    t.type_text("page/rail/search/find", "44")
+    assert t.text("page/nothing/why") == "“44” is not under Not started" && t.text("page/nothing/way") == "Show 1 other book"
+    t.tap("page/nothing/way")
+    assert line(t) == "b44"
+    t.tap("page/rail/search/clear")
+    // The last book under a filter was finished.
+    let u = native.Test.open_in<State, Msg>(State {}, DC1, draw, on)
+    u.reply("Library", 200, disk("{\"books\":[{\"id\":\"a\",\"pages\":200,\"page\":57},{\"id\":\"b\",\"pages\":200},{\"id\":\"c\",\"pages\":200}]}"))
+    u.tap("page/rail/reading")
+    u.tap(spot(u, "a"))
+    at(mut u, "a", 198)
+    says(mut u, "Back", "a")
+    u.wait(701.0)
+    u.tap("page/rail/title")
+    assert u.text("page/nothing/why") == "No book is under Reading" && u.text("page/nothing/way") == "Show 3 other books"
+    u.tap("page/nothing/way")
+    assert line(u) == "a b c"
+}
+
+test "a tap on a cover takes the keyboard away, and what was found stays" {
+    let t = from_top()
+    t.focus("page/rail/search/find")
+    t.type_text("page/rail/search/find", "42")
+    let _ = t.commands()
+    let _ = t.changes()
+    t.tap(spot(t, "b42"))
+    assert t.commands().any({ c => c.ends_with("blur []") })
+    says(mut t, "Back", "b42")
+    t.wait(3000.0)
+    assert t.has(spot(t, "b42")) && nothing_moved(mut t) && shelf_of(t).find == "42" && line(t) == "b42"
+}
+
+test "dragging the shelf takes the keyboard away" {
+    let t = from_top()
+    t.focus("page/rail/search/find")
+    let _ = t.commands()
+    t.drag(list(t))
+    assert t.commands().any({ c => c.ends_with("blur []") })
+}
+
+test "chosen files show all books again" {
+    let t = from_top()
+    t.type_text("page/rail/search/find", "4")
+    t.tap("page/rail/new")
+    t.tap("page/rail/more/add")
+    t.reply("Library", 200, "[]")
+    assert shelf_of(t).line.len() == 2
+    t.tap("page/rail/more/add")
+    t.reply("Library", 200, "[\"one\"]")
+    assert shelf_of(t).line.len() == 115 && !shelf_of(t).asks()
+    // Without a search and a filter the shelf stays where it is.
+    let u = from_top()
+    u.tap("page/rail/more/add")
+    u.reply("Library", 200, "[\"one\"]")
+    assert list(u) == "page/shelf-0"
+}
+
+test "a start shows all books, in the order chosen last" {
+    let t = from_top()
+    t.type_text("page/rail/search/find", "5")
+    t.tap("page/rail/new")
+    t.tap("page/rail/recent")
+    let again = start()
+    again.reply("Library", 200, disk(saved(t)))
+    assert shelf_of(again).line.len() == 115 && shelf_of(again).line[0] == "b47" && !shelf_of(again).asks()
+}
+
+test "a look at a book changes nothing, a page that is turned does" {
+    let t = many { l => l.recent_first = true }
+    let before = t.called("Library", "save")
+    t.tap(spot(t, "b45"))
+    at(mut t, "b45", 57) // the view says where the book is at every opening
+    says(mut t, "Back", "b45")
+    t.wait(701.0)
+    assert shelf_of(t).library.last == "b47" && t.called("Library", "save") == before
+    // A new book opens at page 1. That is a place, and not yet reading.
+    t.tap("page/rail/new")
+    t.tap(spot(t, "b48"))
+    at(mut t, "b48", 1)
+    says(mut t, "Back", "b48")
+    t.wait(701.0)
+    assert shelf_of(t).library.last == "b47" && book(t, 48).page == 1 && book(t, 48).progress() is .New
+    t.tap(spot(t, "b48"))
+    at(mut t, "b48", 1)
+    at(mut t, "b48", 3)
+    assert shelf_of(t).library.last == "b48" && book(t, 48).progress() is .Reading
+    // Going to its start leaves it new, and the total as it was.
+    let total = t.text("page/rail/total")
+    says(mut t, "Middle", "b48")
+    t.tap("page/bottom/start")
+    t.reply("alert", 1, "")
+    at(mut t, "b48", 1)
+    assert book(t, 48).progress() is .New && t.text("page/rail/total") == total
+}
+
+test "the total counts every page once, and keeps the pages of a removed book" {
+    let t = from_top()
+    assert t.text("page/rail/total") == "8,464 pages read" // 40 x 200 and 8 x 58
+    t.tap(spot(t, "b2"))
+    at(mut t, "b2", 100)
+    at(mut t, "b2", 199)
+    assert t.text("page/rail/total") == "8,464 pages read"
+    says(mut t, "Back", "b2")
+    t.wait(701.0)
+    hold(mut t, spot(t, "b2"))
+    t.reply("alert", 1, "")
+    assert t.text("page/rail/total") == "8,464 pages read" && t.text("page/rail/all/count") == "114"
+}
+
+test "the shelf stands at the book read before the one that is removed" {
+    let t = many { _l => () }
+    hold(mut t, spot(t, "b47"))
+    t.reply("alert", 1, "")
+    assert shelf_of(t).library.last == "b46"
+}
+
+test "Back ends a search and a filter, and only then leaves the app" {
+    let t = from_top()
+    assert !t.hears_back()
+    t.type_text("page/rail/search/find", "4")
+    t.tap("page/rail/reading")
+    assert t.hears_back()
+    t.back()
+    assert shelf_of(t).line.len() == 115 && !shelf_of(t).asks() && !t.hears_back()
+}
+
+test "Back over an open book belongs to the book, and on its way home to nobody" {
+    let t = from_top()
+    t.type_text("page/rail/search/find", "42")
+    t.tap(spot(t, "b42"))
+    assert !t.hears_back()
+    says(mut t, "Back", "b42")
+    // A second Back changes nothing, and does not leave the app.
+    for ms in [1.0f32, 300.0, 230.0, 168.0] {
+        t.wait(ms)
+        assert t.hears_back()
+        t.back()
+        assert shelf_of(t).find == "42" && shelf_of(t).stage is .Landing
+    }
+    t.wait(2.0)
+    t.back()
+    assert shelf_of(t).find == "" && !t.hears_back()
+}
+
+test "black is what holds, and what is under a finger" {
+    let t = from_top()
+    let black = "#${INK.argb}"
+    let white = "#${PAPER.argb}"
+    for (key, on) in [("all", true), ("reading", false), ("new", false), ("finished", false), ("title", true), ("recent", false), ("more/add", false)] {
+        let path = "page/rail/$key"
+        assert t.prop(path, "backgroundColor") == if on { black } else { white }
+        assert t.prop("$path/label", "color") == if on { white } else { black }
+        t.press(path)
+        t.wait(100.0)
+        assert t.prop(path, "backgroundColor") == if on { white } else { black }
+        assert t.prop("$path/label", "color") == if on { black } else { white }
+        // The finger slides off, and nothing was chosen.
+        t.drag("page/rail")
+        t.wait(200.0)
+        assert t.prop(path, "backgroundColor") == if on { black } else { white }
+    }
+    assert !shelf_of(t).asks()
+}

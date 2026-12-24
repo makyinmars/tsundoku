@@ -11,7 +11,7 @@ test "what Blood says to the book view" {
     let says = provide { std.sys.Host } { texts()? }
     let t = shelved(3)
     assert shown(t) == says[0]
-    t.tap("page/shelf/0/covers/b2")
+    t.tap("page/shelf-0/0/covers/b2")
     assert shown(t) == says[1]
     t.message("page/book", says[4])
     t.tap("page/bottom/ltr")
@@ -26,7 +26,7 @@ test "what Blood says to the book view" {
 test "what the book view says" {
     let says = provide { std.sys.Host } { texts()? }
     let t = shelved(3)
-    t.tap("page/shelf/0/covers/b2")
+    t.tap("page/shelf-0/0/covers/b2")
     t.message("page/book", says[3])
     assert book(t, 2).page == 58
     assert t.called("Library", "save").contains("\\\"page\\\":58")
@@ -38,7 +38,7 @@ test "what the book view says" {
 
 test "anything else is logged and changes nothing" {
     let t = shelved(3)
-    t.tap("page/shelf/0/covers/b2")
+    t.tap("page/shelf-0/0/covers/b2")
     let before = shown(t)
     let saved = t.called("Library", "save")
     for text in ["{\"Later\":1}", "\"Middle\"", "{\"At\":{\"book\":\"b2\",\"page\":8.0}}", "{\"At\":{\"page\":8}}", "{\"At\":{\"book\":\"b2\",\"page\":-1}}", "", "{}"] {
@@ -52,11 +52,11 @@ test "anything else is logged and changes nothing" {
 test "the library's file" {
     let t = start()
     t.reply("Library", 200, disk_with("", "{\"id\":\"x\",\"title\":\"Uno \\\"1\\\" 一\",\"rtl\":false,\"pages\":12,\"cover\":\"x/cover.png\",\"cover_width\":200,\"cover_height\":286}"))
-    let text = "{\"books\":[{\"id\":\"x\",\"title\":\"Uno \\\"1\\\" 一\",\"cover\":\"x/cover.png\",\"cover_width\":200,\"cover_height\":286,\"pages\":12,\"page\":0,\"rtl\":false,\"shift\":false}],\"last\":\"\",\"waiting\":0}"
+    let text = "{\"books\":[{\"id\":\"x\",\"title\":\"Uno \\\"1\\\" 一\",\"cover\":\"x/cover.png\",\"cover_width\":200,\"cover_height\":286,\"pages\":12,\"page\":0,\"far\":0,\"recent\":0,\"rtl\":false,\"shift\":false}],\"last\":\"\",\"waiting\":0,\"recent_first\":false,\"past\":0}"
     assert t.called("Library", "save") == "[${native.quoted(text)}]"
     let again = start()
     again.reply("Library", 200, disk(text))
-    assert again.app.state.shelf == .Some(Shelf { root: ROOT, library: Library { books: [book(t, 0)] } })
+    assert again.app.state.shelf == .Some(Shelf { root: ROOT, library: Library { books: [book(t, 0)] }, line: ["x"] })
 }
 
 test "a file from an older or a newer app still opens" {

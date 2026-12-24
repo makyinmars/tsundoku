@@ -1,0 +1,159 @@
+namespace app
+
+/// A shelf that has only this book, never read.
+priv fn one(pages: u32) -> Library { Library { books: [Book { id: "a", title: "A", pages }] } }
+
+priv fn opened_to(pages: u32, page: u32) -> Progress { Book { id: "a", pages, page }.progress() }
+
+test "the borders of a volume" {
+    assert opened_to(200, 0) is .New
+    assert opened_to(200, 1) is .New
+    assert opened_to(200, 2) is .Reading
+    assert opened_to(200, 188) is .Reading
+    assert opened_to(200, 189) is .Finished
+    assert opened_to(200, 199) is .Finished
+}
+
+test "the first page that finishes a book, for thin and thick ones" {
+    let borders: Vec<(u32, u32)> = [(2, 1), (3, 1), (4, 2), (5, 3), (20, 18), (39, 37), (40, 37), (100, 94), (140, 132), (184, 174), (199, 189), (200, 189), (228, 217), (600, 589)]
+    for (pages, first) in borders {
+        assert opened_to(pages, first) is .Finished
+        assert first == 1 || !(opened_to(pages, first - 1) is .Finished)
+    }
+}
+
+test "every place of every book is in one group, and the groups follow each other" {
+    for n in 0..=400 {
+        let pages: u32 = n.to_u32()
+        let before: u32 = 0
+        let read: u32 = 0
+        for page in 0..pages {
+            let b = Book { id: "a", pages, page }
+            let now: u32 = match b.progress() { .New => 0, .Reading => 1, .Finished => 2 }
+            assert now >= before
+            assert b.pages_read() >= read && b.pages_read() <= pages
+            // The last two pages lie open together, and that is always the end.
+            if page > 0 && page + 2 >= pages { assert now == 2 && b.pages_read() == pages }
+            before = now
+            read = b.pages_read()
+        }
+    }
+}
+
+test "a file from before the update: a place is worth its pages" {
+    let l = std.json.decode<Library>("{\"books\":[{\"id\":\"a\",\"pages\":200,\"page\":56},{\"id\":\"b\",\"pages\":200,\"page\":198},{\"id\":\"c\",\"pages\":200,\"page\":1},{\"id\":\"d\",\"pages\":200}],\"last\":\"a\",\"waiting\":0}")?
+    assert l.books.map { b => b.pages_read() } == [57, 200, 0, 0]
+    assert l.pages_read() == 257
+    // Leafing back in it keeps what it was worth.
+    l.went(0, 9)
+    assert l.books[0].page == 9 && l.books[0].pages_read() == 57
+}
+
+test "looking something up earlier in a book, and reading on" {
+    let l = one(200)
+    for page in [1u32, 2, 4, 6, 8] { l.went(0, page) }
+    assert l.books[0].pages_read() == 9
+    for page in [6u32, 4, 2, 1] { l.went(0, page) }
+    assert l.books[0].page == 1
+    assert l.books[0].progress() is .Reading && l.books[0].pages_read() == 9
+    for page in [2u32, 4, 6, 8, 10] { l.went(0, page) }
+    assert l.books[0].pages_read() == 11
+}
+
+test "a finished book stays finished, however it is leafed through" {
+    let l = one(200)
+    for page in [198u32, 100, 1, 2, 57] {
+        l.went(0, page)
+        assert l.books[0].progress() is .Finished && l.books[0].pages_read() == 200
+        assert l.books[0].page == page
+    }
+}
+
+test "from the start again a book is new, and the total keeps what was read" {
+    let l = one(200)
+    l.went(0, 198)
+    l.forget(0)
+    assert l.books[0].page == 0 && l.books[0].progress() is .New && l.books[0].pages_read() == 0
+    assert l.pages_read() == 200
+    l.went(0, 1)
+    l.went(0, 2)
+    assert l.books[0].progress() is .Reading && l.pages_read() == 203
+    l.went(0, 198)
+    assert l.pages_read() == 400
+    // Twice in a row counts nothing twice.
+    l.forget(0)
+    l.forget(0)
+    assert l.pages_read() == 400
+}
+
+test "the total never falls, whatever the reader does" {
+    let l = Library { books: [] }
+    for pages in [200u32, 5, 1, 2, 40, 0] { l.books.push(Book { id: "b$pages", pages }) }
+    let r: u64 = 7
+    let before: u32 = 0
+    for step in 0..20000 {
+        r = (r * 1103515245 + 12345) % 2147483648
+        let at = (r / 65536) % l.books.len()
+        let pages = std.num.max(l.books[at].pages, 1)
+        if (r / 1024) % 50 == 0 { l.forget(at) } else { l.went(at, ((r / 4096) % pages.to_u64()).to_u32()) }
+        assert l.books[at].page <= l.books[at].reached() && l.books[at].reached() < pages
+        // One goes, and comes back as if it had never been there.
+        if step % 1000 == 0 {
+            let b = l.books[at].clone()
+            l.remove(b.id)
+            assert l.pages_read() >= before
+            l.books.push(Book { id: b.id, pages: b.pages })
+        }
+        assert l.pages_read() >= before
+        before = l.pages_read()
+    }
+    assert before > 1000
+}
+
+test "the later a book was read, the higher its number, and a look at one changes nothing" {
+    let l = Library { books: [Book { id: "a", pages: 200 }, Book { id: "b", pages: 200 }, Book { id: "c", pages: 200 }] }
+    l.went(1, 2)
+    assert l.books.map { b => b.recent } == [0, 1, 0] && l.last == "b"
+    l.went(1, 4)
+    assert l.books.map { b => b.recent } == [0, 1, 0]
+    l.went(0, 2)
+    l.went(2, 2)
+    assert l.books.map { b => b.recent } == [2, 1, 3] && l.last == "c"
+    l.went(1, 6)
+    assert l.books.map { b => b.recent } == [2, 4, 3] && l.last == "b"
+    // A book that is opened for the first time lies at page 1.
+    let before = Library { books: [Book { id: "a", pages: 200 }], last: "z" }
+    before.went(0, 1)
+    assert before.last == "z" && before.books[0].recent == 0
+}
+
+test "without the book read last, the one before it is that" {
+    let l = Library { books: [Book { id: "a", pages: 200 }, Book { id: "b", pages: 200 }, Book { id: "c", pages: 200 }, Book { id: "d", pages: 200 }] }
+    for at in [2u64, 0, 1] { l.went(at, 8) }
+    l.remove("d")
+    assert l.last == "b"
+    l.remove("b")
+    assert l.last == "a"
+    l.remove("a")
+    assert l.last == "c"
+    l.remove("nobody")
+    l.remove("c")
+    assert l.last == "" && l.books.is_empty() && l.pages_read() == 27
+}
+
+test "the tablet's file says which book was read last, and which ones before it" {
+    let l = std.json.decode<Library>("{\"books\":[{\"id\":\"a\",\"pages\":200,\"page\":198},{\"id\":\"b\",\"pages\":200,\"page\":56},{\"id\":\"c\",\"pages\":200,\"page\":1},{\"id\":\"d\",\"pages\":200}],\"last\":\"b\",\"waiting\":0}")?
+    l.remember()
+    assert l.books.map { b => b.recent } == [1, 2, 0, 0]
+    l.went(3, 2)
+    assert l.books.map { b => b.recent } == [1, 2, 0, 3]
+    // Once only: from now on the numbers know more than the places.
+    let before = l.clone()
+    l.remember()
+    assert l == before
+}
+
+test "a number as people read it" {
+    let numbers: Vec<u32> = [0, 7, 999, 1000, 1204, 21814, 123456, 1234567]
+    assert numbers.map { n => grouped(n) } == ["0", "7", "999", "1,000", "1,204", "21,814", "123,456", "1,234,567"]
+}

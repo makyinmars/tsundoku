@@ -2,18 +2,20 @@ namespace app
 
 const PAPER: native.Color = native.WHITE
 const INK: native.Color = native.rgb(0x141414)
-const SOFT: native.Color = native.rgb(0x5C5C5C)
+/// The lightest grey for words. The tablet's screen shows less contrast than others.
+const SOFT: native.Color = native.rgb(0x404040)
+/// What can't be pressed now.
+const FAINT: native.Color = native.rgb(0x8C8C8C)
 const FILL: native.Style = native.Style { position: .Absolute, top: 0.0, right: 0.0, bottom: 0.0, left: 0.0 }
 
 /// Room for Android's bars, whichever kind they are: the tallest is a tablet's with three buttons. Fixed numbers: the bars come and go with
 /// the book, and nothing may move with them.
 const TOP: f32 = 56.0
 const LOW: f32 = 60.0
-const HEAD: f32 = 112.0
 const GAP: f32 = 24.0
 /// About how wide a cover is. It gets a little more or less, so that whole covers fill the shelf.
 const WIDE: f32 = 144.0
-/// Room for two lines of title, one for the place, and the gap to the next row.
+/// Room for two lines of title, one for the pages, the bar, and the gap to the next row.
 const CAPTION: f32 = 88.0
 
 /// How the shelf is divided, in whole pixels, so that a cover is shown dot for dot.
@@ -21,6 +23,7 @@ const CAPTION: f32 = 88.0
 pub struct Grid {
     /// The same on both sides, so that a camera cut-out on one of them does not push the covers off centre.
     pub side: f32
+    /// Columns of covers. The tools have one more to the left of them.
     pub across: u64
     pub gap: f32
     pub slot: f32
@@ -35,51 +38,127 @@ pub fn grid(e: native.Env) -> Grid {
     let gap = whole(GAP, e)
     let side = whole(32.0 + std.num.max(e.left, e.right), e)
     let room = e.width - side * 2.0 + gap
-    let across = std.num.max((room / (WIDE + gap)).round(), 1.0)
-    let slot = whole(room / across - gap, e)
+    let columns = std.num.max((room / (WIDE + gap)).round(), 2.0)
+    let slot = whole(room / columns - gap, e)
     let tall = whole(slot * 1.6, e)
-    Grid { side, across: across.to_u64(), gap, slot, tall, row: whole(tall + CAPTION * std.num.max(e.font_scale, 1.0), e) }
+    Grid { side, across: columns.to_u64() - 1, gap, slot, tall, row: whole(tall + CAPTION * std.num.max(e.font_scale, 1.0), e) }
 }
+
+/// Where the first cover begins.
+priv fn Grid.covers(g: Grid) -> f32 { g.side + g.slot + g.gap }
 
 pub fn Shelf.draw(shelf: Shelf, mut v: native.View<Msg>) {
     let g = grid(v.env)
-    let count = shelf.library.books.len()
-    let rows = std.num.max((count + g.across - 1) / g.across, 1)
-    // This only counts when the shelf appears. Afterwards nobody but the reader moves it.
-    let from = (shelf.library.at(shelf.library.last) ?? 0) / g.across
-    v.list_from("shelf", from, rows, g.row, native.Style { padding_x: g.side, padding_top: HEAD, padding_bottom: LOW - GAP, ..FILL }) { v, row =>
-        // The head scrolls away with the first row. A half visible cover is then cut by the screen's edge and by nothing else, and the
-        // book view, which draws over everything, puts a book back to exactly what can be seen.
-        if row == 0 { head(shelf.adding.len(), mut v) }
+    let count = shelf.line.len()
+    // A list starts at the book read last, or at its top when the reader looks for something. Afterwards nobody but the reader moves it.
+    let last = if shelf.asks() { 0 } else { shelf.line.find_index { id => id == shelf.library.last } ?? 0 }
+    v.list_from("shelf-${shelf.list}", last / g.across, (count + g.across - 1) / g.across, g.row, native.Style { left: g.covers() - g.side, padding_x: g.side, padding_top: TOP, padding_bottom: LOW - GAP, ..FILL }) { v, row =>
         v.row("covers", native.Style { gap: g.gap, align: .Start }) { v =>
-            for at in row * g.across..(row + 1) * g.across {
-                if at < count { cover(shelf.library.books[at], shelf.root, g, mut v) }
+            for at in row * g.across..std.num.min((row + 1) * g.across, count) {
+                match shelf.library.at(shelf.line[at]) {
+                    .Some(i) => cover(shelf.library.books[i], shelf.root, g, mut v)
+                    // Removed while another book was out. Its place stays empty until that one is back.
+                    .None => v.space("gone-$at", native.Style { width: g.slot })
+                }
             }
         }
     }
-    if count == 0 { nothing(mut v) }
-    if shelf.refused.len() > 0 { problem(std.text.join(shelf.refused, "\n"), "OK", .Dismiss, mut v) }
+    shelf.rail(g, mut v)
+    if count == 0 { shelf.nothing(g, mut v) }
+    // It lies over covers, so it is not there while a book needs its slot.
+    if shelf.refused.len() > 0 && shelf.stage is .Shelf { problem(std.text.join(shelf.refused, "\n"), "OK", .Dismiss, g.covers(), mut v) }
 }
 
-priv fn head(adding: u64, mut v: native.View<Msg>) {
-    v.row("head", native.Style { position: .Absolute, top: TOP - HEAD, left: 0.0, right: 0.0, height: 40.0, align: .Center, justify: .Between }) { v =>
-        v.text("name", "Tsundoku", native.Style { font_size: 28.0, weight: .Bold, color: INK })
-        v.button("add", if adding > 0 { "Adding, $adding to go" } else { "Add books" }, .Import, chip(true))
+/// The tools stand beside the books, in a column as wide as a cover: always in sight, and never over one.
+priv fn Shelf.rail(shelf: Shelf, g: Grid, mut v: native.View<Msg>) {
+    let l = shelf.library
+    let empty = l.books.is_empty()
+    let still = native.ScrollOptions { bars: false, bounce: false }
+    v.scroll_with("rail", native.Style { position: .Absolute, top: 0.0, bottom: 0.0, left: 0.0, width: g.covers() - g.gap / 2.0, padding_left: g.side, padding_right: g.gap / 2.0, padding_top: TOP, padding_bottom: LOW }, still) { v =>
+        v.text("name", "Tsundoku", native.Style { font_size: 28.0, line_height: 34.0, weight: .Bold, color: INK })
+        if !empty {
+            v.lines("total", "${grouped(l.pages_read())} pages read", 1, native.Style { margin_top: 4.0, font_size: 14.0, line_height: 18.0, weight: .Semibold, tabular: true, color: INK })
+            shelf.search(mut v)
+            let t = l.tally(shelf.find)
+            choice("all", "All", .Some(t.new + t.reading + t.finished), shelf.only is .None, .Only(.None), mut v)
+            for (key, only, count) in [("reading", Progress.Reading, t.reading), ("new", .New, t.new), ("finished", .Finished, t.finished)] {
+                choice(key, only.name(), .Some(count), shelf.only == .Some(only), .Only(.Some(only)), mut v)
+            }
+            v.text("order", "Sort by", native.Style { margin_top: 16.0, margin_bottom: 4.0, font_size: 14.0, line_height: 18.0, color: SOFT })
+            choice("title", "Title", .None, !l.recent_first, .Sort(false), mut v)
+            choice("recent", "Last read", .None, l.recent_first, .Sort(true), mut v)
+        }
+        let adding = shelf.adding.len()
+        v.row("more", native.Style { margin_top: 24.0 }) { v => button("add", if adding > 0 { "Adding, $adding to go" } else { "Add books" }, empty, .Import, mut v) }
     }
 }
 
-priv fn chip(on: bool) -> native.Style {
-    native.Style { height: 40.0, padding_x: 16.0, radius: 20.0, border_width: 1.5, border_color: INK, background: if on { INK } else { PAPER }, color: if on { PAPER } else { INK }, font_size: 15.0, weight: .Semibold }
+priv fn Progress.name(p: Progress) -> str {
+    match p {
+        .New => "Not started"
+        .Reading => "Reading"
+        .Finished => "Finished"
+    }
+}
+
+/// The field is the whole frame, so a tap anywhere on it brings the keyboard.
+priv fn Shelf.search(shelf: Shelf, mut v: native.View<Msg>) {
+    v.col("search", native.Style { height: 44.0, margin_y: 16.0 }) { v =>
+        let look = native.Field { placeholder: "Search", placeholder_color: SOFT, return_key: .Search, capitalize: .None, autocorrect: false, tint: INK }
+        v.field("find", shelf.find, look, native.Style { padding_left: 38.0, padding_right: 42.0, padding_y: 0.0, radius: 22.0, border_width: frame(v.env), border_color: INK, font_size: 16.0, color: INK, ..FILL }) { move text => .Find(move text) }
+        // Signs are made of boxes. The two systems have no letter for them that looks the same.
+        v.col("glass", native.Style { position: .Absolute, left: 15.0, top: 14.0, width: 16.0, height: 16.0 }) { v =>
+            v.set_name(v.parent(), native.K_POINTER_EVENTS, native.S_NONE)
+            v.space("ring", native.Style { position: .Absolute, left: 0.0, top: 0.0, width: 12.0, height: 12.0, radius: 6.0, border_width: frame(v.env), border_color: INK })
+            v.space("handle", native.Style { position: .Absolute, left: 9.2, top: 11.2, width: 6.0, height: frame(v.env), radius: 1.0, rotate: 45.0, background: INK })
+        }
+        if shelf.find != "" {
+            v.col("clear", native.Style { position: .Absolute, top: 0.0, right: 0.0, width: 44.0, height: 44.0, align: .Center, justify: .Center }) { v =>
+                v.on_press(.Find(""))
+                v.label("Clear the search")
+                let held = v.pressed()
+                v.col("round", native.Style { width: 28.0, height: 28.0, radius: 14.0, background: if held { INK } else { PAPER } }) { v =>
+                    for (key, turn) in [("down", 45.0f32), ("up", -45.0)] {
+                        v.space(key, native.Style { position: .Absolute, left: 7.0, top: 14.0 - frame(v.env) / 2.0, width: 14.0, height: frame(v.env), rotate: turn, background: if held { PAPER } else { INK } })
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Three pixels on the tablet. Less looks grey there, and a part of a pixel looks blurred.
+priv fn frame(e: native.Env) -> f32 { (1.6 * e.scale).round() / e.scale }
+
+/// One of several to choose from. Black means chosen. A filter that nothing would pass can't be pressed.
+priv fn choice(key: str, label: str, count: Option<u32>, on: bool, move msg: Msg, mut v: native.View<Msg>) {
+    let dead = !on && count == .Some(0)
+    v.row(key, native.Style { height: 44.0, margin_left: -12.0, margin_right: -8.0, padding_left: 12.0, padding_right: 8.0, gap: 8.0, radius: 12.0, background: if on { INK } else { PAPER }, press_background: if on { PAPER } else { INK } }) { v =>
+        if !dead { v.on_press(msg.clone()) }
+        if on { v.set_json(v.parent(), native.K_ACCESSIBILITY_STATE, "{\"selected\":true}") }
+        let black = on != v.pressed()
+        v.lines("label", label, 1, native.Style { flex: 1.0, font_size: 16.0, weight: .Medium, color: if black { PAPER } else if dead { FAINT } else { INK } })
+        if count is .Some(n) { v.text("count", grouped(n), native.Style { font_size: 14.0, weight: .Medium, tabular: true, color: if black { PAPER } else if dead { FAINT } else { SOFT } }) }
+    }
+}
+
+/// Under a finger black and white change places.
+priv fn button(key: str, label: str, on: bool, move msg: Msg, mut v: native.View<Msg>) {
+    v.col(key, native.Style { height: 40.0, padding_x: 16.0, radius: 20.0, justify: .Center, border_width: frame(v.env), border_color: INK, background: if on { INK } else { PAPER }, press_background: if on { PAPER } else { INK } }) { v =>
+        v.on_press(msg.clone())
+        v.lines("label", label, 1, native.Style { font_size: 15.0, weight: .Semibold, color: if on != v.pressed() { PAPER } else { INK } })
+    }
 }
 
 priv fn cover(b: Book, root: str, g: Grid, mut v: native.View<Msg>) {
     // Made for this slot, dot for dot. Only a book much narrower than a manga is too tall for it, and gets smaller.
     let shape = b.cover_width.to_f32() / b.cover_height.to_f32()
     let height = std.num.min(g.slot / shape, g.tall)
+    let pages = if b.pages_read() == 0 || b.pages_read() == b.pages { "${b.pages} pages" } else { "${b.pages_read()} of ${b.pages} pages" }
     v.col(b.id, native.Style { width: g.slot }) { v =>
         v.on_press(.Open(b.id.clone()))
         v.on_long_press(.Hold(b.id.clone()))
-        v.label("${b.title}, ${place(b)}")
+        v.label("${b.title}, ${b.progress().name()}, $pages")
         v.col("slot", native.Style { height: g.tall, justify: .End }) { v =>
             // The book view looks for this name and for exactly this rectangle.
             v.col("cover", native.Style { width: height * shape, height }) { v =>
@@ -88,49 +167,65 @@ priv fn cover(b: Book, root: str, g: Grid, mut v: native.View<Msg>) {
             }
         }
         v.lines("title", b.title, 2, native.Style { margin_top: 8.0, font_size: 14.0, line_height: 18.0, weight: .Medium, color: INK })
-        v.lines("place", place(b), 1, native.Style { margin_top: 2.0, font_size: 12.0, line_height: 16.0, color: SOFT })
+        v.row("read", native.Style { margin_top: 2.0, gap: 6.0 }) { v =>
+            if b.progress() is .Finished {
+                v.space("tick", native.Style { margin_left: 3.0, margin_right: 1.0, margin_bottom: 3.0, width: 5.0, height: 10.0, border_right: frame(v.env), border_bottom: frame(v.env), border_color: INK, rotate: 45.0 })
+            }
+            v.lines("pages", pages, 1, native.Style { flex: 1.0, font_size: 14.0, line_height: 18.0, tabular: true, color: SOFT })
+        }
+        if b.progress() is .Reading {
+            let line = (1.2 * v.env.scale).round() / v.env.scale
+            v.row("bar", native.Style { margin_top: 5.0, height: whole(6.0, v.env), border_width: line, border_color: INK, align: .Stretch }) { v =>
+                v.space("done", native.Style { width_pct: b.pages_read().to_f32() * 100.0 / b.pages.to_f32(), background: INK })
+            }
+        }
     }
 }
 
-/// A book that was opened and not read is at its first page behind the cover.
-priv fn place(b: Book) -> str {
-    if b.page < 2 { "${b.pages} pages" } else if b.page + 2 >= b.pages { "Read" } else { "Page ${b.page + 1} of ${b.pages}" }
-}
-
-priv fn nothing(mut v: native.View<Msg>) {
-    v.col("nothing", native.Style { justify: .Center, align: .Center, gap: 6.0, ..FILL }) { v =>
-        v.set_name(v.parent(), native.K_POINTER_EVENTS, native.S_NONE)
-        v.text("empty", "No books yet", native.Style { font_size: 20.0, weight: .Semibold, color: INK })
-        v.text("how", "Add CBZ files that are on this device.", native.Style { font_size: 15.0, color: SOFT })
+/// Why no cover is there, and the way on. A keyboard may lie over the lower half.
+priv fn Shelf.nothing(shelf: Shelf, g: Grid, mut v: native.View<Msg>) {
+    v.col("nothing", native.Style { position: .Absolute, top: 196.0, left: g.covers(), right: g.side, align: .Center }) { v =>
+        let t = shelf.library.tally(shelf.find)
+        let others = t.new + t.reading + t.finished
+        let why = native.Style { font_size: 20.0, line_height: 26.0, weight: .Semibold, text_align: .Center, color: INK, margin_bottom: 14.0 }
+        if shelf.library.books.is_empty() {
+            v.text("why", "No books yet", why)
+            v.text("how", "Add CBZ files that are on this device.", native.Style { font_size: 16.0, color: SOFT })
+        } else if others == 0 {
+            v.lines("why", "No title has “${shelf.find}”", 3, why)
+            button("way", "Clear the search", false, .Find(""), mut v)
+        } else {
+            let name = if shelf.only is .Some(only) { only.name() } else { "" }
+            v.lines("why", if words(shelf.find).is_empty() { "No book is under $name" } else { "“${shelf.find}” is not under $name" }, 3, why)
+            button("way", "Show $others other ${if others == 1 { "book" } else { "books" }}", false, .Only(.None), mut v)
+        }
     }
 }
 
-pub fn problem(text: str, answer: str, move msg: Msg, mut v: native.View<Msg>) {
-    let side = grid(v.env).side
-    v.row("problem", native.Style { position: .Absolute, left: side, right: side, bottom: LOW, padding: 16.0, gap: 16.0, radius: 12.0, align: .Center, background: INK }) { v =>
+pub fn problem(text: str, answer: str, move msg: Msg, left: f32, mut v: native.View<Msg>) {
+    v.row("problem", native.Style { position: .Absolute, left, right: grid(v.env).side, bottom: LOW, padding: 16.0, gap: 16.0, radius: 12.0, align: .Center, background: INK }) { v =>
         // Six and a half lines: the one that is cut shows that there are more.
         v.scroll("all", native.Style { flex: 1.0, max_height: 130.0 }) { v => v.text("text", text, native.Style { font_size: 15.0, line_height: 20.0, color: PAPER }) }
-        v.button("again", answer, msg.clone(), chip(false))
+        button("again", answer, false, msg.clone(), mut v)
     }
 }
 
 /// Two bars over the open book, once the reader asks for them.
 pub fn Shelf.bars(shelf: Shelf, mut v: native.View<Msg>) {
-    let .Some(open) = shelf.open else { return }
-    let .Some(at) = shelf.library.at(open) else { return }
-    if !shelf.menus { return }
+    let .Open { menus: true, .. } = shelf.stage else { return }
+    let .Some(at) = shelf.open() else { return }
     let b = shelf.library.books[at]
     let bar = native.Style { position: .Absolute, left: 0.0, right: 0.0, padding_x: 32.0 + std.num.max(v.env.left, v.env.right), gap: 12.0, align: .Center, background: PAPER, border_color: INK }
-    v.row("top", native.Style { top: 0.0, padding_top: TOP, padding_bottom: 12.0, border_bottom: 1.5, ..bar }) { v =>
-        v.button("close", "Close", .Close, chip(true))
+    v.row("top", native.Style { top: 0.0, padding_top: TOP, padding_bottom: 12.0, border_bottom: frame(v.env), ..bar }) { v =>
+        button("close", "Close", true, .Close, mut v)
         v.lines("title", b.title, 1, native.Style { flex: 1.0, margin_left: 8.0, font_size: 17.0, weight: .Semibold, color: INK })
         v.text("place", "Page ${b.page + 1} of ${b.pages}", native.Style { font_size: 15.0, tabular: true, color: INK })
     }
-    v.row("bottom", native.Style { bottom: 0.0, padding_top: 12.0, padding_bottom: LOW, border_top: 1.5, ..bar }) { v =>
-        v.button("rtl", "Right to left", .Direction(true), chip(b.rtl))
-        v.button("ltr", "Left to right", .Direction(false), chip(!b.rtl))
+    v.row("bottom", native.Style { bottom: 0.0, padding_top: 12.0, padding_bottom: LOW, border_top: frame(v.env), ..bar }) { v =>
+        button("rtl", "Right to left", b.rtl, .Direction(true), mut v)
+        button("ltr", "Left to right", !b.rtl, .Direction(false), mut v)
         v.space("between", native.Style { flex: 1.0 })
-        v.button("shift", "Shift by one page", .Shift(!b.shift), chip(b.shift))
-        v.button("start", "Go to the start", .Start, chip(false))
+        button("shift", "Shift by one page", b.shift, .Shift(!b.shift), mut v)
+        button("start", "Go to the start", false, .Start, mut v)
     }
 }

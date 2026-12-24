@@ -33,10 +33,10 @@ pub enum Said {
 
 pub fn State.shown(s: State) -> str {
     let .Some(shelf) = s.shelf else { return "{}" }
-    let .Some(open) = shelf.open else { return "{}" }
-    let .Some(at) = shelf.library.at(open) else { return "{}" }
+    let .Open { book, menus } = shelf.stage else { return "{}" }
+    let .Some(at) = shelf.library.at(book) else { return "{}" }
     let b = shelf.library.books[at]
-    std.json.encode(Shown { book: b.id, page: b.page, go: shelf.go, rtl: b.rtl, shift: b.shift, menus: shelf.menus })
+    std.json.encode(Shown { book: b.id, page: b.page, go: shelf.go, rtl: b.rtl, shift: b.shift, menus })
 }
 
 pub fn heard(text: str) -> Msg { .Said(std.json.decode<Said>(text) catch { e => return .Strange("$text, $e") }) }
