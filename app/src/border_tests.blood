@@ -4,11 +4,7 @@ namespace app
 
 /// The ones of the book view, which DeskTest.kt reads too.
 priv fn texts() -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
-    let lines: Vec<str> = []
-    for line in std.sys.Fs.read_text("modules/book/shared/border.txt")?.split("\n") {
-        if !line.starts_with("#") { lines.push(line.clone()) }
-    }
-    lines
+    std.sys.Fs.read_text("modules/book/shared/border.txt")?.split("\n").filter { line => !line.starts_with("#") }
 }
 
 test "what Blood says to the book view" {

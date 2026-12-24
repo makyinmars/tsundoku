@@ -29,12 +29,7 @@ pub struct Book {
     pub shift: bool = false
 }
 
-pub fn Library.at(l: Library, id: str) -> Option<u64> {
-    for i in 0..l.books.len() {
-        if l.books[i].id == id { return .Some(i) }
-    }
-    .None
-}
+pub fn Library.at(l: Library, id: str) -> Option<u64> { l.books.find_index { b => b.id == id } }
 
 /// The way people count: "Volume 2" comes before "Volume 10". Capitals don't matter.
 pub fn by_name(a: str, b: str) -> Ordering {
@@ -43,8 +38,9 @@ pub fn by_name(a: str, b: str) -> Ordering {
     let i: u64 = 0
     let j: u64 = 0
     while i < x.len() && j < y.len() {
-        let m = digits(x, i)
-        let n = digits(y, j)
+        // Where the digits that start here end.
+        let m = std.text.skip_bytes(x, i, std.text.is_ascii_digit)
+        let n = std.text.skip_bytes(y, j, std.text.is_ascii_digit)
         if m == i || n == j {
             if x.byte(i) != y.byte(j) { return x.byte(i).cmp(y.byte(j)) }
             i += 1
@@ -62,11 +58,4 @@ pub fn by_name(a: str, b: str) -> Ordering {
     }
     let rest = (x.len() - i).cmp(y.len() - j)
     if rest is .Equal { std.text.cmp(a, b) } else { rest }
-}
-
-/// Where the digits that start at `from` end.
-priv fn digits(s: str, from: u64) -> u64 {
-    let at = from
-    while at < s.len() && std.text.is_ascii_digit(s.byte(at)) { at += 1 }
-    at
 }

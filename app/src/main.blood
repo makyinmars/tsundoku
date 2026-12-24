@@ -95,7 +95,7 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             shelf.save(mut cmds)
         }
         .Added(book) => {
-            let _ = shelf.adding.remove(0) ?? ""
+            shelf.adding.drop_front(1)
             match move book {
                 .Ok(book) => shelf.keep([move book])
                 .Err(why) => shelf.refused.push(move why)

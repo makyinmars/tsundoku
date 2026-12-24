@@ -80,8 +80,7 @@ test "the book lies over the shelf and under its menus" {
     let t = shelved(1)
     t.tap("page/shelf/0/covers/b0")
     t.message("page/book", "{\"Middle\":{\"book\":\"b0\"}}")
-    let parts: Vec<str> = []
-    for part in t.sketch().split("ViewManagerAdapter_Book") { parts.push(part.clone()) }
+    let parts = t.sketch().split("ViewManagerAdapter_Book")
     assert parts[0].contains("Add books")
     assert !parts[0].contains("Go to the start")
     assert parts[1].contains("Go to the start")
