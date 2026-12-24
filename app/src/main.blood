@@ -109,7 +109,9 @@ priv fn two(n: u32) -> str { if n < 10 { "0$n" } else { "$n" } }
 pub fn draw(s: State, mut v: native.View<Msg>) {
     let bar = std.num.max(v.env.top, s.bar)
     let g = grid(v.env, bar)
-    v.col("page", native.Style { flex: 1.0, background: PAPER }) { v =>
+    // Its size is stated, not stretched. Android may size the window after the first layout, and a stretched page would fall back
+    // to what it was in that one, which is no width at all, at the next change.
+    v.col("page", native.Style { width: v.env.width, height: v.env.height, background: PAPER }) { v =>
         v.text("title", "Tsundoku", native.Style { position: .Absolute, left: g.left, top: g.top - 42.0, font_size: 26.0, weight: .Bold, color: INK })
         for i in 0..BOOKS {
             let book = number(i)
