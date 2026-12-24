@@ -14,6 +14,7 @@ import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.util.UUID
 import kotlin.math.roundToInt
 import org.json.JSONArray
@@ -66,6 +67,9 @@ private class Volume(val pages: List<Page>, file: File) : Pages {
     }
     return notice(width, leafHeight, "Page ${index + 1} can't be shown.\n$why")
   }
+
+  /** Whether every page is there to its last byte. This reads all of the file. */
+  fun whole() = pages.all { try { cbz.read(it.entry).whole } catch (_: IOException) { false } }
 
   override fun close() = cbz.close()
 }
@@ -126,9 +130,10 @@ class Library private constructor(private val context: Context) {
       throw e
     }
     shelf.finishWrite(file)
+    settle(shelf.baseFile.parentFile!!)
   }
 
-  /** Copies a book in and says what the shelf needs to know about it. A book that is already here stays as it was. */
+  /** Copies a book in and says what the shelf needs to know about it. One that is already here stays as it was, unless only the new copy is whole. */
   fun add(from: Uri, coverWidth: Int): JSONObject {
     val (name, size) = about(from)
     val work = File(home, ".${UUID.randomUUID()}").apply { mkdirs() }
@@ -138,9 +143,10 @@ class Library private constructor(private val context: Context) {
       val id = Cbz(file).use { describe(it, name, work, coverWidth) }
       synchronized(this) {
         val place = folder(id)
-        return summary(place) ?: run {
-          place.deleteRecursively() // what is there can't be read
+        return summary(place)?.takeIf { whole(place) || !whole(work) } ?: run {
+          remove(id) // what is there can't be read, or not all of it
           if (!work.renameTo(place)) throw IOException("Can't move ${work.name} to ${place.name}")
+          settle(home)
           summary(place)!!
         }
       }
@@ -171,9 +177,8 @@ class Library private constructor(private val context: Context) {
     }
   }
 
-  private fun volume(folder: File): Volume {
-    val about = JSONObject(File(folder, "book.json").readText())
-    val rows = about.getJSONArray("pages")
+  private fun volume(folder: File, json: JSONObject = json(folder)): Volume {
+    val rows = json.getJSONArray("pages")
     val pages = List(rows.length()) {
       val r = rows.getJSONArray(it)
       val entry = Entry("", ByteArray(0), r.getInt(1), r.getInt(2) == 1, r.getLong(3), r.getLong(4), r.getLong(5), r.getLong(0))
@@ -182,6 +187,10 @@ class Library private constructor(private val context: Context) {
     return Volume(pages, File(folder, "book.cbz"))
   }
 
+  private fun json(folder: File) = JSONObject(File(folder, "book.json").readText())
+
+  private fun whole(folder: File) = volume(folder).use { it.whole() }
+
   private fun folder(id: String): File {
     require(id.length == 32 && id.all { it in "0123456789abcdef" }) { "Not a book id: $id" }
     return File(home, id)
@@ -189,8 +198,8 @@ class Library private constructor(private val context: Context) {
 
   /** What the shelf needs to know. Null if there is no readable book in the folder. */
   private fun summary(folder: File): JSONObject? = try {
-    volume(folder).close()
-    JSONObject(File(folder, "book.json").readText()).apply {
+    json(folder).apply {
+      volume(folder, this).close()
       put("pages", getJSONArray("pages").length())
       put("cover", "${folder.name}/cover.png")
     }
@@ -274,7 +283,7 @@ class Library private constructor(private val context: Context) {
       else pixels.bytes.getInt(at * 4).let { rgba -> (rgba ushr 8) or (255 shl 24) } // big-endian buffer: R G B A
     }
     val bitmap = Bitmap.createBitmap(colors, width, height, Bitmap.Config.ARGB_8888)
-    write(to) { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    write(to) { if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) throw IOException("The cover can't be written") }
     bitmap.recycle()
     return height
   }
@@ -284,6 +293,9 @@ class Library private constructor(private val context: Context) {
     fill(it)
     it.fd.sync()
   }
+
+  /** New names in a folder last once the folder is on the disk too. By itself that takes up to a minute. */
+  private fun settle(folder: File) = FileChannel.open(folder.toPath()).use { it.force(true) }
 
   companion object {
     @SuppressLint("StaticFieldLeak") // it holds the application, which lives as long
