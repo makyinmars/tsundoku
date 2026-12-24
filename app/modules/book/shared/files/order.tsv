@@ -26,6 +26,7 @@ full-width digits	ページ１.jpg	ページ２.jpg	ページ１０.jpg
 huge numbers	9999999999999999999998.jpg	9999999999999999999999.jpg	10000000000000000000000.jpg
 one-letter folders	a/1.jpg	a/2.jpg	b/1.jpg
 a page beside a folder of the same name	ch 1.jpg	ch 1/001.jpg	ch 2.jpg
+a folder whose name goes on	ch 1/9.jpg	ch 1 extra/1.jpg	ch 2/1.jpg
 folders that end in a dot	vol 1./001.jpg	vol 1./002.jpg	vol 2./001.jpg
 no extension	1.2	1.10
 signs, digits, letters	a_1.jpg	a「1」.jpg	a1.jpg	ab.jpg

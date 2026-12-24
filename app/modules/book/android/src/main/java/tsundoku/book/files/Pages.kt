@@ -12,7 +12,7 @@ private val COVER = Regex("(front)?cover(0*1|a)?|front|folder|表紙")
  * A front of 0 says nothing, because tools write it by default.
  */
 fun inOrder(pictures: List<Entry>, front: Int? = null): List<Entry> {
-  val pages = pictures.map(::Place).sorted()
+  val pages = pictures.map(::Place).sortedWith(compareBy({ it.key }, { String(it.entry.raw, Charsets.ISO_8859_1) }))
   if (pages.isEmpty()) return emptyList()
   // A file called "cover" sorts after the numbers, but only the one beside or above the first page is the book's.
   val home = pages[0].folders
@@ -39,15 +39,12 @@ fun isPicture(name: String): Boolean {
   return extension(parts.last()) in PICTURES && !parts.last().startsWith(".") && "__MACOSX" !in parts
 }
 
-private class Place(val entry: Entry) : Comparable<Place> {
-  val parts = partsOf(entry.name)
-  val folders get() = parts.dropLast(1)
+private class Place(val entry: Entry) {
+  private val parts = partsOf(entry.name)
+  val folders = parts.dropLast(1)
   val plain = parts.last().filter { it.isLetterOrDigit() }
-
-  override fun compareTo(other: Place): Int {
-    val order = compare(parts, other.parts)
-    return if (order != 0) order else compareBytes(entry.raw, other.entry.raw)
-  }
+  /** Sorts by its characters alone, folder by folder. */
+  val key = parts.joinToString("") { keyOf(it) + '\u0000' }
 }
 
 private fun extension(file: String) = file.substringAfterLast('.', "").lowercase(Locale.ROOT)
@@ -59,60 +56,18 @@ private fun partsOf(name: String): List<String> {
   return parts.map { Normalizer.normalize(it, Normalizer.Form.NFKC).lowercase(Locale.ROOT) }
 }
 
-/** Below zero if [a] comes first, the way people count: 2 before 10, 10 before 10.5, folders one at a time. */
-private fun compare(a: List<String>, b: List<String>): Int {
-  for (i in 0 until minOf(a.size, b.size)) compareParts(a[i], b[i]).let { if (it != 0) return it }
-  return a.size.compareTo(b.size)
+private val ITEM = Regex("([0-9]+)(\\.[0-9]+)?|[^0-9]+")
+
+/**
+ * A text that sorts the way people count: 2 before 10, 10 before 10.5. Signs come before numbers and those before letters, so all begin with
+ * their kind. In a number, how many digits it has comes before the digits, and a dot with more of them after whatever else can follow.
+ */
+private fun keyOf(name: String) = name.replace(ITEM) {
+  val (whole, more) = it.destructured
+  if (whole == "") it.value.map { c -> (if (isSign(c)) "\u0001" else "\u0003") + c }.joinToString("")
+  else "\u0002" + counted(whole) + if (more == "") "" else "\uffff" + counted(more.drop(1))
 }
 
-private fun compareParts(a: String, b: String): Int {
-  var i = 0
-  var j = 0
-  while (i < a.length && j < b.length) {
-    if (kind(a[i]) == 1 && kind(b[j]) == 1) {
-      // A whole number, then maybe a dot and more digits: 10 < 10.5 < 11. No dot comes first.
-      for (part in 0..1) {
-        val m = digits(a, i)
-        val n = digits(b, j)
-        val x = a.substring(i, m).trimStart('0')
-        val y = b.substring(j, n).trimStart('0')
-        val order = if (x.length != y.length) x.length.compareTo(y.length) else x.compareTo(y)
-        if (order != 0) return order
-        i = m
-        j = n
-        if (part == 1) break
-        val more = isPoint(a, i)
-        if (more != isPoint(b, j)) return if (more) 1 else -1
-        if (!more) break
-        i++
-        j++
-      }
-    } else {
-      val order = if (kind(a[i]) != kind(b[j])) kind(a[i]).compareTo(kind(b[j])) else a[i].compareTo(b[j])
-      if (order != 0) return order
-      i++
-      j++
-    }
-  }
-  return (a.length - i).compareTo(b.length - j)
-}
+private fun counted(digits: String) = digits.trimStart('0').let { it.length.toChar() + it }
 
-/** 0 for punctuation, 1 for a digit, 2 for a letter: the order they sort in. */
-private fun kind(c: Char) = when {
-  c in '0'..'9' -> 1
-  c < 'a' || c in '{'..'\u00bf' || c in '\u2000'..'\u303f' -> 0
-  else -> 2
-}
-
-private fun digits(s: String, from: Int): Int {
-  var i = from
-  while (i < s.length && kind(s[i]) == 1) i++
-  return i
-}
-
-private fun isPoint(s: String, at: Int) = at + 1 < s.length && s[at] == '.' && kind(s[at + 1]) == 1
-
-private fun compareBytes(a: ByteArray, b: ByteArray): Int {
-  for (i in 0 until minOf(a.size, b.size)) (a[i].toInt() and 255).compareTo(b[i].toInt() and 255).let { if (it != 0) return it }
-  return a.size.compareTo(b.size)
-}
+private fun isSign(c: Char) = c < 'a' || c in '{'..'\u00bf' || c in '\u2000'..'\u303f'
