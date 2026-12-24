@@ -1,32 +1,43 @@
 namespace app
 
-// The texts between Blood and native code, letter for letter. The ones of the book view stand in DeskTest.kt too.
+// The texts between Blood and native code, letter for letter.
+
+/// The ones of the book view, which DeskTest.kt reads too.
+priv fn texts() -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let lines: Vec<str> = []
+    for line in std.sys.Fs.read_text("modules/book/shared/border.txt")?.split("\n") {
+        if !line.starts_with("#") { lines.push(line.clone()) }
+    }
+    lines
+}
 
 test "what Blood says to the book view" {
+    let says = provide { std.sys.Host } { texts()? }
     let t = shelved(3)
-    assert shown(t) == "{}"
+    assert shown(t) == says[0]
     t.tap("page/shelf/0/covers/b2")
-    assert shown(t) == "{\"book\":\"b2\",\"page\":56,\"go\":0,\"rtl\":true,\"shift\":false,\"menus\":false}"
-    t.message("page/book", "{\"Middle\":{\"book\":\"b2\"}}")
+    assert shown(t) == says[1]
+    t.message("page/book", says[4])
     t.tap("page/bottom/ltr")
     t.tap("page/bottom/shift")
     t.tap("page/bottom/start")
     t.reply("alert", 1, "")
-    assert shown(t) == "{\"book\":\"b2\",\"page\":0,\"go\":1,\"rtl\":false,\"shift\":true,\"menus\":true}"
+    assert shown(t) == says[2]
     t.tap("page/top/close")
-    assert shown(t) == "{}"
+    assert shown(t) == says[0]
 }
 
 test "what the book view says" {
+    let says = provide { std.sys.Host } { texts()? }
     let t = shelved(3)
     t.tap("page/shelf/0/covers/b2")
-    t.message("page/book", "{\"At\":{\"book\":\"b2\",\"page\":58}}")
+    t.message("page/book", says[3])
     assert book(t, 2).page == 58
     assert t.called("Library", "save").contains("\\\"page\\\":58")
-    t.message("page/book", "{\"Middle\":{\"book\":\"b2\"}}")
+    t.message("page/book", says[4])
     assert t.has("page/top")
-    t.message("page/book", "{\"Back\":{\"book\":\"b2\"}}")
-    assert shown(t) == "{}"
+    t.message("page/book", says[5])
+    assert shown(t) == says[0]
 }
 
 test "anything else is logged and changes nothing" {

@@ -8,6 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import tsundoku.book.files.BLANK
 import tsundoku.book.motion.Face
+import java.io.File
 import kotlin.random.Random
 
 private val PLAIN = List(200) { false }
@@ -30,7 +31,9 @@ private val Desk.open get() = out as Out.Open
 private val Out.Open.spread get() = listOf(if (leaf == 0) Face.Inside else Face.Page(2 * leaf), Face.Page(2 * leaf + 1)).map(layout::page)
 
 class DeskTest {
-  // ---------- the texts. They stand letter for letter in border_tests.blood too ----------
+  // ---------- the texts. Blood's border_tests.blood reads the same file ----------
+
+  private val texts = File("../shared/border.txt").readLines().filter { !it.startsWith("#") }
 
   /** Enough of JSON for one flat object, with numbers as React Native brings them. */
   private fun parsed(text: String) = Regex(""""(\w+)":(?:"([^"]*)"|([^,}]+))""").findAll(text).associate {
@@ -39,14 +42,12 @@ class DeskTest {
   }
 
   @Test fun whatBloodSays() {
-    assertEquals(wish("b2", 56), Wish.of(parsed("""{"book":"b2","page":56,"go":0,"rtl":true,"shift":false,"menus":false}""")))
-    assertNull(Wish.of(parsed("{}")))
+    val wishes = listOf(null, wish("b2", 56), wish("b2", 0, 1, rtl = false, shift = true, menus = true))
+    assertEquals(wishes, texts.take(3).map { Wish.of(parsed(it)) })
   }
 
   @Test fun whatTheViewSays() {
-    assertEquals("""{"At":{"book":"b2","page":58}}""", Word.At("b2", 58).text)
-    assertEquals("""{"Middle":{"book":"b2"}}""", Word.Middle("b2").text)
-    assertEquals("""{"Back":{"book":"b2"}}""", Word.Back("b2").text)
+    assertEquals(texts.drop(3), listOf(Word.At("b2", 58), Word.Middle("b2"), Word.Back("b2")).map { it.text })
   }
 
   /** It is taken neither for the shelf nor for the start of a book. */

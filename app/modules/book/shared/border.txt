@@ -1,0 +1,7 @@
+# What Blood and the book view say to each other, letter for letter. The tests of both halves read it here, so neither can change alone.
+{}
+{"book":"b2","page":56,"go":0,"rtl":true,"shift":false,"menus":false}
+{"book":"b2","page":0,"go":1,"rtl":false,"shift":true,"menus":true}
+{"At":{"book":"b2","page":58}}
+{"Middle":{"book":"b2"}}
+{"Back":{"book":"b2"}}
