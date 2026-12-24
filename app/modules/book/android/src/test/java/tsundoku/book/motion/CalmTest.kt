@@ -28,10 +28,10 @@ class CalmTest {
     for (i in 0 until picture.sheets) for (a in picture.sheet(i).pose) assertTrue("a sheet stands at $a", a == 0f || a == PI.toFloat())
   }
 
-  private fun swipe(from: Double, to: Double, lost: Boolean = false) {
+  private fun swipe(from: Double, to: Double, lost: Boolean = false, down: Double = 0.0) {
     book.down(from, 600.0, now)
     for (i in 1..6) {
-      book.move(from + (to - from) * i / 6, 600.0, now + 0.004)
+      book.move(from + (to - from) * i / 6, 600.0 + down * i / 6, now + 0.004)
       frame()
     }
     if (lost) book.cancel(now + 0.004) else book.up(now + 0.004)
@@ -59,6 +59,7 @@ class CalmTest {
       tap(800.0)
       swipe(x(300.0), x(500.0))
       swipe(x(300.0), x(500.0), lost = true)
+      swipe(x(300.0), x(340.0), down = 240.0)
       swipe(x(1300.0), x(1200.0))
       swipe(x(700.0), x(705.0))
       assertEquals(listOf(News.Place(10), News.Place(9), News.Middle, News.Place(10), News.Place(9), News.Middle), news())

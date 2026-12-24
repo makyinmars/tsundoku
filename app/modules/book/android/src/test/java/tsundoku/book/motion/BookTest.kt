@@ -663,6 +663,12 @@ class BookTest {
       }
       book.up(now)
     }
+    after("quickly down the page, with a slip to the side at the end") {
+      book.down(600.0, 400.0, now)
+      book.move(600.0, 520.0, now + 0.017)
+      book.move(640.0, 640.0, now + 0.034)
+      book.up(now + 0.038)
+    }
     after("out and back") {
       val end = swipe(120, 0.35) { t -> 600 + 300 * sin(PI * 0.8 * t / 0.35) }
       book.up(end + 0.004)

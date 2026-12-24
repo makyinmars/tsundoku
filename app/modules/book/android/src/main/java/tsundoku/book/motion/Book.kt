@@ -300,14 +300,17 @@ class Book(
     val brief = !lost && time - f.t0 <= BRIEF
     val tap = brief && f.reach <= ROLL * dp
     val dx = (f.path.last - f.x0) * mirror
+    val across = abs(dx) > f.reach / 2
     if (calm && !tap) {
-      if (!lost && abs(dx) > slop) turn(if (dx > 0) 1 else -1)
+      if (!lost && across && abs(dx) > slop) turn(if (dx > 0) 1 else -1)
       return
     }
     if (f.sure && !tap) {
+      // A quick stroke down the page means nothing to the page it began to lift. One it caught in the air is let go where it is.
+      if (brief && !across && f.way != 0.0) return leaves.drop()
       val speed = if (lost) 0.0 else mirror * f.path.speed(time)
-      // A swipe turns its page, however gentle it was, unless it went down the page or the finger was on its way back to where it began.
-      val swipe = brief && abs(dx) > f.reach / 2 && (dx + speed * leaves.t.glide) * f.way > 0
+      // A swipe turns its page, however gentle it was, unless the finger was on its way back to where it began.
+      val swipe = brief && across && (dx + speed * leaves.t.glide) * f.way > 0
       leaves.letGo(leafX(f.path.last), -speed / pageWide, if (swipe) f.way else 0.0)
       return
     }
