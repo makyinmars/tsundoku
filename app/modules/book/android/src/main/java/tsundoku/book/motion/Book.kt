@@ -164,7 +164,7 @@ class Book(
     first = place - min(riffled, place)
   }
 
-  private val home get() = stage == Stage.Closing && pace.left(clock) * wide < 1
+  private val home get() = stage == Stage.Closing && pace.left(clock) < UNSEEN
 
   private val shelf get() = onShelf(slot(), wide, high, mirror)
 
@@ -487,5 +487,7 @@ class Book(
     private const val FLICK = 900.0
     /** Taps further than this from the spine turn a page. */
     private const val TURN_ZONE = 0.45
+    /** The last part of the way home, less than a pixel on any screen. */
+    private const val UNSEEN = 1 / 2000.0
   }
 }

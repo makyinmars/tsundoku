@@ -273,6 +273,19 @@ class BookTest {
     }
   }
 
+  /** The window can change in any frame, also in the one that brings the book home. It has to say so once all the same. */
+  @Test fun aNarrowerWindowDoesNotKeepTheBookAway() {
+    val stuck = (0..60).filter { step ->
+      val desk = Desk(place = 9)
+      desk.book.close { SLOT }
+      repeat(step) { desk.frame() }
+      desk.book.room(WIDE / 2, HIGH, 1.5)
+      desk.run(2.0)
+      desk.news != listOf<News>(News.Home)
+    }
+    assertEquals("never home if the window changes after these frames", emptyList<Int>(), stuck)
+  }
+
   /** Whatever the book was doing, it lies still at once. One that nobody has seen yet waits for its pages, and one that is put away is gone. */
   @Test fun layingItDownWorksFromAnywhere() {
     for (step in 0..150 step 3) for (closing in listOf(null, 0, 5, 40)) {
