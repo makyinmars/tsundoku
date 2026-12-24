@@ -48,6 +48,11 @@ def make():
     for n,real,of in [(b'?3?/001.png','第3話/001.png',b'?3?/001.png'),(b'002.png','renamed since.png',b'old.png')]:
         real=real.encode(); z.add(n,P[0],extra=struct.pack('<HHBI',0x7075,5+len(real),1,crc(of))+real)
     o['unicode_extra.cbz']=z.done()
+    # A Windows that isn't Japanese writes a question mark for every sign it doesn't have.
+    z=Zip()
+    for i,real in enumerate(['上/001.png','下/001.png']):
+        n=real.encode('cp437','replace'); real=real.encode(); z.add(n,P[i],extra=struct.pack('<HHBI',0x7075,5+len(real),1,crc(n))+real)
+    o['same_old_names.cbz']=z.done()
     z=Zip()
     for i in range(3): z.add(b'%03d.png'%i,P[i],method=8,desc=True)
     o['descriptors.cbz']=z.done()

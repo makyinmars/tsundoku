@@ -103,6 +103,9 @@ really_pdf.cbz
   refused: This is a PDF with a different name.
 really_rar.cbz
   refused: This is a RAR archive with a different name. Only ZIP archives open.
+same_old_names.cbz
+  上/001.png | 150 bytes c8774988
+  下/001.png | 158 bytes ea707665
 sjis.cbz
   第1話/表紙.png | 150 bytes c8774988
   第1話/上.png | 158 bytes ea707665

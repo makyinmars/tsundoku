@@ -50,7 +50,7 @@ class Cbz(path: File) : Closeable {
     refuse()
     val (listed, complete) = directory() ?: Pair(emptyList(), false)
     val found = if (complete) listed else scan().let { if (it.size > listed.size) it else listed }
-    val files = found.filter { !it.name.endsWith("/") }.associateBy { String(it.raw, Charsets.ISO_8859_1) }.values
+    val files = found.filter { !it.name.endsWith("/") }.associateBy { it.name }.values
     if (files.isEmpty()) throw NotABook("This file is empty or damaged beyond reading.")
     return files.toList()
   }
