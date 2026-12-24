@@ -13,8 +13,9 @@ const FILL: native.Style = native.Style { position: .Absolute, top: 0.0, right: 
 const TOP: f32 = 56.0
 const LOW: f32 = 60.0
 const GAP: f32 = 24.0
-/// About how wide a cover is. It gets a little more or less, so that whole covers fill the shelf.
-const WIDE: f32 = 144.0
+/// How wide a cover is at least, with letters of the usual size: a tick and "191 of 212 pages" fit below it. It gets a little more, so that whole
+/// covers fill the shelf.
+const WIDE: f32 = 130.0
 /// Room for two lines of title, one for the pages, the bar, and the gap to the next row.
 const CAPTION: f32 = 88.0
 
@@ -38,10 +39,12 @@ pub fn grid(e: native.Env) -> Grid {
     let gap = whole(GAP, e)
     let side = whole(32.0 + std.num.max(e.left, e.right), e)
     let room = e.width - side * 2.0 + gap
-    let columns = std.num.max((room / (WIDE + gap)).round(), 2.0)
+    // The columns grow with the letters.
+    let letters = std.num.max(e.font_scale, 1.0)
+    let columns = std.num.max((room / (WIDE * letters + gap)).floor(), 2.0)
     let slot = whole(room / columns - gap, e)
     let tall = whole(slot * 1.6, e)
-    Grid { side, across: columns.to_u64() - 1, gap, slot, tall, row: whole(tall + CAPTION * std.num.max(e.font_scale, 1.0), e) }
+    Grid { side, across: columns.to_u64() - 1, gap, slot, tall, row: whole(tall + CAPTION * letters, e) }
 }
 
 /// Where the first cover begins.
@@ -77,7 +80,7 @@ priv fn Shelf.rail(shelf: Shelf, g: Grid, mut v: native.View<Msg>) {
     v.scroll_with("rail", native.Style { position: .Absolute, top: 0.0, bottom: 0.0, left: 0.0, width: g.covers() - g.gap / 2.0, padding_left: g.side, padding_right: g.gap / 2.0, padding_top: TOP, padding_bottom: LOW }, still) { v =>
         v.text("name", "Tsundoku", native.Style { font_size: 28.0, line_height: 34.0, weight: .Bold, color: INK })
         if !empty {
-            v.lines("total", "${grouped(l.pages_read())} pages read", 1, native.Style { margin_top: 4.0, font_size: 14.0, line_height: 18.0, weight: .Semibold, tabular: true, color: INK })
+            v.text("total", "${grouped(l.pages_read())} pages read", native.Style { margin_top: 4.0, font_size: 14.0, line_height: 18.0, weight: .Semibold, tabular: true, color: INK })
             shelf.search(mut v)
             let t = l.tally(shelf.find)
             choice("all", "All", .Some(t.new + t.reading + t.finished), shelf.only is .None, .Only(.None), mut v)
@@ -89,7 +92,7 @@ priv fn Shelf.rail(shelf: Shelf, g: Grid, mut v: native.View<Msg>) {
             choice("recent", "Last read", .None, l.recent_first, .Sort(true), mut v)
         }
         let adding = shelf.adding.len()
-        v.row("more", native.Style { margin_top: 24.0 }) { v => button("add", if adding > 0 { "Adding, $adding to go" } else { "Add books" }, empty, .Import, mut v) }
+        v.row("more", native.Style { margin_top: 24.0 }) { v => button("add", if adding > 0 { "$adding to go" } else { "Add books" }, empty, .Import, mut v) }
     }
 }
 
@@ -105,7 +108,7 @@ priv fn Progress.name(p: Progress) -> str {
 priv fn Shelf.search(shelf: Shelf, mut v: native.View<Msg>) {
     v.col("search", native.Style { height: 44.0, margin_y: 16.0 }) { v =>
         let look = native.Field { placeholder: "Search", placeholder_color: SOFT, return_key: .Search, capitalize: .None, autocorrect: false, tint: INK }
-        v.field("find", shelf.find, look, native.Style { padding_left: 38.0, padding_right: 42.0, padding_y: 0.0, radius: 22.0, border_width: frame(v.env), border_color: INK, font_size: 16.0, color: INK, ..FILL }) { move text => .Find(move text) }
+        v.field("find", shelf.find, look, native.Style { padding_left: 38.0, padding_right: if shelf.find == "" { 12.0 } else { 42.0 }, padding_y: 0.0, radius: 22.0, border_width: frame(v.env), border_color: INK, font_size: 16.0, color: INK, ..FILL }) { move text => .Find(move text) }
         // Signs are made of boxes. The two systems have no letter for them that looks the same.
         v.col("glass", native.Style { position: .Absolute, left: 15.0, top: 14.0, width: 16.0, height: 16.0 }) { v =>
             v.set_name(v.parent(), native.K_POINTER_EVENTS, native.S_NONE)
@@ -135,7 +138,8 @@ priv fn choice(key: str, label: str, count: Option<u32>, on: bool, move msg: Msg
     let dead = !on && count == .Some(0)
     v.row(key, native.Style { height: 44.0, margin_left: -12.0, margin_right: -8.0, padding_left: 12.0, padding_right: 8.0, gap: 8.0, radius: 12.0, background: if on { INK } else { PAPER }, press_background: if on { PAPER } else { INK } }) { v =>
         if !dead { v.on_press(msg.clone()) }
-        if on { v.set_json(v.parent(), native.K_ACCESSIBILITY_STATE, "{\"selected\":true}") }
+        // Said either way: Android keeps the last one when nothing is said.
+        v.set_json(v.parent(), native.K_ACCESSIBILITY_STATE, "{\"selected\":$on}")
         let black = on != v.pressed()
         v.lines("label", label, 1, native.Style { flex: 1.0, font_size: 16.0, weight: .Medium, color: if black { PAPER } else if dead { FAINT } else { INK } })
         if count is .Some(n) { v.text("count", grouped(n), native.Style { font_size: 14.0, weight: .Medium, tabular: true, color: if black { PAPER } else if dead { FAINT } else { SOFT } }) }
@@ -154,7 +158,9 @@ priv fn cover(b: Book, root: str, g: Grid, mut v: native.View<Msg>) {
     // Made for this slot, dot for dot. Only a book much narrower than a manga is too tall for it, and gets smaller.
     let shape = b.cover_width.to_f32() / b.cover_height.to_f32()
     let height = std.num.min(g.slot / shape, g.tall)
-    let pages = if b.pages_read() == 0 || b.pages_read() == b.pages { "${b.pages} pages" } else { "${b.pages_read()} of ${b.pages} pages" }
+    let read = b.pages_read()
+    let all = "${grouped(b.pages)} ${if b.pages == 1 { "page" } else { "pages" }}"
+    let pages = if read == 0 || read == b.pages { all } else { "${grouped(read)} of $all" }
     v.col(b.id, native.Style { width: g.slot }) { v =>
         v.on_press(.Open(b.id.clone()))
         v.on_long_press(.Hold(b.id.clone()))
@@ -176,7 +182,7 @@ priv fn cover(b: Book, root: str, g: Grid, mut v: native.View<Msg>) {
         if b.progress() is .Reading {
             let line = (1.2 * v.env.scale).round() / v.env.scale
             v.row("bar", native.Style { margin_top: 5.0, height: whole(6.0, v.env), border_width: line, border_color: INK, align: .Stretch }) { v =>
-                v.space("done", native.Style { width_pct: b.pages_read().to_f32() * 100.0 / b.pages.to_f32(), background: INK })
+                v.space("done", native.Style { width_pct: read.to_f32() * 100.0 / b.pages.to_f32(), background: INK })
             }
         }
     }
@@ -217,9 +223,9 @@ pub fn Shelf.bars(shelf: Shelf, mut v: native.View<Msg>) {
     let b = shelf.library.books[at]
     let bar = native.Style { position: .Absolute, left: 0.0, right: 0.0, padding_x: 32.0 + std.num.max(v.env.left, v.env.right), gap: 12.0, align: .Center, background: PAPER, border_color: INK }
     v.row("top", native.Style { top: 0.0, padding_top: TOP, padding_bottom: 12.0, border_bottom: frame(v.env), ..bar }) { v =>
-        button("close", "Close", true, .Close, mut v)
+        button("close", "Close", false, .Close, mut v)
         v.lines("title", b.title, 1, native.Style { flex: 1.0, margin_left: 8.0, font_size: 17.0, weight: .Semibold, color: INK })
-        v.text("place", "Page ${b.page + 1} of ${b.pages}", native.Style { font_size: 15.0, tabular: true, color: INK })
+        v.text("place", "Page ${grouped(b.page + 1)} of ${grouped(b.pages)}", native.Style { font_size: 15.0, tabular: true, color: INK })
     }
     v.row("bottom", native.Style { bottom: 0.0, padding_top: 12.0, padding_bottom: LOW, border_top: frame(v.env), ..bar }) { v =>
         button("rtl", "Right to left", b.rtl, .Direction(true), mut v)

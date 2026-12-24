@@ -180,7 +180,7 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         }
         .Start => {
             let .Some(at) = shelf.open() else { return }
-            cmds.ask("Go to the start?", "Your place in this book, page ${shelf.library.books[at].page + 1}, is forgotten, and it counts as not started. The pages you read stay in the total.", [
+            cmds.ask("Go to the start?", "Your place in this book, page ${grouped(shelf.library.books[at].page + 1)}, is forgotten, and it counts as not started. The pages you read stay in the total.", [
                 native.Choice { label: "Stay", msg: .Stay, cancel: true }
                 native.Choice { label: "Go to the start", msg: .Restart, danger: true }
             ])

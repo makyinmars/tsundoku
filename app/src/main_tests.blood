@@ -184,10 +184,9 @@ test "direction and pairs belong to one book" {
     t.tap("page/bottom/ltr") // it is that already
     t.tap("page/bottom/shift")
     assert shown(t).ends_with("\"rtl\":false,\"shift\":true,\"menus\":true}")
-    // What holds is dark with light words, as the button that closes the book always is.
-    for name in ["ltr", "shift"] { assert t.prop("page/bottom/$name", "backgroundColor") == t.prop("page/top/close", "backgroundColor") }
-    for name in ["rtl", "start"] { assert t.prop("page/bottom/$name", "backgroundColor") == t.prop("page/top/close/label", "color") }
-    assert t.prop("page/top/close", "backgroundColor") == t.prop("page/top/title", "color")
+    // Only what holds is dark, with light words.
+    for name in ["bottom/ltr", "bottom/shift"] { assert t.prop("page/$name", "backgroundColor") == t.prop("page/top/title", "color") }
+    for name in ["bottom/rtl", "bottom/start", "top/close"] { assert t.prop("page/$name", "backgroundColor") == t.prop("page/top", "backgroundColor") }
     assert book(t, 0) == Book { id: "b0", title: "Book 0", cover: "b0/cover.jpg", pages: 200 }
     t.tap("page/bottom/rtl")
     t.tap("page/bottom/shift")
@@ -212,7 +211,7 @@ test "picked files come in one by one, and a refused one says why" {
     let t = shelved(0)
     t.tap("page/rail/more/add")
     t.reply("Library", 200, "[\"content://a/1\",\"content://a/2\",\"content://a/1\",\"content://a/3\"]")
-    assert t.text("page/rail/more/add") == "Adding, 3 to go"
+    assert t.text("page/rail/more/add") == "3 to go"
     assert t.called("Library", "add") == "[\"content://a/1\",346]"
     t.reply("Library", 200, ONE)
     assert t.has("page/shelf-0/0/covers/x1")
@@ -388,8 +387,9 @@ test "whole covers fill the shelf, dot for dot" {
     assert grid(LAND).across == 4
     assert grid(native.Env { width: 0.0, ..LAND }).across == 1
     assert grid(native.Env { left: 0.0, right: 52.0, ..LAND }) == grid(LAND)
-    // Large text needs higher rows. Small text leaves them as they are.
-    assert grid(native.Env { font_scale: 2.0, ..LAND }).row == grid(LAND).row + CAPTION
+    // Large text needs higher rows and wider covers. Small text leaves them as they are.
+    let large = grid(native.Env { font_scale: 2.0, ..LAND })
+    assert (large.row - large.tall - CAPTION * 2.0).abs() < 0.5
     assert grid(native.Env { font_scale: 0.85, ..LAND }) == grid(LAND)
 }
 
