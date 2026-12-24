@@ -22,5 +22,10 @@ rm -f "$log"
 
 serial=${2:-$(adb devices | awk '$2 == "device" { print $1; exit }')}
 [ -n "$serial" ] || { echo "Built, but no device is connected."; exit 0; }
-adb -s "$serial" install -r "$root/app/android/app/build/outputs/apk/$kind/app-$kind.apk" | tail -1
-[ "$kind" = release ] || adb -s "$serial" reverse tcp:$port tcp:$port >/dev/null
+adb -s "$serial" install -r "$root/app/android/app/build/outputs/apk/$kind/app-$kind.apk"
+if [ "$kind" = debug ]; then
+  adb -s "$serial" reverse tcp:$port tcp:$port >/dev/null
+else
+  # Android would only do this at night. Until then the first opening runs unoptimised code.
+  adb -s "$serial" shell cmd package compile -m speed -f local.tsundoku
+fi

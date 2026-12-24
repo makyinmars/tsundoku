@@ -15,7 +15,7 @@ echo "build         $(prop ro.build.display.id)"
 echo "cpu           $(prop ro.product.cpu.abi), $(prop ro.board.platform) $(prop ro.soc.model)"
 echo "opengl es     $((gles >> 16)).$((gles & 65535))"
 echo "gpu           $(sh dumpsys SurfaceFlinger | awk -F'GLES: ' '/^GLES: /{ print $2; exit }')"
-echo "screen        $(sh wm size | awk -F': ' 'END { print $2 }') px, $(sh wm density | awk -F': ' 'END { print $2 }') dpi"
+echo "screen        $(sh wm size | tr -d '\r' | paste -sd, -), $(sh wm density | tr -d '\r' | paste -sd, -)"
 echo "refresh       $(sh dumpsys display | sed -n 's/.*supportedRefreshRates \[\([^]]*\)\].*/\1/p' | head -1) Hz supported, $(sh dumpsys SurfaceFlinger --latency | awk 'NR == 1 { printf "%.2f", 1e9 / $1 }') Hz now"
 case "$(sh settings get secure navigation_mode)" in
   2) echo "navigation    gestures" ;;
