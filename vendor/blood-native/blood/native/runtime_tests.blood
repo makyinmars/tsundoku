@@ -97,16 +97,21 @@ test "a view that goes away under a finger does not hold up the next tap" {
 
 priv fn draw_page(s: Count, mut v: View<CountMsg>) { v.scroll("page", Style {}) { v => draw_count(s, mut v) } }
 
+/// Where the button under the finger is: this far down, 100 wide and 40 high.
+priv fn lies(mut t: Test<Count, CountMsg>, top: f32) {
+    let w = Wire {}
+    w.word(EV_RECT)
+    w.word(0)
+    for n in [0.0f32, top, 100.0, 40.0] { w.num(n) }
+    t.feed(w)
+}
+
 /// In a page that scrolls a press shows 70 ms later, because it may become a scroll.
 test "a button does not show a press that the finger has left by then" {
     let t = Test.open<Count, CountMsg>(Count {}, draw_page, on_count)
     let add = "page/card/add"
     finger(mut t, E_TOUCH_START, add, 0.0, 1.0, 10.0)
-    let w = Wire {}
-    w.word(EV_RECT)
-    w.word(0)
-    for n in [0.0f32, 0.0, 100.0, 40.0] { w.num(n) }
-    t.feed(w)
+    lies(mut t, 0.0)
     finger(mut t, E_TOUCH_MOVE, add, 0.0, 1.0, 90.0)
     t.wait(100.0)
     assert t.prop(add, "opacity") == ""
@@ -131,6 +136,17 @@ test "a quick tap stops to show although the view under the next finger goes awa
     t.feed(w)
     t.wait(1000.0)
     assert !t.has("page/card/clear") && t.prop("page/card/add", "opacity") == ""
+}
+
+test "a tap counts on a button that moves away under it" {
+    let t = Test.open<Count, CountMsg>(Count {}, draw_page, on_count)
+    let add = "page/card/add"
+    finger(mut t, E_TOUCH_START, add, 0.0, 1.0, 10.0)
+    lies(mut t, 90.0)
+    // A finger that lies still trembles.
+    finger(mut t, E_TOUCH_MOVE, add, 0.0, 1.0, 11.0)
+    finger(mut t, E_TOUCH_END, add, 0.0, 0.0, 11.0)
+    assert t.app.state.n == 1
 }
 
 test "timers live while they are declared" {

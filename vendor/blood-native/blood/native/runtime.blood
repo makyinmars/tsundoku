@@ -18,8 +18,10 @@ priv const SETTLE: f32 = 60.0
 
 pub struct Press {
     id: Id = Id {}
-    /// The finger that began it. What another one does meanwhile is no part of it.
+    /// The finger that began it, and where it came down. What another one does meanwhile is no part of it.
     finger: f32 = 0.0
+    x: f32 = 0.0
+    y: f32 = 0.0
     live: bool = false
     inside: bool = false
     fired: bool = false
@@ -352,17 +354,22 @@ priv fn Runtime.touch_start<S: std.Storable, Msg: std.Clone + std.Storable>(mut 
     }
     let id = r.view.tree.nodes[i].id
     r.press = Press { id, finger: e.n[1], live: true, inside: true }
+    r.press.x = e.n[2]
+    r.press.y = e.n[3]
     r.out.word(OP_MEASURE)
     r.out.word(r.view.tree.nodes[i].slot)
     if r.view.tree.nodes[i].long_press != NONE { r.press.long = r.set_timer(LONG_PRESS) }
     if scrolls { r.press.show = r.set_timer(HOLD_DELAY) } else { r.hold(id) }
 }
 
+/// Whether the button is under a finger there. Where the finger came down it was, even if it lies elsewhere by now.
+priv fn Press.under(p: Press, x: f32, y: f32) -> bool {
+    p.left - SLOP <= x && x <= p.right + SLOP && p.top - SLOP <= y && y <= p.bottom + SLOP || std.f32.abs(x - p.x) <= SLOP && std.f32.abs(y - p.y) <= SLOP
+}
+
 priv fn Runtime.touch_move<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, e: Native) {
     if !r.press.live || !r.press.known || e.n[1] != r.press.finger { return }
-    let x = e.n[2]
-    let y = e.n[3]
-    let p = r.press.left - SLOP <= x && x <= r.press.right + SLOP && r.press.top - SLOP <= y && y <= r.press.bottom + SLOP
+    let p = r.press.under(e.n[2], e.n[3])
     if p == r.press.inside { return }
     r.press.inside = p
     if !p { r.clear_timer(r.press.long) }
