@@ -21,10 +21,10 @@ fn many(set: |mut Library| -> ()) -> native.Test<State, Msg> {
 /// The same with the shelf at its top.
 fn from_top() -> native.Test<State, Msg> { many { l => l.last = "b0" } }
 
-fn list(t: native.Test<State, Msg>) -> str { "page/shelf-${shelf_of(t).list}-4" }
+fn list(t: native.Test<State, Msg>) -> str { "page/shelf-${shelf_of(t).list}-4-1.6875" }
 
 /// Where a book that is on the shelf stands.
-fn Shelf.spot(shelf: Shelf, id: str) -> str { "page/shelf-${shelf.list}-4/${(shelf.line.find_index({ i => i == id }) ?? 9999) / grid(DC1).across}/covers/$id" }
+fn Shelf.spot(shelf: Shelf, id: str) -> str { "page/shelf-${shelf.list}-4-1.6875/${(shelf.line.find_index({ i => i == id }) ?? 9999) / grid(DC1).across}/covers/$id" }
 fn spot(t: native.Test<State, Msg>, id: str) -> str { shelf_of(t).spot(id) }
 
 fn line(t: native.Test<State, Msg>) -> str { std.text.join(shelf_of(t).line, " ") }
@@ -63,7 +63,7 @@ test "with another number of columns the shelf stands at the book that lies open
     let t = many { _ => () }
     to_row(mut t, 26)
     window(mut t, large)
-    assert t.prop("page/shelf-0-2", "contentOffset") == "{\"x\":0,\"y\":${g.row * 23.0}}" && t.has("page/shelf-0-2/23/covers/b47")
+    assert t.prop("page/shelf-0-2-3.375", "contentOffset") == "{\"x\":0,\"y\":${g.row * 23.0}}" && t.has("page/shelf-0-2-3.375/23/covers/b47")
     for find in ["", "vol 1"] {
         let t = many { l => l.recent_first = true }
         t.type_text("page/rail/search/find", find)
@@ -71,7 +71,7 @@ test "with another number of columns the shelf stands at the book that lies open
         let id = shelf_of(t).line[21].clone()
         t.tap(spot(t, id))
         window(mut t, large)
-        assert t.has("page/shelf-${shelf_of(t).list}-2/10/covers/$id")
+        assert t.has("page/shelf-${shelf_of(t).list}-2-3.375/10/covers/$id")
     }
 }
 
@@ -125,7 +125,7 @@ test "a choice on a book's way home waits for it, and shows at once that it was 
     t.wait(349.0)
     assert covers(t) == before
     t.wait(2.0)
-    assert list(t) == "page/shelf-1-4" && t.has("page/shelf-1-4/0/covers/b48")
+    assert list(t) == "page/shelf-1-4-1.6875" && t.has("page/shelf-1-4-1.6875/0/covers/b48")
     // Another book opened meanwhile keeps the shelf as it is until that one is home too.
     let u = from_top()
     u.tap(spot(u, "b2"))
@@ -138,7 +138,7 @@ test "a choice on a book's way home waits for it, and shows at once that it was 
     u.wait(699.0)
     assert covers(u) == before
     u.wait(2.0)
-    assert u.has("page/shelf-1-4/0/covers/b48")
+    assert u.has("page/shelf-1-4-1.6875/0/covers/b48")
 }
 
 test "a book that comes in after a choice does not undo it" {
@@ -151,7 +151,7 @@ test "a book that comes in after a choice does not undo it" {
     t.tap("page/rail/new")
     t.reply("Library", 200, NEW)
     t.wait(351.0)
-    assert list(t) == "page/shelf-1-4"
+    assert list(t) == "page/shelf-1-4-1.6875"
 }
 
 test "books and reasons that come in while one is open wait for it" {
@@ -168,7 +168,7 @@ test "books and reasons that come in while one is open wait for it" {
     assert covers(t) == before && !t.has("page/problem")
     t.wait(2.0)
     // The new one has made room for itself, and the shelf stands where it stood.
-    assert t.has("page/shelf-0-4/0/covers/n") && t.has("page/shelf-0-4/1/covers/b3") && t.has("page/problem")
+    assert t.has("page/shelf-0-4-1.6875/0/covers/n") && t.has("page/shelf-0-4-1.6875/1/covers/b3") && t.has("page/problem")
     // While a book is open the box is not there either: it may lie over the slot the book came from.
     t.tap(spot(t, "b4"))
     assert !t.has("page/problem")
@@ -180,10 +180,10 @@ test "books that come in and go leave the shelf where it is" {
     t.reply("Library", 200, "[\"one\"]")
     to_row(mut t, 12)
     t.reply("Library", 200, NEW)
-    assert line(t).starts_with("b0 b1 n b2") && list(t) == "page/shelf-0-4" && t.has("page/shelf-0-4/12/covers")
+    assert line(t).starts_with("b0 b1 n b2") && list(t) == "page/shelf-0-4-1.6875" && t.has("page/shelf-0-4-1.6875/12/covers")
     hold(mut t, spot(t, "b50"))
     t.reply("alert", 1, "")
-    assert !line(t).contains("b50") && list(t) == "page/shelf-0-4" && t.has(spot(t, "b51"))
+    assert !line(t).contains("b50") && list(t) == "page/shelf-0-4-1.6875" && t.has(spot(t, "b51"))
 }
 
 test "a book that is removed while another is out leaves its place empty until then" {
@@ -193,12 +193,12 @@ test "a book that is removed while another is out leaves its place empty until t
     let before = covers(t)
     t.reply("alert", 1, "")
     assert covers(t) == before[1..]
-    assert t.prop("page/shelf-0-4/0/covers/gone-0", "width") == "${grid(DC1).slot}"
+    assert t.prop("page/shelf-0-4-1.6875/0/covers/gone-0", "width") == "${grid(DC1).slot}"
     says(mut t, "Back", "b2")
     t.wait(699.0)
-    assert t.has("page/shelf-0-4/0/covers/gone-0") && covers(t) == before[1..]
+    assert t.has("page/shelf-0-4-1.6875/0/covers/gone-0") && covers(t) == before[1..]
     t.wait(2.0)
-    assert !t.has("page/shelf-0-4/0/covers/gone-0") && shelf_of(t).line.len() == 114 && t.has("page/shelf-0-4/0/covers/b4")
+    assert !t.has("page/shelf-0-4-1.6875/0/covers/gone-0") && shelf_of(t).line.len() == 114 && t.has("page/shelf-0-4-1.6875/0/covers/b4")
 }
 
 test "a letter that changes nothing moves nothing, and a press on the same filter goes to its top" {
@@ -210,7 +210,7 @@ test "a letter that changes nothing moves nothing, and a press on the same filte
         assert covers(t) == before
     }
     t.type_text("page/rail/search/find", "vol 4")
-    assert t.has("page/shelf-1-4/0/covers/b4")
+    assert t.has("page/shelf-1-4-1.6875/0/covers/b4")
     t.tap("page/rail/search/clear")
     assert shelf_of(t).find == "" && !t.has("page/rail/search/clear")
     t.tap("page/rail/new")
@@ -222,7 +222,7 @@ test "a letter that changes nothing moves nothing, and a press on the same filte
 test "all books by title start at the one read last, whichever way they were reached" {
     let t = many { _l => () }
     let top = t.prop(list(t), "contentOffset")
-    assert t.has(spot(t, "b47")) && !t.has("page/shelf-0-4/0") && top != ""
+    assert t.has(spot(t, "b47")) && !t.has("page/shelf-0-4-1.6875/0") && top != ""
     let find = "page/rail/search/find"
     t.type_text(find, "4")
     assert t.prop(list(t), "contentOffset") == ""
@@ -369,7 +369,7 @@ test "chosen files show all books again" {
     let u = from_top()
     u.tap("page/rail/more/add")
     u.reply("Library", 200, "[\"one\"]")
-    assert list(u) == "page/shelf-0-4"
+    assert list(u) == "page/shelf-0-4-1.6875"
 }
 
 test "a start shows all books, in the order chosen last" {
@@ -522,7 +522,7 @@ test "why a file was refused can be read in a narrow window too" {
 test "every row begins on a whole pixel, so that its covers are shown dot for dot" {
     let t = from_top()
     for row in 0..3 {
-        let top = (std.num.parse_f32(t.prop("page/shelf-0-4/$row", "top")) ?? 0.5) * DC1.scale
+        let top = (std.num.parse_f32(t.prop("page/shelf-0-4-1.6875/$row", "top")) ?? 0.5) * DC1.scale
         assert (top - top.round()).abs() < 0.01
     }
 }

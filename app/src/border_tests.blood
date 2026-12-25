@@ -11,7 +11,7 @@ test "what Blood says to the book view" {
     let says = provide { std.sys.Host } { texts()? }
     let t = shelved(3)
     assert shown(t) == says[0]
-    t.tap("page/shelf-0-4/0/covers/b2")
+    t.tap("page/shelf-0-4-2.625/0/covers/b2")
     assert shown(t) == says[1]
     t.message("page/book", says[4])
     t.tap("page/bottom/ltr")
@@ -26,7 +26,7 @@ test "what Blood says to the book view" {
 test "what the book view says" {
     let says = provide { std.sys.Host } { texts()? }
     let t = shelved(3)
-    t.tap("page/shelf-0-4/0/covers/b2")
+    t.tap("page/shelf-0-4-2.625/0/covers/b2")
     t.message("page/book", says[3])
     assert book(t, 2).page == 58
     assert t.called("Library", "save").contains("\\\"page\\\":58")
@@ -38,7 +38,7 @@ test "what the book view says" {
 
 test "anything else is logged and changes nothing" {
     let t = shelved(3)
-    t.tap("page/shelf-0-4/0/covers/b2")
+    t.tap("page/shelf-0-4-2.625/0/covers/b2")
     let before = shown(t)
     let saved = t.called("Library", "save")
     for text in ["{\"Later\":1}", "\"Middle\"", "{\"At\":{\"book\":\"b2\",\"page\":8.0}}", "{\"At\":{\"page\":8}}", "{\"At\":{\"book\":\"b2\",\"page\":-1}}", "", "{}"] {
