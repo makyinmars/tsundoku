@@ -46,10 +46,10 @@ class Pictures(private val arrived: () -> Unit) {
       glGetFloatv(GLES11Ext.GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, most, 0)
       sharpness = min(4f, most[0])
     }
-    val context = EGL14.eglGetCurrentContext()
+    val own = Egl(share = EGL14.eglGetCurrentContext()) // made here: by the time that thread gets to it, this context may be gone
     gpu.post {
       shared?.release()
-      shared = Egl(share = context).also { it.attachNothing() }
+      shared = own.also { it.attachNothing() }
     }
   }
 
