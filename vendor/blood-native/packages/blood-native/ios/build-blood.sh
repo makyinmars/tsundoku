@@ -8,6 +8,6 @@ project="$PODS_ROOT/../.."
 target=ios-sim-arm64
 [ "$PLATFORM_NAME" = "iphoneos" ] && target=ios-arm64
 
-env -i HOME="$HOME" PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" BLOOD="$BLOOD" DEVELOPER_DIR="$DEVELOPER_DIR" \
+env -i HOME="$HOME" PATH="/opt/homebrew/bin:/usr/local/bin:$PATH" BLOOD="$BLOOD" BLOOD_TOOLCHAIN="$BLOOD_TOOLCHAIN" DEVELOPER_DIR="$DEVELOPER_DIR" \
   "${NODE_BINARY:-node}" "$PODS_TARGET_SRCROOT/../tools/build-native.mjs" \
   --project "$project" --target "$target" --out "$PODS_CONFIGURATION_BUILD_DIR/BloodNative"
