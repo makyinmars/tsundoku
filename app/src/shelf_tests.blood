@@ -428,6 +428,8 @@ test "black is what holds, and what is under a finger" {
     let white = "#${PAPER.argb}"
     for (key, on) in [("all", true), ("reading", false), ("new", false), ("finished", false), ("title", true), ("recent", false), ("more/add", false)] {
         let path = "page/rail/$key"
+        // High enough for a finger.
+        assert t.prop(path, "height") == "44.0"
         assert t.prop(path, "backgroundColor") == if on { black } else { white }
         assert t.prop("$path/label", "color") == if on { white } else { black }
         if key != "more/add" { assert t.prop(path, "accessibilityState") == "{\"selected\":$on,\"disabled\":false}" }

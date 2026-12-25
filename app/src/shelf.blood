@@ -149,7 +149,7 @@ priv fn choice(key: str, label: str, count: Option<u32>, on: bool, move msg: Msg
 
 /// Under a finger black and white change places.
 priv fn button(key: str, label: str, on: bool, move msg: Msg, mut v: native.View<Msg>) {
-    v.col(key, native.Style { height: 40.0, padding_x: 16.0, radius: 20.0, justify: .Center, border_width: frame(v.env), border_color: INK, background: if on { INK } else { PAPER }, press_background: if on { PAPER } else { INK } }) { v =>
+    v.col(key, native.Style { height: 44.0, padding_x: 16.0, radius: 22.0, justify: .Center, border_width: frame(v.env), border_color: INK, background: if on { INK } else { PAPER }, press_background: if on { PAPER } else { INK } }) { v =>
         v.on_press(msg.clone())
         v.lines("label", label, 1, native.Style { font_size: 15.0, weight: .Semibold, color: if on != v.pressed() { PAPER } else { INK } })
     }
