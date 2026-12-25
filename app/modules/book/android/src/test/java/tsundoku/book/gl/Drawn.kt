@@ -98,18 +98,23 @@ private fun moments() = buildList {
     add(shows("the cover in its slot"))
     go(80)
     add(shows("the cover opens"))
-    go(42)
+    go(48)
     add(shows("pages fall"))
   }
   Desk(rightToLeft = false, place = 4).run {
     open()
-    go(84)
+    go(17)
+    add(shows("the cover is lifted"))
+    go(62)
     add(shows("the cover opens, with a page printed inside"))
   }
   Desk(rightToLeft = false, place = 7).run {
     lay()
     repeat(5) { tap(-0.9) }
     add(shows("five pages on their way back"))
+    close()
+    go(5)
+    add(shows("closing over pages that touch"))
   }
   Desk(rightToLeft = true, place = 3).run {
     lay()

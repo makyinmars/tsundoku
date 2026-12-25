@@ -89,26 +89,24 @@ final class Painter {
     encoder.setRenderPipelineState(solid)
     for slab in picture.slabs {
       let corners = sides(slab)
-      encoder.setVertexBytes(corners, length: MemoryLayout<Corner>.stride * corners.count, index: 1)
+      encoder.setVertexBytes(corners, length: 16 * corners.count, index: 1)
       encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: corners.count)
     }
   }
 
-  /// The bottom, top, free edge and flat faces of a slab.
-  private func sides(_ slab: Slab) -> [Corner] {
+  /// The bottom, top and free edge of a slab, and the hinge and flat faces of a board. Each corner is a place and its light.
+  private func sides(_ slab: Slab) -> [SIMD4<Float>] {
     let dx = -cos(slab.angle), dz = sin(slab.angle), h = slab.tall / 2
-    var corners: [Corner] = []
+    var corners: [SIMD4<Float>] = []
     func quad(_ light: Float, _ a: SIMD3<Float>, _ b: SIMD3<Float>, _ c: SIMD3<Float>, _ d: SIMD3<Float>) {
-      for p in [a, b, c, a, c, d] {
-        let at = SIMD3(slab.x + dx * p.x + dz * p.z, p.y, slab.z + dz * p.x - dx * p.z)
-        corners.append(Corner(at: at, light: light, layer: slab.paper ? p.z / (slab.to - slab.from + 1e-6) : -1))
-      }
+      for p in [a, b, c, a, c, d] { corners.append([slab.x + dx * p.x + dz * p.z, p.y, slab.z + dz * p.x - dx * p.z, light]) }
     }
     let base: Float = slab.paper ? 0.9 : 0.07, r = slab.reach, lo = slab.from, hi = slab.to
     quad(base * 0.86, [0, -h, lo], [r, -h, lo], [r, -h, hi], [0, -h, hi])
     quad(base * 0.7, [0, h, lo], [r, h, lo], [r, h, hi], [0, h, hi])
     quad(base * 0.94, [r, -h, lo], [r, h, lo], [r, h, hi], [r, -h, hi])
     if !slab.paper {
+      quad(base * 0.94, [0, -h, lo], [0, h, lo], [0, h, hi], [0, -h, hi])
       quad(base, [0, -h, lo], [r, -h, lo], [r, h, lo], [0, h, lo])
       quad(base, [0, -h, hi], [r, -h, hi], [r, h, hi], [0, h, hi])
     }
@@ -130,6 +128,8 @@ final class Painter {
         encoder.setVertexBytes([side], length: MemoryLayout<Side>.stride, index: 1)
         encoder.setFragmentTexture(wear.texture, index: 0)
         encoder.setCullMode(lower == mirrored ? .back : .front)
+        // Where two sheets touch, a few steps of depth say which one lies on top: on the left the later one, on the right the earlier one.
+        encoder.setDepthBias(Float(lower ? i : -i) * STEPS, slopeScale: 0, clamp: 0)
         encoder.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: (POINTS - 1) * ROWS)
       }
       // Each side is shaded by the sheet beside it. The outside of the cover has none, and keeps its light.
@@ -141,8 +141,7 @@ final class Painter {
   }
 }
 
-/// These two lie in memory as their twins in the shaders do.
-private struct Corner { let at: SIMD3<Float>, light, layer: Float }
+/// It lies in memory as its twin in the shaders does.
 private struct Side { let pose, beside: SIMD3<Float>, lie: SIMD4<Float>, ends, dark: SIMD2<Float>, fold, shade: Float }
 
 private let SAMPLES = 4
@@ -155,6 +154,9 @@ private let ROWS = 8
 private let FRONT: Float = 0.39
 private let BACK: Float = 0.32
 private let INSIDE: Float = 0.16
+
+/// Steps of the depth buffer between two touching sheets. Rounding is off by up to three, and the thinnest gap in a book has hundreds.
+private let STEPS: Float = 8
 
 private let SHADERS = """
 #include <metal_stdlib>
@@ -208,18 +210,13 @@ fragment float4 sheetFragment(Paper in [[stage_in]], texture2d<float> picture [[
   return float4(picture.sample(smooth, in.spot).rgb * shade + (shade < 0.999 ? noise / 255 : 0), 1);
 }
 
-struct Corner { float3 at; float light, layer; };
-struct Tone { float4 at [[position]]; float light, layer; };
+struct Tone { float4 at [[position]]; float light; };
 
-vertex Tone solidVertex(uint id [[vertex_id]], constant float4x4 &camera [[buffer(0)]], constant Corner *corners [[buffer(1)]]) {
-  return { seen(camera, corners[id].at), corners[id].light, corners[id].layer };
+vertex Tone solidVertex(uint id [[vertex_id]], constant float4x4 &camera [[buffer(0)]], constant float4 *corners [[buffer(1)]]) {
+  return { seen(camera, corners[id].xyz), corners[id].w };
 }
 
-// A stack of pages shows its layers as thin lines.
-fragment float4 solidFragment(Tone in [[stage_in]]) {
-  float layer = in.layer < 0 ? 1 : 0.9 + 0.1 * sin(in.layer * 60);
-  return float4(float3(in.light * layer), 1);
-}
+fragment float4 solidFragment(Tone in [[stage_in]]) { return float4(float3(in.light), 1); }
 
 struct Shadow { float4 box; float2 soft; };
 struct Ground { float4 at [[position]]; float2 spot; };

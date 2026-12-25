@@ -2,7 +2,8 @@ A few moments of a small book, drawn by gl/Painter.kt. The iPad's painter has to
 
   moments.json   what Book.kt gave the painter to draw, and the picture that each side of a sheet wears: its page, where the side starts in
                  it, and how much of the width it shows. -1 is blank paper, and -2 the shelf's own picture of the cover
-  pages/         those pictures. A program drew them, so they are nobody's manga
+  pages/         those pictures. A program drew them, so they are nobody's manga. Page 3 is black along two edges, to show
+                 whether an edge shines through at the opposite one
   *.png          the frames
 
 They come from android/src/test/java/tsundoku/book/gl/Drawn.kt, and new moments belong in there. It draws upside down, because OpenGL
