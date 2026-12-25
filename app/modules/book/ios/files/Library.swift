@@ -74,8 +74,8 @@ private struct Lost: Pages {
 /// What the shelf needs to know about a book. The names are the ones that Blood reads.
 struct Summary: Encodable, Equatable { let id, title: String, rtl: Bool, cover_width, cover_height, pages: Int, cover: String }
 
-/// book.json. A page is its header, method, locked, crc, packed, size, width and height.
-private struct About: Codable { let id, title: String, rtl: Bool, cover_width, cover_height: Int, pages: [[Int]] }
+/// book.json. A page is its header, method, locked, crc, packed, size, width and height. The book's id isn't in it: that is the folder's name.
+private struct About: Codable { let title: String, rtl: Bool, cover_width, cover_height: Int, pages: [[Int]] }
 
 /// The imported books, one folder for each:
 ///
@@ -201,7 +201,8 @@ final class Library {
   /// What the shelf needs to know. Nil if there is no readable book in the folder.
   private func summary(_ folder: URL) -> Summary? {
     guard let a = try? about(folder), (try? volume(folder, a)) != nil else { return nil }
-    return Summary(id: a.id, title: a.title, rtl: a.rtl, cover_width: a.cover_width, cover_height: a.cover_height, pages: a.pages.count, cover: cover(folder))
+    return Summary(
+      id: folder.lastPathComponent, title: a.title, rtl: a.rtl, cover_width: a.cover_width, cover_height: a.cover_height, pages: a.pages.count, cover: cover(folder))
   }
 
   /// The cover's address in the books folder. It is another one once a good copy has brought a new cover.
@@ -258,14 +259,13 @@ final class Library {
     }
     let rtl = info?.rightToLeft ?? true
     let coverHeight = try save(Volume(pages, cbz), rtl, coverWidth, to: folder.appending(path: "cover.png"))
-    let id = idOf(pages.map(\.entry))
     let rows = pages.map { p in
       let e = p.entry
       return [e.header, e.method, e.locked ? 1 : 0, e.crc, e.packed, e.size, p.size?.width ?? 0, p.size?.height ?? 0]
     }
-    let about = About(id: id, title: info?.title ?? titleOf(name), rtl: rtl, cover_width: coverWidth, cover_height: coverHeight, pages: rows)
+    let about = About(title: info?.title ?? titleOf(name), rtl: rtl, cover_width: coverWidth, cover_height: coverHeight, pages: rows)
     try write(Data(json(about).utf8), to: folder.appending(path: "book.json"))
-    return id
+    return idOf(pages.map(\.entry))
   }
 
   private func looksLikePicture(_ cbz: Cbz, _ entry: Entry) throws -> Bool {

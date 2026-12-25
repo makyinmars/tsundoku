@@ -125,6 +125,12 @@ final class LibraryTest {
     #expect(library.found(text(better, other)).isEmpty)
   }
 
+  @Test func `a book is known by its folder, whatever lies in it`() throws {
+    let new = try library.add(book("One.cbz", archive(pages(3))), coverWidth: 40), other = String(repeating: "a", count: 32)
+    try files.moveItem(at: books.appending(path: new.id), to: books.appending(path: other))
+    #expect(library.found("").map(\.id) == [other])
+  }
+
   @Test func `a removed book is gone, and nothing else is`() throws {
     let one = try library.add(book("One.cbz", archive(pages(3))), coverWidth: 40), two = try library.add(book("Two.cbz", archive(pages(2))), coverWidth: 40)
     try library.save("text")
@@ -212,7 +218,7 @@ final class LibraryTest {
       #expect(lost.page(0, leafWidth: 40, leafHeight: 60).bytes == cover.bytes, why)
       #expect(lost.page(1, leafWidth: 40, leafHeight: 60).bytes == notice(width: 40, height: 60, text: words).bytes, why)
     }
-    let row = "[0,0,0,0,0,0,0,0]", about = #"{"id":"\#(new.id)","title":"One","rtl":true,"cover_width":40,"cover_height":60,"pages":"#
+    let row = "[0,0,0,0,0,0,0,0]", about = #"{"title":"One","rtl":true,"cover_width":40,"cover_height":60,"pages":"#
     for bad in ["", "null", "{}", about + "[]}", about + "[\(row),[0,0]]}", about + "[\(row),[\(Int.max)0,0,0,0,0,0,0,0]]}", about + "\(row)}"] {
       try Data(bad.utf8).write(to: folder.appending(path: "book.json"))
       check("\(bad)")
