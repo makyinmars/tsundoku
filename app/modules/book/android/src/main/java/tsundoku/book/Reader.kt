@@ -26,7 +26,7 @@ class Reader(
   wake: () -> Unit,
   private val tell: (News) -> Unit,
 ) {
-  private val painter = Painter()
+  private lateinit var painter: Painter
   private val smooth = Smooth()
   private val pictures = Pictures(wake)
   private var pages: Pages? = null
@@ -126,7 +126,7 @@ class Reader(
   // ---------- what the loop calls, with the GL context current ----------
 
   fun created() {
-    painter.created()
+    painter = Painter()
     pictures.created()
   }
 

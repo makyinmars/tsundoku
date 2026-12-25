@@ -15,19 +15,16 @@ import kotlin.math.sin
 /** What a side of a sheet wears: a texture, where the side starts in it, and how much of the width it shows. */
 class Skin(val texture: Int, val start: Float, val width: Float)
 
-/** Draws a [Picture]. It must be called on the thread that owns the GL context. */
+/** Draws a [Picture]. It belongs to the GL context that is current when it is made. */
 class Painter {
-  private lateinit var sheet: Program
-  private lateinit var solid: Program
-  private lateinit var shade: Program
+  private val sheet = Program(SHEET_VERTEX, SHEET_FRAGMENT)
+  private val solid = Program(SOLID_VERTEX, SOLID_FRAGMENT)
+  private val shade = Program(SHADOW_VERTEX, SHADOW_FRAGMENT)
   /** The grid every sheet is drawn with, and the order of its corners. */
   private val grid = IntArray(2)
   private val quads = ByteBuffer.allocateDirect(4 * 7 * 6 * 64).order(ByteOrder.nativeOrder()).asFloatBuffer()
 
-  fun created() {
-    sheet = Program(SHEET_VERTEX, SHEET_FRAGMENT)
-    solid = Program(SOLID_VERTEX, SOLID_FRAGMENT)
-    shade = Program(SHADOW_VERTEX, SHADOW_FRAGMENT)
+  init {
     val corners = ByteBuffer.allocateDirect(POINTS * (ROWS + 1) * 8).order(ByteOrder.nativeOrder()).asFloatBuffer()
     for (row in 0..ROWS) for (i in 0 until POINTS) corners.put(i.toFloat()).put(row.toFloat() / ROWS)
     corners.position(0)
