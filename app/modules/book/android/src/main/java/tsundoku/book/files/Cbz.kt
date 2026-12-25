@@ -201,7 +201,8 @@ class Cbz(path: File) : Closeable {
 
   private fun isLocal(place: Long) = place in 0..length - 30 && at(place, 4).getInt(0) == LOCAL
 
-  private fun inflate(packed: ByteArray, claimed: Long, atMost: Long): ByteArray {
+  /** Unpacks as far as the data is good. Over [ones] instead of zeros it is only the second look at a damaged file. */
+  private fun inflate(packed: ByteArray, claimed: Long, atMost: Long, ones: Boolean = false): ByteArray {
     val z = Inflater(true)
     try {
       z.setInput(packed)
@@ -213,8 +214,15 @@ class Cbz(path: File) : Closeable {
           if (n >= atMost) return out
           out = out.copyOf(minOf(MOST, n * 2L).toInt())
         }
-        // Small steps: before Android 15 a failed step doesn't say how much it wrote.
-        val got = try { z.inflate(out, n, minOf(1 shl 15, out.size - n)) } catch (_: DataFormatException) { return out.copyOf(z.bytesWritten.toInt()) }
+        val end = minOf(n + (1 shl 15), out.size)
+        if (ones) out.fill(1, n, end)
+        val got = try { z.inflate(out, n, end - n) } catch (_: DataFormatException) {
+          // Before Android 15 a step that fails doesn't say how much it wrote. Only what it wrote is the same over zeros and over ones.
+          if (ones) return out
+          val again = inflate(packed, claimed, atMost, true)
+          while (n < end && out[n] == again[n]) n++
+          return out.copyOf(n)
+        }
         n += got
         if (got == 0 || z.finished()) return if (n == out.size) out else out.copyOf(n)
       }
