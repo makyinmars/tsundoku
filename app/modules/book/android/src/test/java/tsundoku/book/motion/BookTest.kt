@@ -943,6 +943,13 @@ class BookTest {
       if (pull) other.drag(600.0, 1000.0, 0.2)
       other.jump { close { SLOT } }.let { assertTrue("it jumps by $it when it is closed after $frames frames", it < 0.001) }
     }
+    // Nor does a page that a finger catches, however far it has come.
+    for (frames in 0..40) for (tapped in listOf(400.0, 2000.0)) for (x in listOf(700.0, 1100.0, 1300.0, 1700.0)) {
+      val other = Desk(place = 9)
+      other.tap(tapped)
+      other.run(frames * FRAME)
+      other.jump { down(x, 300.0, other.now) }.let { assertTrue("it jumps by $it when it is caught at $x, $frames frames after a tap at $tapped", it < 0.001) }
+    }
   }
 
   /** One Book serves all books, so nothing of the last one may be left in it. */

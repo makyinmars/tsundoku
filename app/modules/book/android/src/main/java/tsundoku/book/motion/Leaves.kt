@@ -72,8 +72,8 @@ class Leaves(var start: Int, var end: Int) {
     val leaf = air[i]
     val hit = meet(leaf, x, y, height) ?: Hit(1.0, rowOf(y, height), y, 0.0)
     // With everything flat nobody can see the eye move, so it goes straight to its place.
-    val flat = air.size == 1 && leaf.speed == 0.0 && sin(leaf.pose.root) < 1e-6
-    if (flat) eye = gaze(max(Paper.HOLD, hit.s) * leaf.way, hit.paper)
+    val flat = air.size == 1 && leaf.pose.run { sin(root) + sin(top) + sin(bottom) } < 1e-6
+    if (flat) eye = gaze(max(Paper.HOLD, hit.s) * cos(leaf.pose.root), hit.paper)
     val grip = grab(leaf.pose, leaf.speed, x, hit.row, eye, leaf.way)
     val goal = gaze(handleX(grip, x), hit.paper)
     lead = i
