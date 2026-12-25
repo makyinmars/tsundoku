@@ -7,6 +7,7 @@ group = 'dev.bloodnative'
 version = '0.1.1'
 
 def projectRoot = rootProject.projectDir.parentFile
+def packageRoot = projectDir.parentFile
 def libraries = new File(projectRoot, '.blood-native/android')
 
 android {
@@ -40,6 +41,7 @@ rootProject.subprojects { other ->
   other.tasks.matching { it.name.startsWith('createBundle') && it.name.endsWith('JsAndAssets') }.configureEach {
     dependsOn buildBlood
     inputs.files(['.blood-native/host/host.blood', 'package.json'].collect { new File(projectRoot, it) })
-    inputs.files(fileTree(new File(projectDir, '..')) { include '*.js', 'src/**', 'tools/**' })
+    // In here projectDir is the other project's.
+    inputs.files(fileTree(packageRoot) { include '*.js', 'src/**', 'tools/**' })
   }
 }
