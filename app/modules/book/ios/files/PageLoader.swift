@@ -17,8 +17,8 @@ final class PageLoader<T> {
   private var busy: Set<Int> = []
   private var done: Set<Int> = []
 
-  init(workers: Int, load: @escaping (Int) -> T, ready: @escaping (Int, T) -> Void) {
-    self.workers = (0..<workers).map { _ in DispatchQueue(label: "pages", qos: .userInitiated) }
+  init(workers: [DispatchQueue], load: @escaping (Int) -> T, ready: @escaping (Int, T) -> Void) {
+    self.workers = workers
     self.load = load
     self.ready = ready
   }

@@ -77,6 +77,18 @@ private func plain(_ v: Int) -> Pixels { Pixels(width: 2, height: 3, grey: true,
     #expect(shows(0) == [2, 2, 2, 2])
   }
 
+  @Test func `of many page sizes in a row, those in between are never loaded`() throws {
+    let started = Post<Int>(), gate = DispatchSemaphore(value: 0)
+    for size in 1...9 {
+      pictures.show { _ in started.put(size); gate.wait(); return plain(size) }
+      pictures.want([0, 1])
+      if size == 1 { #expect(try started.take(2) == [1, 1]) }  // nothing can stop these
+      Thread.sleep(forTimeInterval: 0.01)  // enough for a third load to begin
+    }
+    for _ in 0..<4 { gate.signal() }
+    #expect(try started.take(2) == [9, 9])
+  }
+
   @Test func `a book that is put away loads nothing more`() throws {
     let started = Post<Int>(), ended = Post<Void>(), gate = DispatchSemaphore(value: 0)
     pictures.show { [life = Life { ended.put(()) }] page in

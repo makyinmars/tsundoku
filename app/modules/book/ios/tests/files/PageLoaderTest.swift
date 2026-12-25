@@ -29,11 +29,12 @@ final class Life {
 struct PageLoaderTest {
   private let gate = DispatchSemaphore(value: 0)
   private let started = Post<Int>(), got = Post<Int>()
+  private let one = [DispatchQueue(label: "one")], two = [DispatchQueue(label: "one"), DispatchQueue(label: "two")]
 
   private func open(_ times: Int) { for _ in 0..<times { gate.signal() } }
 
   @Test func `the newest list goes first`() throws {
-    let loader = PageLoader(workers: 1, load: { started.put($0); gate.wait() }) { page, _ in got.put(page) }
+    let loader = PageLoader(workers: one, load: { started.put($0); gate.wait() }) { page, _ in got.put(page) }
     loader.want([1, 2, 3])
     #expect(try started.take(1) == [1])
     loader.want([7, 8])  // page 1 is on its way, but nobody waits for it now
@@ -46,7 +47,7 @@ struct PageLoaderTest {
   }
 
   @Test func `two pages at once, and none twice`() throws {
-    let loader = PageLoader(workers: 2, load: { started.put($0); gate.wait() }) { page, _ in got.put(page) }
+    let loader = PageLoader(workers: two, load: { started.put($0); gate.wait() }) { page, _ in got.put(page) }
     loader.want([1, 1, 2, 3, 3, 4, 5])  // both halves of a wide page ask for it
     #expect(try started.take(2).sorted() == [1, 2])
     open(5)
@@ -57,7 +58,7 @@ struct PageLoaderTest {
   }
 
   @Test func `a page that comes back is loaded again`() throws {
-    let loader = PageLoader(workers: 2, load: { _ in }) { page, _ in got.put(page) }
+    let loader = PageLoader(workers: two, load: { _ in }) { page, _ in got.put(page) }
     for page in [1, 2, 1] {
       loader.want([page])
       #expect(try got.take(1) == [page])
@@ -65,7 +66,7 @@ struct PageLoaderTest {
   }
 
   @Test func `every worker wakes up for a new list, and one that finds nothing in it waits on`() throws {
-    let loader = PageLoader(workers: 2, load: { started.put($0); gate.wait() }) { _, _ in }
+    let loader = PageLoader(workers: two, load: { started.put($0); gate.wait() }) { _, _ in }
     for round in 0..<20 {
       let pages = round % 2 == 0 ? [round] : [round, round + 100]
       loader.want(pages)
@@ -76,7 +77,7 @@ struct PageLoaderTest {
 
   @Test func `after it is closed no page comes, and nobody holds it`() throws {
     let ended = Post<Void>()
-    var loader: PageLoader<Void>? = PageLoader(workers: 2, load: { [life = Life { ended.put(()) }] page in
+    var loader: PageLoader<Void>? = PageLoader(workers: two, load: { [life = Life { ended.put(()) }] page in
       withExtendedLifetime(life) { started.put(page); gate.wait() }
     }) { page, _ in got.put(page) }
     loader?.want([1, 2])
