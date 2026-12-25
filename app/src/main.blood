@@ -22,6 +22,8 @@ pub struct Shelf {
     pub picking: bool = false
     /// Files to copy in. The first one is on its way.
     pub adding: Vec<str> = []
+    /// How many the app did not get to before it ended, until the reader has seen that.
+    pub missing: u32 = 0
     /// Why files were not taken.
     pub refused: Vec<str> = []
     /// What the reader looks for, and which books the reader wants to see. Never saved, so a start shows them all.
@@ -108,7 +110,10 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
         .Import => {
             // While files still come in, the reasons belong to them.
-            if shelf.adding.is_empty() { shelf.refused.clear() }
+            if shelf.adding.is_empty() {
+                shelf.refused.clear()
+                shelf.missing = 0
+            }
             shelf.picking = true
         }
         .Picked(files) => {
@@ -137,7 +142,8 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         }
         .Dismiss => {
             shelf.refused.clear()
-            // The file may still say that some are missing. The next start would say so again.
+            shelf.missing = 0
+            // The file still says that some are missing. The next start would say so again.
             shelf.save(mut cmds)
         }
         .Hold(id) => {

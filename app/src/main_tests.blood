@@ -248,13 +248,21 @@ test "the next start says how many files still waited when the app ended" {
     }
 }
 
-test "files that went missing are mentioned once" {
-    let t = start()
-    t.reply("Library", 200, disk("{\"books\":[{\"id\":\"b0\",\"pages\":200}],\"waiting\":2}"))
-    t.tap("page/problem/again")
-    let next = start()
-    next.reply("Library", 200, disk(saved(t)))
-    assert next.has("page/shelf-0/0/covers/b0") && !next.has("page/problem")
+test "files that went missing are mentioned at every start, until the reader has seen it" {
+    for seen in ["page/problem/again", "page/rail/more/add"] {
+        let t = start()
+        t.reply("Library", 200, disk("{\"books\":[{\"id\":\"b0\",\"pages\":200}],\"waiting\":2}"))
+        t.tap("page/shelf-0/0/covers/b0")
+        t.message("page/book", "{\"At\":{\"book\":\"b0\",\"page\":2}}")
+        let next = start()
+        next.reply("Library", 200, disk(saved(t)))
+        assert next.text("page/problem/all/text").contains("Still missing: 2.")
+        next.tap(seen)
+        if seen != "page/problem/again" { next.reply("Library", 200, "[]") }
+        let last = start()
+        last.reply("Library", 200, disk(saved(next)))
+        assert last.has("page/shelf-0/0/covers/b0") && !last.has("page/problem")
+    }
 }
 
 test "a call that fails altogether says so and holds nothing up" {

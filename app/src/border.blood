@@ -68,7 +68,8 @@ pub fn loaded(r: native.Reply) -> Msg {
     let shelf = Shelf { root: disk.root }
     if disk.library != "" { shelf.library = std.json.decode<Library>(disk.library) catch { e => return .Loaded(.Err("The library file is damaged. $e")) } }
     // Android lent the files to the run that ended, so nobody can go on with them.
-    if shelf.library.waiting > 0 { shelf.refused.push("The app ended while it was adding books. Still missing: ${shelf.library.waiting}. Please choose them again.") }
+    shelf.missing = shelf.library.waiting
+    if shelf.missing > 0 { shelf.refused.push("The app ended while it was adding books. Still missing: ${shelf.missing}. Please choose them again.") }
     .Loaded(.Ok((move shelf, std.json.decode<Vec<Book>>(disk.found) ?? [])))
 }
 
@@ -86,7 +87,7 @@ pub fn added(r: native.Reply) -> Msg {
 
 /// Saves everything that lasts. It takes a shelf, and only a good load makes one.
 pub fn Shelf.save(mut shelf: Shelf, mut cmds: native.Cmds<Msg>) {
-    shelf.library.waiting = shelf.adding.len().to_u32()
+    shelf.library.waiting = shelf.missing + shelf.adding.len().to_u32()
     cmds.call("Library", "save", "[${native.quoted(std.json.encode(shelf.library))}]")
 }
 
