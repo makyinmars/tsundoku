@@ -115,6 +115,8 @@ test "a button does not show a press that the finger has left by then" {
     assert t.prop(add, "opacity") == ""
     finger(mut t, E_TOUCH_MOVE, add, 0.0, 1.0, 10.0)
     assert t.prop(add, "opacity") == "0.5"
+    finger(mut t, E_TOUCH_END, add, 0.0, 0.0, 90.0)
+    assert t.app.state.n == 0 && t.prop(add, "opacity") == ""
 }
 
 test "timers live while they are declared" {

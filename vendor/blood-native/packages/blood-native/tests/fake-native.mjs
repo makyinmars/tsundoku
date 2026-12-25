@@ -115,7 +115,8 @@ export class FakeFabric {
   }
 
   touch(node, type, x = 10, y = 10) {
-    this.send(node, type, { pageX: x, pageY: y, locationX: x, locationY: y, identifier: 0, touches: [{}], changedTouches: [{}] })
+    const finger = { pageX: x, pageY: y, locationX: x, locationY: y, identifier: 0 }
+    this.send(node, type, { ...finger, touches: type === 'topTouchEnd' ? [] : [finger], changedTouches: [finger] })
   }
 }
 
