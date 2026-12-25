@@ -214,6 +214,16 @@ test "all books by title start at the one read last, whichever way they were rea
     assert t.prop(list(t), "contentOffset") == top
 }
 
+test "with the last ones first a list starts at its top, also when the old app named a book that nobody read" {
+    let t = many { l =>
+        l.last = "b90"
+        for i in 0..l.books.len() { l.books[i].recent = 0 }
+    }
+    assert t.has(spot(t, "b90")) && t.prop(list(t), "contentOffset") != ""
+    t.tap("page/rail/recent")
+    assert shelf_of(t).line[0] == "b0" && t.has("${list(t)}/0/covers/b0") && t.prop(list(t), "contentOffset") == ""
+}
+
 test "a search begins with all books, and a filter narrows what it found" {
     let t = from_top()
     t.tap("page/rail/new")
