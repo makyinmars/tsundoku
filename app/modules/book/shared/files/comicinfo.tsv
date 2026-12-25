@@ -14,11 +14,11 @@
 <ComicInfo><Title>cut off	nothing
 <?xml version="1.0" encoding="unheard-of"?><ComicInfo><Title>é</Title></ComicInfo>	é null null
 <?xml version="1.0" encoding="unheard-of"?><ComicInfo><Title>é</Title></ComicInfo>	nothing	windows-1252
-<?xml version="1.0" encoding="utf-16"?><ComicInfo><Title>漫画</Title></ComicInfo>	漫画 null null
+<?xml version='1.0' encoding='utf-16'?><ComicInfo><Title>漫画 encoding='x'</Title></ComicInfo>	漫画 encoding='x' null null
 # The next one begins with the mark U+FEFF.
 ﻿<?xml version="1.0" encoding="Shift_JIS"?><ComicInfo><Title>漫画</Title></ComicInfo>	漫画 null null
 <?xml version="1.0" encoding="Shift_JIS"?><ComicInfo><Title>漫画</Title></ComicInfo>	漫画 null null	Shift_JIS
-<?xml version='1.0' encoding='windows-1252'?><ComicInfo><Title>é</Title></ComicInfo>	é null null	windows-1252
+<?xml version='1.0' encoding='windows-1252'?><ComicInfo><Title>é encoding='x'</Title></ComicInfo>	é encoding='x' null null	windows-1252
 <?xml version="1.0" encoding="utf-8"?><ComicInfo><Title>漫画</Title></ComicInfo>	漫画 null null	UTF-16
 <?xml version="1.0"?><ComicInfo><Title>No mark</Title></ComicInfo>	No mark null null	UTF-16LE
 <ComicInfo xsi:schemaLocation="a b"><Title>T</Title></ComicInfo>	T null null

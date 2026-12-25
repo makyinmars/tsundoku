@@ -129,12 +129,15 @@ struct DecodeTest {
       #expect(p.missing == 41 && (0..<64).allSatisfy { p.row($0) == whole.row($0) })
     }
     #expect(throws: (any Error).self, "not one row came") { try decode(data.prefix(90), 64, 128) }
+    let lying = data.prefix(4) + [0, 0, 0, 7] + data[8..<16] + [0xf4, 0xff, 0xff, 6] + data[20...]
+    #expect(sizeOf(lying) == nil, "it claims 112 MB")
   }
 
   /// The preview inside a photo has an end mark too.
   @Test func `an early end mark doesn't hide that the rest is missing`() throws {
     let data = saved(picture(320, 480) { x, y in [noise(x, y, 0)] }, .jpeg), rows = data.range(of: Data([0xff, 0xda]))!.lowerBound
-    #expect(try decode(data.prefix(rows) + [0xff, 0xfe, 0, 4, 0xff, 0xd9] + data[rows...].prefix(400), 320, 480, whole: false).missing > 400)
+    let cut = data.prefix(rows) + [0xff, 0xfe, 0, 4, 0xff, 0xd9] + data[rows...].prefix(2000)
+    for said in [false, true] { #expect(try decode(cut, 320, 480, whole: said).missing > 400) }
   }
 
   @Test func `a black foot isn't taken for a missing one`() throws {
