@@ -14,7 +14,7 @@ A manga reader for one person, made for a [Daylight DC1](https://daylightcompute
 
 ## Build it
 
-You need Node 22.13 or newer, JDK 17, the Android SDK with NDK 27.1, and [Blood](https://blood-lang.org) 0.0.22 in `~/.blood`.
+You need Node 22.13 or newer, JDK 17, the Android SDK with NDK 27.1, and [Blood](https://blood-lang.org) 0.0.22 in `~/.blood`. The two scripts for books also need Python 3 and `brew install librsvg imagemagick webp poppler`, and the second one `adb` on the `PATH`.
 
 ```sh
 npm install
