@@ -113,15 +113,14 @@ const builtIn: Record<string, Record<string, Method>> = {
   },
   alert: {
     ask([title, message, choices], answer) {
-      Alert.alert(
-        title,
-        message,
-        choices.map(([label, style]: [string, 'default' | 'cancel' | 'destructive'], index: number) => ({
-          text: label,
-          style,
-          onPress: () => answer(true, index, label),
-        })),
-      )
+      const buttons = (choices as [string, 'default' | 'cancel' | 'destructive'][]).map(([text, style], index) => ({
+        text,
+        style,
+        onPress: () => answer(true, index, text),
+      }))
+      // On Android, Back and a tap beside the question mean the choice that cancels.
+      const cancel = buttons.find((button) => button.style === 'cancel')
+      Alert.alert(title, message, buttons, cancel && { cancelable: true, onDismiss: cancel.onPress })
     },
   },
 }

@@ -40,11 +40,12 @@ test('a donation is typed and saved from the sheet', async () => {
   assert.match(files.get('documents/blood-native.json'), /Blood bank/)
 })
 
-test('removing asks first', async () => {
+test('removing asks first, and Back means Keep', async () => {
   await app.tap('Blood bank')
   await app.tap('Remove this donation')
-  const [title, , choices] = fake.alerts.at(-1)
+  const [title, , choices, options] = fake.alerts.at(-1)
   assert.equal(title, 'Remove this donation?')
+  assert.deepEqual(options, { cancelable: true, onDismiss: choices.find((choice) => choice.text === 'Keep').onPress })
   choices.find((choice) => choice.text === 'Remove').onPress()
   await wait(20)
   assert.ok(!app.says('Blood bank'))

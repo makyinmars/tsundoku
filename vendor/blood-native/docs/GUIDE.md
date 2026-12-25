@@ -257,6 +257,8 @@ cmds.ask("Remove this person?", "You can't undo this.", [
 ])
 ```
 
+On Android, Back answers a question with the choice that has `cancel: true`. A question without one waits for a button.
+
 `cmds.log` prints in the terminal where `npx expo start` runs, and in the browser's console.
 
 Use `std.json.decode` for what comes back:
