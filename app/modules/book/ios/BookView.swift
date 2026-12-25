@@ -28,9 +28,6 @@ final class BookView: ExpoView {
   /// When a book last set off for home.
   private var folded = -Double.infinity
 
-  /// The app is in the background, where iPadOS lets nobody draw.
-  private var gone = false
-
   /// Pixels per point.
   private var scale: Double { Double((window?.screen ?? .main).nativeScale) }
 
@@ -40,10 +37,9 @@ final class BookView: ExpoView {
     super.init(appContext: appContext)
     glass.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     glass.addGestureRecognizer(Touches(self))
-    let center = NotificationCenter.default
-    center.addObserver(self, selector: #selector(leave), name: UIApplication.didEnterBackgroundNotification, object: nil)
-    center.addObserver(self, selector: #selector(comeBack), name: UIApplication.willEnterForegroundNotification, object: nil)
-    center.addObserver(self, selector: #selector(look), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+    for name in [UIApplication.didEnterBackgroundNotification, UIApplication.didBecomeActiveNotification, UIAccessibility.reduceMotionStatusDidChangeNotification] {
+      NotificationCenter.default.addObserver(self, selector: #selector(look), name: name, object: nil)
+    }
     // Its programs take a tenth of a second to compile. The shelf appears meanwhile.
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
       guard let device = MTLCreateSystemDefaultDevice() else { return log.error("There is no GPU") }
@@ -69,9 +65,9 @@ final class BookView: ExpoView {
     do { go(desk.show(try Wish.of(value))) } catch { log.error("Not a wish: \(error, privacy: .public)") }
   }
 
-  /// Whether anybody is to see a motion now.
+  /// Whether anybody is to see a motion now. In the background iPadOS lets nobody draw.
   @objc private func look() {
-    if window != nil && !gone { loop.start() } else { loop.stop() }
+    if window != nil && UIApplication.shared.applicationState != .background { loop.start() } else { loop.stop() }
     let calm = UIAccessibility.isReduceMotionEnabled
     reader.calm = calm
     go(desk.still(calm || !loop.runs))
@@ -191,16 +187,6 @@ final class BookView: ExpoView {
 
   /// Nobody has touched the book for a long time, so the screen may go dark as it does anywhere else.
   @objc private func sleep() { Awake.reasons.remove(READING) }
-
-  @objc private func leave() {
-    gone = true
-    look()
-  }
-
-  @objc private func comeBack() {
-    gone = false
-    look()
-  }
 
   /// The bars come back while there is still a window to say so to.
   override func willMove(toWindow new: UIWindow?) {

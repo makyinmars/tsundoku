@@ -10,6 +10,8 @@ final class RenderLoop: NSObject {
   private let drawn: () -> Void
   private var queue: MTLCommandQueue?
   private var link: CADisplayLink?
+  /// From then on a frame is sure to be seen. iPadOS drops the first ones of an app that comes back, without a word.
+  private var sure = 0.0
 
   /// There is something to draw on.
   var runs: Bool { link != nil }
@@ -35,6 +37,7 @@ final class RenderLoop: NSObject {
     link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
     link.add(to: .main, forMode: .common)
     self.link = link
+    sure = CACurrentMediaTime() + 1
   }
 
   /// Something has changed, so the next refresh has something to draw.
@@ -47,7 +50,7 @@ final class RenderLoop: NSObject {
 
   @objc func draw() {
     guard let link, let drawable = layer.nextDrawable(), let commands = queue?.makeCommandBuffer() else { return }
-    link.isPaused = !reader.draw(link.timestamp, into: drawable.texture, with: commands)
+    link.isPaused = !reader.draw(link.timestamp, into: drawable.texture, with: commands) && link.timestamp > sure
     // The GPU may refuse a frame, for one when it had to be reset. A book that lies still would get no other.
     commands.addCompletedHandler { [weak self] done in
       if done.status == .error { DispatchQueue.main.async { self?.wake() } }
