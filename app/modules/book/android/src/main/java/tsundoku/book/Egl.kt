@@ -35,7 +35,7 @@ class Egl(share: EGLContext = EGL_NO_CONTEXT, samples: Int = 0) {
     return if (eglChooseConfig(display, wanted, 0, found, 0, 1, count, 0) && count[0] > 0) found[0] else null
   }
 
-  /** Draws to [window], a SurfaceTexture or a Surface, from here on. Call again when its size changes. */
+  /** Draws to [window], a SurfaceTexture, from here on. Call again when its size changes. */
   fun attach(window: Any) {
     detach()
     target = eglCreateWindowSurface(display, config, window, intArrayOf(EGL_NONE), 0)
@@ -56,7 +56,7 @@ class Egl(share: EGLContext = EGL_NO_CONTEXT, samples: Int = 0) {
     target = EGL_NO_SURFACE
   }
 
-  /** Hands the frame over, marked with [id]. EGL_SUCCESS, or EGL_CONTEXT_LOST (rebuild all), or EGL_BAD_SURFACE (attach again). */
+  /** Hands the frame over, marked with [id]. EGL_SUCCESS, or what went wrong. After EGL_CONTEXT_LOST everything has to be made anew. */
   fun swap(id: Long): Int {
     EGLExt.eglPresentationTimeANDROID(display, target, id)
     return if (eglSwapBuffers(display, target)) EGL_SUCCESS else eglGetError()
