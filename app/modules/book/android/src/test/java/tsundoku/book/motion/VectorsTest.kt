@@ -1,17 +1,24 @@
 package tsundoku.book.motion
 
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlin.math.PI
 import kotlin.math.abs
 
 /**
- * Plays vectors.json through this code. The answers in it come from a separate program, and every port of the motion has
- * to give the same ones, so that a page turns alike on Android and iOS.
+ * Every port of the motion has to give the answers in vectors.json, so that a page turns alike on Android and iOS.
+ *   calls  [function, [numbers in], [numbers out]], or null where there is no answer
+ *   plays  whole gestures: what the finger does, by frame, and the leaves every few frames
+ * They come from this code. After a change that is meant, this puts the new ones into the file, and leaves those that are still right:
+ *   (cd android && WRITE_VECTORS=1 ./gradlew :book:testDebugUnitTest --tests '*VectorsTest')
  */
 class VectorsTest {
-  private val file = Json(javaClass.getResource("/vectors.json")!!.readText()).read() as Map<*, *>
+  private val path = File("../shared/vectors.json")
+  private val write = System.getenv("WRITE_VECTORS") != null
+  private val file = Json(path.readText()).read() as Map<*, *>
   private val close = file["close"] as Double
   private val t = (file["tuning"] as Map<*, *>).let { v ->
     fun of(name: String) = v[name] as Double
@@ -26,9 +33,11 @@ class VectorsTest {
   private fun side(v: Double) = if (v > 0) PI else 0.0
   private fun numbers(of: Any?) = (of as List<*>).map { it as Double }
 
-  private fun same(what: String, want: List<Double>?, got: List<Double>?) {
-    assertEquals("$what gives an answer", want?.size, got?.size)
-    if (want != null && got != null) for ((a, b) in want.zip(got)) assertTrue("$what: $got instead of $want", abs(a - b) <= close)
+  /** The answer in the file. One that this code doesn't give is a fault, or is to be written. */
+  private fun shared(what: String, want: List<Double>?, got: List<Double>?): List<Double>? {
+    val same = want?.size == got?.size && want.orEmpty().zip(got.orEmpty()).all { (a, b) -> abs(a - b) <= close }
+    assertTrue("$what: $got instead of $want", same || write)
+    return if (same) want else got
   }
 
   private fun answer(name: Any?, v: List<Double>): List<Double>? = when (name) {
@@ -68,48 +77,65 @@ class VectorsTest {
     else -> error("No test for $name")
   }
 
-  @Test fun everyFunctionGivesTheSharedAnswer() {
-    for (call in file["calls"] as List<*>) {
-      val (name, inputs, want) = call as List<*>
-      if (name == "light" || name == "shadow") continue // Painter.kt has these on the GPU
-      same("$name$inputs", want?.let(::numbers), answer(name, numbers(inputs)))
+  /** The leaves after every frame of a gesture: the frame, how many lie on each side, the eye, and the ones in the air. */
+  private fun played(play: Map<*, *>): List<List<Double>> {
+    fun of(name: String) = play[name] as Double
+    val height = of("height")
+    val leaves = Leaves(of("start").toInt(), of("end").toInt(), t)
+    val events = (play["events"] as List<*>).map { it as List<*> }.groupBy { (it[0] as Double).toInt() }
+    var x = 0.0
+    return List(of("frames").toInt()) { frame ->
+      for (event in events[frame].orEmpty()) {
+        val v = numbers(event.drop(2))
+        when (event[1]) {
+          "touch" -> {
+            x = v[0]
+            leaves.touched(x, v[1], height)?.let { leaves.hold(it, x, v[1], height) }
+          }
+          "pull" -> {
+            x = v[1]
+            leaves.meant(v[0])?.let { leaves.hold(it, x, v[2], height) }
+          }
+          "move" -> x = v[0]
+          "lift" -> leaves.letGo(x, v[0])
+          "drop" -> leaves.drop()
+          "turn" -> leaves.turn(v[0], v[1])
+          else -> error("No such touch: $event")
+        }
+      }
+      leaves.step(x, 1 / of("hz"))
+      listOf(frame, leaves.start, leaves.end).map(Int::toDouble) + leaves.eye.x + leaves.eye.y + leaves.air.flatMap { list(it.pose) }
     }
   }
 
-  @Test fun everyGesturePlaysOutTheSame() {
-    for (play in file["plays"] as List<*>) {
-      val p = play as Map<*, *>
-      fun of(name: String) = p[name] as Double
-      val height = of("height")
-      val leaves = Leaves(of("start").toInt(), of("end").toInt(), t)
-      val events = (p["events"] as List<*>).map { it as List<*> }.groupBy { (it[0] as Double).toInt() }
-      val states = (p["states"] as List<*>).map(::numbers).associateBy { it[0].toInt() }
-      var x = 0.0
-      for (frame in 0 until of("frames").toInt()) {
-        for (event in events[frame].orEmpty()) {
-          val v = numbers(event.drop(2))
-          when (event[1]) {
-            "touch" -> {
-              x = v[0]
-              leaves.touched(x, v[1], height)?.let { leaves.hold(it, x, v[1], height) }
-            }
-            "pull" -> {
-              x = v[1]
-              leaves.meant(v[0])?.let { leaves.hold(it, x, v[2], height) }
-            }
-            "move" -> x = v[0]
-            "lift" -> leaves.letGo(x, v[0])
-            "drop" -> leaves.drop()
-            "turn" -> leaves.turn(v[0], v[1])
-            else -> error("No such touch: $event")
-          }
-        }
-        leaves.step(x, 1 / of("hz"))
-        val want = states[frame] ?: continue
-        val counts = listOf(frame, leaves.start, leaves.end).map(Int::toDouble)
-        same("${p["name"]}, frame $frame", want, counts + leaves.eye.x + leaves.eye.y + leaves.air.flatMap { list(it.pose) })
-      }
+  @Test fun everyFunctionAndEveryGestureGivesTheSharedAnswer() {
+    val calls = (file["calls"] as List<*>).map { call ->
+      val (name, inputs, want) = call as List<*>
+      listOf(name, inputs, shared("$name$inputs", want?.let(::numbers), answer(name, numbers(inputs))))
     }
+    val plays = (file["plays"] as List<*>).map { play ->
+      val got = played(play as Map<*, *>)
+      val states = (play["states"] as List<*>).map(::numbers).map { want ->
+        val frame = want[0].toInt()
+        shared("${play["name"]}, frame $frame", want, got[frame])
+      }
+      play + ("states" to states)
+    }
+    if (write) path.writeText(text(file + mapOf("calls" to calls, "plays" to plays)))
+  }
+}
+
+/** The whole file, with a line for every call and every gesture. */
+private fun text(file: Map<*, *>): String {
+  fun of(v: Any?): String = when (v) {
+    null -> "null"
+    is Double -> BigDecimal(v).setScale(13, RoundingMode.HALF_UP).stripTrailingZeros().toPlainString()
+    is List<*> -> v.joinToString(",", "[", "]", transform = ::of)
+    is Map<*, *> -> v.entries.joinToString(",", "{", "}") { (name, value) -> "\"$name\":${of(value)}" }
+    else -> "\"$v\""
+  }
+  return file.entries.joinToString(",\n", "{\n", "\n}\n") { (name, v) ->
+    "  \"$name\": " + if (v is List<*>) v.joinToString(",\n", "[\n", "\n  ]") { "    ${of(it)}" } else of(v)
   }
 }
 
