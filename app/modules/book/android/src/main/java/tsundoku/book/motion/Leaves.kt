@@ -96,13 +96,13 @@ class Leaves(var start: Int, var end: Int) {
   fun drop() {
     val h = held ?: return
     val leaf = air[h.i]
-    freed(h, launch(leaf.pose.root, 0.0, leaf.flight.to, Paper.SETTLE), 0.0)
+    freed(h, launch(leaf.pose.root, 0.0, leaf.flight.to), 0.0)
   }
 
-  /** A tap, or one page of a riffle. [whole] is the time for a full turn. */
-  fun turn(way: Double, whole: Double) {
+  /** A tap. */
+  fun turn(way: Double) {
     val i = meant(way) ?: return
-    air = air.mapIndexed { j, leaf -> if (j == i) send(leaf, if (way > 0) PI else 0.0, whole) else leaf }
+    air = air.mapIndexed { j, leaf -> if (j == i) send(leaf, if (way > 0) PI else 0.0) else leaf }
     lead = i
   }
 
@@ -129,8 +129,7 @@ class Leaves(var start: Int, var end: Int) {
       when {
         held?.i == i -> leaf.copy(pose = pose, speed = speed)
         // A leaf that was pushed goes on from where it was pushed to, at the speed it was given.
-        differs(pose, moved[i], 1e-9) ->
-          leaf.copy(pose = pose, speed = speed, flight = launch(pose.root, speed, leaf.flight.to, Paper.SETTLE), at = 0.0)
+        differs(pose, moved[i], 1e-9) -> leaf.copy(pose = pose, speed = speed, flight = launch(pose.root, speed, leaf.flight.to), at = 0.0)
         else -> leaf.copy(pose = pose, speed = flown(leaf.flight, leaf.at + dt).speed, at = leaf.at + dt)
       }
     }
@@ -140,11 +139,10 @@ class Leaves(var start: Int, var end: Int) {
 
   private fun fresh(way: Double): Leaf {
     val pose = flat(way)
-    return Leaf(pose, way, 0.0, launch(pose.root, 0.0, pose.root, 1.0), 0.0)
+    return Leaf(pose, way, 0.0, launch(pose.root, 0.0, pose.root), 0.0)
   }
 
-  private fun send(leaf: Leaf, to: Double, whole: Double) =
-    leaf.copy(flight = launch(leaf.pose.root, leaf.speed, to, whole), at = 0.0)
+  private fun send(leaf: Leaf, to: Double) = leaf.copy(flight = launch(leaf.pose.root, leaf.speed, to), at = 0.0)
 
   private fun rowOf(paper: Double, height: Double) = clamp(0.5 - paper / height, 0.0, 1.0)
 
@@ -169,7 +167,7 @@ class Leaves(var start: Int, var end: Int) {
       val inTheWay = if (flight.to == PI) j < h.i else j > h.i
       when {
         j == h.i -> leaf.copy(flight = flight, at = 0.0, speed = flight.speed)
-        inTheWay && leaf.flight.to != flight.to -> send(leaf, flight.to, Paper.SETTLE) // it has to go the same way
+        inTheWay && leaf.flight.to != flight.to -> send(leaf, flight.to) // it has to go the same way
         else -> leaf
       }
     }

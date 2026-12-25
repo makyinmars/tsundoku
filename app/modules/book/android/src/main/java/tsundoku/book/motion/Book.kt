@@ -317,7 +317,7 @@ class Book(
   }
 
   private fun turn(way: Int) {
-    if (!calm) return leaves.turn(way.toDouble(), Paper.SETTLE)
+    if (!calm) return leaves.turn(way.toDouble())
     leaves = lying((leaves.end + way).coerceIn(0, leaves.end + leaves.start))
     look()
   }

@@ -222,11 +222,11 @@ fun hold(p: Pose, g: Grip, x: Double, eye: Eye, dt: Double, way: Double): Step {
 data class Flight(val from: Double, val speed: Double, val to: Double, val time: Double)
 data class Turn(val root: Double, val speed: Double)
 
-/** Send the root to [to], starting at the speed it has, without overshoot. [whole] is the time for a full turn. */
-fun launch(from: Double, speed: Double, to: Double, whole: Double): Flight {
+/** Send the root to [to], starting at the speed it has, without overshoot. */
+fun launch(from: Double, speed: Double, to: Double): Flight {
   val left = abs(to - from)
   val closing = if (to > from) speed else -speed
-  var time = whole * sqrt(left / PI)
+  var time = Paper.SETTLE * sqrt(left / PI)
   if (closing > 0) time = min(time, 3 * left / closing)
   return Flight(from, speed, to, time)
 }
@@ -260,7 +260,7 @@ fun release(p: Pose, g: Grip, drawn: Double, x: Double, vx: Double, eye: Eye, wa
   val on = handleX(g, drawn)
   fun shown(x: Double) = handleX(g, x).let { fingerBearing(it, reach(a, g.s), eye.copy(x = eye.x + Paper.GAZE * (it - on))) }
   val speed = (turning(x, vx, ::shown) + g.off.speed - edgeSpeed(p, a, way) * g.s / 2) / (1 - g.s / 2)
-  return launch(p.root, clamp(speed, -Paper.TOP, Paper.TOP), to, Paper.SETTLE)
+  return launch(p.root, clamp(speed, -Paper.TOP, Paper.TOP), to)
 }
 
 /** One step of a free leaf, from [at] to [at] + [dt] seconds after launch. */

@@ -46,8 +46,8 @@ class VectorsTest {
     "lagged" -> listOf(lagged(v[0], v[1], v[2], v[3], v[4]))
     "ease" -> ease(Ease(v[0], v[1]), v[2], v[3], v[4]).let { listOf(it.at, it.speed) }
     "flown" -> {
-      val f = launch(v[0], v[1], side(v[2]), v[3])
-      flown(f, f.time * v[4]).let { listOf(f.time, it.root, it.speed) }
+      val f = launch(v[0], v[1], side(v[2]))
+      flown(f, f.time * v[3]).let { listOf(f.time, it.root, it.speed) }
     }
     "gap" -> listOf(gap(Pose(v[0], v[1], v[2]), Pose(v[3], v[4], v[5])))
     "apart" -> apart(listOf(1, 4, 7).map { Pose(v[it], v[it + 1], v[it + 2]) }, v[0].toInt()).flatMap(::list)
@@ -65,7 +65,7 @@ class VectorsTest {
       val (p, eye) = Pose(v[0], v[1], v[2]) to eyeAt(v[5])
       release(p, grab(p, 0.0, v[3], v[4], eye, v[6]), v[3], v[3] + v[8], v[7], eye, v[6], glide).let { listOf(it.speed, it.to, it.time) }
     }
-    "fly" -> list(fly(Pose(v[0], v[1], v[2]), launch(v[0], v[3], side(v[4]), Paper.SETTLE), v[6], v[7], v[5]))
+    "fly" -> list(fly(Pose(v[0], v[1], v[2]), launch(v[0], v[3], side(v[4])), v[6], v[7], v[5]))
     "fingerSpeed" -> {
       val path = Track()
       for ((time, x) in v.drop(1).chunked(2)) path.add(time, x)
@@ -96,7 +96,7 @@ class VectorsTest {
           "move" -> x = v[0]
           "lift" -> leaves.letGo(x, v[0], glide)
           "drop" -> leaves.drop()
-          "turn" -> leaves.turn(v[0], v[1])
+          "turn" -> leaves.turn(v[0])
           else -> error("No such touch: $event")
         }
       }

@@ -801,7 +801,7 @@ class BookTest {
   @Test fun thePageInFrontTakesTheOneBehindItBack() {
     val leaves = Leaves(5, 5)
     repeat(2) {
-      leaves.turn(1.0, 0.36)
+      leaves.turn(1.0)
       repeat(6) { leaves.step(0.0, FRAME) }
     }
     var x = -0.1
@@ -1095,7 +1095,7 @@ class BookTest {
   @Test fun theFingerCatchesTheUpperPage() {
     val leaves = Leaves(5, 5)
     for (steps in listOf(4, 6)) {
-      leaves.turn(1.0, 0.36)
+      leaves.turn(1.0)
       repeat(steps) { leaves.step(0.0, FRAME) }
     }
     // The first page stands and hides the next one near the spine. Further out only the next one is there.
@@ -1110,17 +1110,18 @@ class BookTest {
       val at = point(cut(air[held.i].pose, held.grip.row), held.grip.s)
       assertEquals("the page left the finger", x, seen(at.x, at.z, eye.x), 0.05)
     }
-    val slow = Leaves(5, 5)
-    slow.turn(1.0, 3.0)
-    repeat(20) { slow.step(0.0, FRAME) }
-    slow.hold(slow.meant(1.0)!!, 0.9, 0.0, 1.5)
-    for (i in 0..35) slow.follow(0.9 - 0.04 * i)
-    for (i in 0..25) slow.follow(-0.5 + 0.04 * i)
-    assertEquals("the page ahead has landed, the one in the hand came back alone", listOf(6, 1), listOf(slow.end, slow.air.size))
+    val two = Leaves(5, 5)
+    two.turn(1.0)
+    repeat(3) { two.step(0.0, FRAME) }
+    two.hold(two.meant(1.0)!!, 0.9, 0.0, 1.5)
+    for (i in 0..14) two.follow(0.9 - 0.1 * i)
+    for (i in 0..11) two.follow(-0.5 + 0.1 * i)
+    // On its own it would need two frames more.
+    assertEquals("the page ahead has landed, the one in the hand came back alone", listOf(6, 1), listOf(two.end, two.air.size))
     val three = Leaves(5, 5)
     repeat(3) {
-      three.turn(1.0, 0.6)
-      repeat(8) { three.step(0.0, FRAME) }
+      three.turn(1.0)
+      repeat(4) { three.step(0.0, FRAME) }
     }
     three.hold(1, 0.35, 0.0, 1.5)
     repeat(60) { three.follow(0.35) }
