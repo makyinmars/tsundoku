@@ -22,6 +22,8 @@ pub struct Press {
     finger: f32 = 0.0
     x: f32 = 0.0
     y: f32 = 0.0
+    /// Another finger lay on the glass already.
+    later: bool = false
     live: bool = false
     inside: bool = false
     fired: bool = false
@@ -148,6 +150,8 @@ pub fn Runtime.step<S: std.Storable, Msg: std.Clone + std.Storable>(
             r.press.right = x + w
             r.press.bottom = y + h
             r.press.known = true
+            // Android tells the view under the first finger of every later one too, wherever that lands.
+            if !r.press.under(r.press.x, r.press.y) { r.touch_cancel() }
         } else if kind == EV_REPLY {
             let token = src.word(input)
             let ok = src.word(input) != 0
@@ -356,15 +360,16 @@ priv fn Runtime.touch_start<S: std.Storable, Msg: std.Clone + std.Storable>(mut 
     r.press = Press { id, finger: e.n[1], live: true, inside: true }
     r.press.x = e.n[2]
     r.press.y = e.n[3]
+    r.press.later = e.n[0] > 1.0
     r.out.word(OP_MEASURE)
     r.out.word(r.view.tree.nodes[i].slot)
     if r.view.tree.nodes[i].long_press != NONE { r.press.long = r.set_timer(LONG_PRESS) }
     if scrolls { r.press.show = r.set_timer(HOLD_DELAY) } else { r.hold(id) }
 }
 
-/// Whether the button is under a finger there. Where the finger came down it was, even if it lies elsewhere by now.
+/// Whether the button is under a finger there. Where the first finger came down it was, even if it lies elsewhere by now.
 priv fn Press.under(p: Press, x: f32, y: f32) -> bool {
-    p.left - SLOP <= x && x <= p.right + SLOP && p.top - SLOP <= y && y <= p.bottom + SLOP || std.f32.abs(x - p.x) <= SLOP && std.f32.abs(y - p.y) <= SLOP
+    p.left - SLOP <= x && x <= p.right + SLOP && p.top - SLOP <= y && y <= p.bottom + SLOP || !p.later && std.f32.abs(x - p.x) <= SLOP && std.f32.abs(y - p.y) <= SLOP
 }
 
 priv fn Runtime.touch_move<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, e: Native) {

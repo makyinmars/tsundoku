@@ -149,6 +149,28 @@ test "a tap counts on a button that moves away under it" {
     assert t.app.state.n == 1
 }
 
+test "a finger that lands elsewhere while another one rests presses nothing" {
+    let t = Test.open<Count, CountMsg>(Count {}, draw_page, on_count)
+    let add = "page/card/add"
+    finger(mut t, E_TOUCH_START, add, 0.0, 1.0, 10.0)
+    lies(mut t, 0.0)
+    // From here on Android tells the view under the first finger of every other one, wherever it lands, until none is left.
+    finger(mut t, E_TOUCH_START, add, 1.0, 2.0, 700.0)
+    finger(mut t, E_TOUCH_END, add, 0.0, 1.0, 10.0)
+    assert t.app.state.n == 1
+    t.wait(1000.0)
+    finger(mut t, E_TOUCH_START, add, 0.0, 2.0, 600.0)
+    lies(mut t, 0.0)
+    t.wait(100.0)
+    assert t.prop(add, "opacity") == ""
+    finger(mut t, E_TOUCH_END, add, 0.0, 1.0, 600.0)
+    // One that lands on the button presses it.
+    finger(mut t, E_TOUCH_START, add, 0.0, 2.0, 20.0)
+    lies(mut t, 0.0)
+    finger(mut t, E_TOUCH_END, add, 0.0, 1.0, 20.0)
+    assert t.app.state.n == 2
+}
+
 test "timers live while they are declared" {
     let t = Test.open<Count, CountMsg>(Count { ticking: true }, draw_count, on_count)
     t.wait(3500.0)
