@@ -36,10 +36,15 @@ class Pictures(private val arrived: () -> Unit) {
     private set
   private var sharpness = 1f
 
-  fun created() {
-    textures.clear() // the names of an old context mean nothing any more
+  /** The names of a context that has gone, or is about to go, mean nothing any more. In another context they are other pictures. */
+  fun forget() {
+    textures.clear()
     lent = 0
     show(null)
+  }
+
+  fun created() {
+    forget()
     blank = texture(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFF4F2EC.toInt()) })
     if (glGetString(GL_EXTENSIONS)?.contains("texture_filter_anisotropic") == true) {
       val most = FloatArray(1)

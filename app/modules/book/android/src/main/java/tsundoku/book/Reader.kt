@@ -85,6 +85,7 @@ class Reader(
   }
 
   fun quit() {
+    pictures.forget() // they go with their context, and this thread may be another view's by now
     away()
     pictures.quit()
   }
