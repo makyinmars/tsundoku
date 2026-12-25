@@ -10,25 +10,21 @@ pub enum Progress { New, Reading, Finished }
 pub fn Book.reached(b: Book) -> u32 { std.num.max(b.far, b.page) }
 
 /// A gallery, the imprint and the back cover follow the story: eight pages in many volumes, and none in others. So a book is finished when a
-/// twentieth of its pages is left, ten at most. One that only lies open at its start is still new.
+/// twentieth of its pages is left, ten at most.
 pub fn Book.progress(b: Book) -> Progress {
-    let far = b.reached()
-    let rest = std.num.clamp(b.pages / 20, 1, 10)
-    if far > 0 && far + 1 + rest >= b.pages { .Finished } else if far < 2 { .New } else { .Reading }
+    let read = b.pages_read()
+    if read == 0 { .New } else if read + std.num.min(b.pages / 20, 10) >= b.pages { .Finished } else { .Reading }
 }
 
-/// The pages read so far. This is no guess: the last ones count once they lay open. The view names the first page of an open pair.
+/// The pages read so far. A book that only lies open at its start has none, and the last ones count once they lay open: the view names the
+/// first page of an open pair.
 pub fn Book.pages_read(b: Book) -> u32 {
     let far = b.reached()
     if far > 0 && far + 2 >= b.pages { b.pages } else if far < 2 { 0 } else { far + 1 }
 }
 
 /// All pages read so far. This never falls.
-pub fn Library.pages_read(l: Library) -> u32 {
-    let sum = l.past
-    for b in l.books { sum += b.pages_read() }
-    sum
-}
+pub fn Library.pages_read(l: Library) -> u32 { l.books.fold(l.past) { sum, b => sum + b.pages_read() } }
 
 /// The reader has turned to this page of this book.
 pub fn Library.went(mut l: Library, at: u64, page: u32) {
