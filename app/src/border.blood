@@ -67,10 +67,11 @@ pub fn loaded(r: native.Reply) -> Msg {
     let disk = std.json.decode<Disk>(r.body) catch { e => return .Loaded(.Err("The library could not be read. $e")) }
     let shelf = Shelf { root: disk.root }
     if disk.library != "" { shelf.library = std.json.decode<Library>(disk.library) catch { e => return .Loaded(.Err("The library file is damaged. $e")) } }
-    // Android lent the files to the run that ended, so nobody can go on with them.
-    shelf.missing = shelf.library.waiting
+    let found = std.json.decode<Vec<Book>>(disk.found) ?? []
+    // Android lent the files to the run that ended, so nobody can go on with them. A book that it copied in and did not save was found.
+    shelf.missing = shelf.library.waiting - std.num.min(shelf.library.waiting, found.len().to_u32())
     if shelf.missing > 0 { shelf.refused.push("The app ended while it was adding books. Still missing: ${shelf.missing}. Please choose them again.") }
-    .Loaded(.Ok((move shelf, std.json.decode<Vec<Book>>(disk.found) ?? [])))
+    .Loaded(.Ok((move shelf, move found)))
 }
 
 pub fn picked(r: native.Reply) -> Msg {

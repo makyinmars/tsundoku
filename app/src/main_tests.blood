@@ -265,6 +265,15 @@ test "files that went missing are mentioned at every start, until the reader has
     }
 }
 
+test "a book that was still copied in as the app ended is not missing" {
+    for (waiting, missing) in [(3u32, "Still missing: 2."), (1, "")] {
+        let t = start()
+        t.reply("Library", 200, disk_with("{\"books\":[],\"waiting\":$waiting}", TWO))
+        assert t.has("page/shelf-0/0/covers/x2") && t.has("page/problem") == (missing != "")
+        if missing != "" { assert t.text("page/problem/all/text").contains(missing) }
+    }
+}
+
 test "a call that fails altogether says so and holds nothing up" {
     let t = shelved(0)
     t.tap("page/rail/more/add")
