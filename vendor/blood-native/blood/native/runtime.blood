@@ -248,7 +248,7 @@ priv fn Runtime.clear_timer<S: std.Storable, Msg: std.Clone + std.Storable>(mut 
 priv fn Runtime.timer<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, token: u32, on: fn(mut S, move Msg, mut Cmds<Msg>) -> ()) {
     if token == r.press.show {
         r.press.show = 0
-        r.hold(r.press.id)
+        if r.press.inside { r.hold(r.press.id) }
         return
     }
     if token == r.release {

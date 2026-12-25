@@ -95,6 +95,28 @@ test "a view that goes away under a finger does not hold up the next tap" {
     assert t.app.state.n == 1
 }
 
+priv fn draw_page(s: Count, mut v: View<CountMsg>) { v.scroll("page", Style {}) { v => draw_count(s, mut v) } }
+
+/// In a page that scrolls a press shows 70 ms later, because it may become a scroll.
+test "a button does not show a press that the finger has left by then" {
+    let t = Test.open<Count, CountMsg>(Count {}, draw_page, on_count)
+    let add = "page/card/add"
+    finger(mut t, E_TOUCH_START, add, 0.0, 1.0, 10.0)
+    let w = Wire {}
+    w.word(EV_RECT)
+    w.word(0)
+    for n in [0.0f32, 0.0, 100.0, 40.0] { w.num(n) }
+    t.feed(w)
+    finger(mut t, E_TOUCH_MOVE, add, 0.0, 1.0, 90.0)
+    t.wait(100.0)
+    assert t.prop(add, "opacity") == ""
+    // Another finger that moves there changes nothing. Its own one does.
+    finger(mut t, E_TOUCH_MOVE, add, 1.0, 2.0, 10.0)
+    assert t.prop(add, "opacity") == ""
+    finger(mut t, E_TOUCH_MOVE, add, 0.0, 1.0, 10.0)
+    assert t.prop(add, "opacity") == "0.5"
+}
+
 test "timers live while they are declared" {
     let t = Test.open<Count, CountMsg>(Count { ticking: true }, draw_count, on_count)
     t.wait(3500.0)
