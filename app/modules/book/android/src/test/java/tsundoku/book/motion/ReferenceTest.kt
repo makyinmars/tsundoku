@@ -13,6 +13,8 @@ private const val HIGH = 720
 /** The first book on the shelf in the video, and the shape of its cover. */
 private val SLOT = Slot(16.4, 171.3, 138.9, 206.6)
 private val TALL = SLOT.tall / SLOT.wide
+/** The video holds the closed book for 0.887 s, so what comes after the lift is this much sooner here. */
+private const val SOONER = 0.887 - Pace.HOLD
 
 /** Draws the book in a window as big as the one in the reference video, and compares where things are. */
 class ReferenceTest {
@@ -20,10 +22,9 @@ class ReferenceTest {
 
   private val rows = checkNotNull(javaClass.getResourceAsStream("/reference.tsv")).reader().readLines()
     .filter { !it.startsWith("#") }.map { it.split("\t") }
-    .map { Row(it[0], it[1].toDouble(), it.drop(2).map(String::toDouble)) }
+    .map { row -> Row(row[0], row[1].toDouble().let { if (it > Pace.HOLD) it - SOONER else it }, row.drop(2).map(String::toDouble)) }
 
   private val book = Book(DP, SLOP).also {
-    it.pace = Pace(hold = 0.887)
     it.room(WIDE, HIGH, TALL)
     it.open(SLOT, 24, 9)
   }

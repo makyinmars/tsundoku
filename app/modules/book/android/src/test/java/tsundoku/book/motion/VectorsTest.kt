@@ -10,8 +10,9 @@ import kotlin.math.abs
 
 /**
  * Every port of the motion has to give the answers in vectors.json, so that a page turns alike on Android and iOS.
- *   calls  [function, [numbers in], [numbers out]], or null where there is no answer
- *   plays  whole gestures: what the finger does, by frame, and the leaves every few frames
+ *   tuning  the numbers of the paper
+ *   calls   [function, [numbers in], [numbers out]], or null where there is no answer
+ *   plays   whole gestures: what the finger does, by frame, and the leaves every few frames
  * They come from this code. After a change that is meant, this puts the new ones into the file, and leaves those that are still right:
  *   (cd android && WRITE_VECTORS=1 ./gradlew :book:testDebugUnitTest --tests '*VectorsTest')
  */
@@ -20,16 +21,12 @@ class VectorsTest {
   private val write = System.getenv("WRITE_VECTORS") != null
   private val file = Json(path.readText()).read() as Map<*, *>
   private val close = file["close"] as Double
-  private val t = (file["tuning"] as Map<*, *>).let { v ->
-    fun of(name: String) = v[name] as Double
-    Paper(
-      lag = of("lag"), rest = of("rest"), twist = of("twist"), eye = of("eye"), gaze = of("gaze"), look = of("look"), lift = of("lift"),
-      hold = of("hold"), give = of("give"), glide = of("glide"), settle = of("settle"), top = of("top"),
-    )
-  }
+  private val tuning = file["tuning"] as Map<*, *>
+  /** How far ahead a release looks in these answers. In the app that depends on the screen. */
+  private val glide = tuning["glide"] as Double
 
   private fun list(p: Pose) = listOf(p.root, p.top, p.bottom)
-  private fun eyeAt(x: Double) = Eye(x, 0.0, t.eye)
+  private fun eyeAt(x: Double) = Eye(x, 0.0)
   private fun side(v: Double) = if (v > 0) PI else 0.0
   private fun numbers(of: Any?) = (of as List<*>).map { it as Double }
 
@@ -44,8 +41,8 @@ class VectorsTest {
     "point" -> point(Arc(v[0], v[1]), v[2]).let { listOf(it.x, it.z) }
     "cut" -> listOf(cut(Pose(v[0], v[1], v[2]), v[3]).edge)
     "under" -> under(Arc(v[0], v[1]), v[2], eyeAt(v[3]))?.let { listOf(it) }
-    "fingerBearing" -> listOf(fingerBearing(v[0], v[1], eyeAt(v[2]), t))
-    "seen" -> listOf(seen(v[0], v[1], v[2], t.eye), unseen(v[0], v[1], v[2], t.eye))
+    "fingerBearing" -> listOf(fingerBearing(v[0], v[1], eyeAt(v[2])))
+    "seen" -> listOf(seen(v[0], v[1], v[2]), unseen(v[0], v[1], v[2]))
     "lagged" -> listOf(lagged(v[0], v[1], v[2], v[3], v[4]))
     "ease" -> ease(Ease(v[0], v[1]), v[2], v[3], v[4]).let { listOf(it.at, it.speed) }
     "flown" -> {
@@ -56,19 +53,19 @@ class VectorsTest {
     "apart" -> apart(listOf(1, 4, 7).map { Pose(v[it], v[it + 1], v[it + 2]) }, v[0].toInt()).flatMap(::list)
     "hold" -> {
       val p = Pose(v[0], v[1], v[2])
-      val grip = grab(p, v[3], v[4], v[5], eyeAt(v[6]), v[7], t)
+      val grip = grab(p, v[3], v[4], v[5], eyeAt(v[6]), v[7])
       val x = v[4] + v[8]
-      val eye = eyeAt(v[6] + gaze(v[8], 0.0, t).x)
-      val next = hold(p, grip, x, eye, v[9], v[7], t)
-      val f = release(next.pose, next.grip, x, x, v[10], eye, v[7], t)
+      val eye = eyeAt(v[6] + gaze(v[8], 0.0).x)
+      val next = hold(p, grip, x, eye, v[9], v[7])
+      val f = release(next.pose, next.grip, x, x, v[10], eye, v[7], glide)
       listOf(grip.s, grip.slip, grip.off.at, grip.off.speed) + list(next.pose) +
         listOf(next.grip.off.at, next.grip.off.speed, f.speed, f.to, f.time)
     }
     "late" -> {
       val (p, eye) = Pose(v[0], v[1], v[2]) to eyeAt(v[5])
-      release(p, grab(p, 0.0, v[3], v[4], eye, v[6], t), v[3], v[3] + v[8], v[7], eye, v[6], t).let { listOf(it.speed, it.to, it.time) }
+      release(p, grab(p, 0.0, v[3], v[4], eye, v[6]), v[3], v[3] + v[8], v[7], eye, v[6], glide).let { listOf(it.speed, it.to, it.time) }
     }
-    "fly" -> list(fly(Pose(v[0], v[1], v[2]), launch(v[0], v[3], side(v[4]), t.settle), v[6], v[7], v[5], t))
+    "fly" -> list(fly(Pose(v[0], v[1], v[2]), launch(v[0], v[3], side(v[4]), Paper.SETTLE), v[6], v[7], v[5]))
     "fingerSpeed" -> {
       val path = Track()
       for ((time, x) in v.drop(1).chunked(2)) path.add(time, x)
@@ -81,7 +78,7 @@ class VectorsTest {
   private fun played(play: Map<*, *>): List<List<Double>> {
     fun of(name: String) = play[name] as Double
     val height = of("height")
-    val leaves = Leaves(of("start").toInt(), of("end").toInt(), t)
+    val leaves = Leaves(of("start").toInt(), of("end").toInt())
     val events = (play["events"] as List<*>).map { it as List<*> }.groupBy { (it[0] as Double).toInt() }
     var x = 0.0
     return List(of("frames").toInt()) { frame ->
@@ -97,7 +94,7 @@ class VectorsTest {
             leaves.meant(v[0])?.let { leaves.hold(it, x, v[2], height) }
           }
           "move" -> x = v[0]
-          "lift" -> leaves.letGo(x, v[0])
+          "lift" -> leaves.letGo(x, v[0], glide)
           "drop" -> leaves.drop()
           "turn" -> leaves.turn(v[0], v[1])
           else -> error("No such touch: $event")
@@ -109,6 +106,13 @@ class VectorsTest {
   }
 
   @Test fun everyFunctionAndEveryGestureGivesTheSharedAnswer() {
+    val paper = Paper.run {
+      mapOf(
+        "lag" to LAG, "rest" to REST, "twist" to TWIST, "eye" to EYE, "gaze" to GAZE, "look" to LOOK, "lift" to LIFT, "hold" to HOLD, "give" to GIVE,
+        "glide" to glide, "settle" to SETTLE, "top" to TOP,
+      )
+    }
+    assertTrue("$paper instead of $tuning", paper == tuning || write)
     val calls = (file["calls"] as List<*>).map { call ->
       val (name, inputs, want) = call as List<*>
       listOf(name, inputs, shared("$name$inputs", want?.let(::numbers), answer(name, numbers(inputs))))
@@ -121,7 +125,7 @@ class VectorsTest {
       }
       play + ("states" to states)
     }
-    if (write) path.writeText(text(file + mapOf("calls" to calls, "plays" to plays)))
+    if (write) path.writeText(text(file + mapOf("tuning" to paper, "calls" to calls, "plays" to plays)))
   }
 }
 

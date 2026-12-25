@@ -11,32 +11,30 @@ import kotlin.math.*
  */
 
 /** How paper behaves. The numbers that are a matter of taste. */
-data class Paper(
+object Paper {
   /** Seconds the free edge follows the root late. */
-  val lag: Double = 0.04,
+  const val LAG = 0.04
   /** Bend of a leaf held still at vertical. */
-  val rest: Double = 0.35,
-  /** How far the other corner trails when one is pulled. 0 is a straight bend. */
-  val twist: Double = 0.25,
+  const val REST = 0.35
+  /** How far the other corner trails when one is pulled. 0 is a straight bend. Together with [REST] it has to stay below 1. */
+  const val TWIST = 0.25
   /** How high the eye is above the page, in page widths. The lower, the more a raised page swells. */
-  val eye: Double = 6.0,
-  /** How far the eye goes along with the finger. 1 is straight above it. */
-  val gaze: Double = 1.75,
+  const val EYE = 6.0
+  /** How far the eye goes along with the finger. 1 is straight above it, and 1 + EYE / 8 feels the same from any height. */
+  const val GAZE = 1.75
   /** How fast the eye drifts to its place while leaves are in the air, per second. */
-  val look: Double = 20.0,
+  const val LOOK = 20.0
   /** Only while the eye is not there yet: the way over which a flat page peels off. */
-  val lift: Double = 0.12,
+  const val LIFT = 0.12
   /** Nothing nearer the spine than this can be the handle. */
-  val hold: Double = 0.2,
+  const val HOLD = 0.2
   /** How fast a caught leaf settles under the finger, per second. */
-  val give: Double = 70.0,
-  /** How far ahead a release looks, in seconds. [Book] sets it for its screen. */
-  val glide: Double = 0.3,
+  const val GIVE = 70.0
   /** Seconds the root takes for a whole turn after a tap or a release. */
-  val settle: Double = 0.36,
+  const val SETTLE = 0.36
   /** Nothing turns faster, in radians per second. */
-  val top: Double = 30.0,
-)
+  const val TOP = 30.0
+}
 
 /** One cut across the spine: the sheet's angle at the spine and at its free edge. */
 data class Arc(val root: Double, val edge: Double)
@@ -48,7 +46,7 @@ data class Ease(val at: Double = 0.0, val speed: Double = 0.0)
  * The eye looks straight down at the page and the screen is the page's plane. What lies flat stays put when the eye
  * moves, so the eye is free to go where it makes dragging exact.
  */
-data class Eye(val x: Double = 0.0, val y: Double = 0.0, val h: Double = 6.0)
+data class Eye(val x: Double = 0.0, val y: Double = 0.0)
 data class Spot(val x: Double, val z: Double)
 
 fun clamp(x: Double, lo: Double, hi: Double) = min(hi, max(lo, x))
@@ -92,22 +90,22 @@ fun reach(a: Arc, s: Double) = s * sinc((a.root - a.edge) * s / 2)
 // ---- the eye and the finger
 
 /** Where a point at [a] and height [z] is seen on screen, and where on the paper a point seen at [on] is. */
-fun seen(a: Double, z: Double, eye: Double, h: Double) = (a * h - eye * z) / (h - z)
-fun unseen(on: Double, z: Double, eye: Double, h: Double) = (on * (h - z) + eye * z) / h
+fun seen(a: Double, z: Double, eye: Double) = (a * Paper.EYE - eye * z) / (Paper.EYE - z)
+fun unseen(on: Double, z: Double, eye: Double) = (on * (Paper.EYE - z) + eye * z) / Paper.EYE
 /** Where the eye belongs while a finger holds the spot seen at ([x], [y]). */
-fun gaze(x: Double, y: Double, t: Paper) = Eye(t.gaze * x, y, t.eye)
+fun gaze(x: Double, y: Double) = Eye(Paper.GAZE * x, y)
 
 /**
  * The bearing at which a point [r] from the spine is seen at [x]. Exact, except when the finger is farther out than the
  * eye: a lifted page then first swings outward, the exact answer starts at 2d instead of 0, and that jump is spread over
  * the last part of the page's reach.
  */
-fun fingerBearing(x: Double, r: Double, eye: Eye, t: Paper): Double {
+fun fingerBearing(x: Double, r: Double, eye: Eye): Double {
   val side = if (x < 0) -1.0 else 1.0
   val far = abs(x)
   if (far >= r) return if (side > 0) 0.0 else PI
-  val d = atan2((x - eye.x) * side, eye.h)
-  val left = 1 - min(1.0, (r - far) / min(t.lift, r))
+  val d = atan2((x - eye.x) * side, Paper.EYE)
+  val left = 1 - min(1.0, (r - far) / min(Paper.LIFT, r))
   val up = d + acos(clamp(far / r * cos(d), -1.0, 1.0)) - 2 * max(0.0, d) * left * left
   return if (side > 0) up else PI - up
 }
@@ -115,7 +113,7 @@ fun fingerBearing(x: Double, r: Double, eye: Eye, t: Paper): Double {
 /** Which part of the sheet is under the finger: its distance from the spine, or null if the finger misses the sheet. */
 fun under(a: Arc, x: Double, eye: Eye): Double? {
   fun inside(s: Double) = s >= -1e-9 && s <= 1 + 1e-9
-  val d = atan2(x - eye.x, eye.h)
+  val d = atan2(x - eye.x, Paper.EYE)
   val k = a.root - a.edge
   val c = a.root - d
   if (abs(k) < 1e-6) {
@@ -136,11 +134,11 @@ fun under(a: Arc, x: Double, eye: Eye): Double? {
 // ---- how the free edge follows
 
 /** Where the free edge wants to be for a given root angle: behind it in the air, flat at both ends. */
-fun follow(root: Double, way: Double, t: Paper) = root - t.rest * way * sin(root)
+fun follow(root: Double, way: Double) = root - Paper.REST * way * sin(root)
 
 /** The extra angle at one row while the finger holds another: none at the held row, trailing towards the far corner. */
-private fun trailing(root: Double, row: Double, held: Double?, way: Double, t: Paper) =
-  if (held == null) 0.0 else way * t.twist * (2 * held - 1) * (row - held) * sin(root)
+private fun trailing(root: Double, row: Double, held: Double?, way: Double) =
+  if (held == null) 0.0 else way * Paper.TWIST * (2 * held - 1) * (row - held) * sin(root)
 
 /** Exact first-order lag over [dt] while the goal moves in a straight line. */
 fun lagged(now: Double, from: Double, to: Double, dt: Double, lag: Double): Double {
@@ -151,14 +149,14 @@ fun lagged(now: Double, from: Double, to: Double, dt: Double, lag: Double): Doub
 }
 
 /** The leaf after its root went to [root] in [dt]: both corners lag. [held] is the row in the finger's grip. */
-private fun trail(p: Pose, root: Double, held: Double?, dt: Double, way: Double, t: Paper): Pose {
-  fun goal(root: Double, row: Double) = follow(root, way, t) + trailing(root, row, held, way, t)
-  fun corner(now: Double, row: Double) = lagged(now, goal(p.root, row), goal(root, row), dt, t.lag)
+private fun trail(p: Pose, root: Double, held: Double?, dt: Double, way: Double): Pose {
+  fun goal(root: Double, row: Double) = follow(root, way) + trailing(root, row, held, way)
+  fun corner(now: Double, row: Double) = lagged(now, goal(p.root, row), goal(root, row), dt, Paper.LAG)
   return Pose(root, corner(p.top, 0.0), corner(p.bottom, 1.0))
 }
 
 /** How fast the free edge is closing in on the root. */
-private fun edgeSpeed(p: Pose, a: Arc, way: Double, t: Paper) = (follow(p.root, way, t) - a.edge) / t.lag
+private fun edgeSpeed(p: Pose, a: Arc, way: Double) = (follow(p.root, way) - a.edge) / Paper.LAG
 
 // ---- held by a finger
 
@@ -174,46 +172,46 @@ fun handleX(g: Grip, x: Double) =
   if (g.slip == 0.0) x else x + g.slip * (1 - smooth(min(1.0, abs(x - g.x0) / (1.5 * abs(g.slip)))))
 
 /** Take hold of a leaf. [speed] is how fast its root is turning now. */
-fun grab(p: Pose, speed: Double, x: Double, row: Double, eye: Eye, way: Double, t: Paper): Grip {
+fun grab(p: Pose, speed: Double, x: Double, row: Double, eye: Eye, way: Double): Grip {
   val a = cut(p, row)
-  val s = max(t.hold, under(a, x, eye) ?: 1.0)
+  val s = max(Paper.HOLD, under(a, x, eye) ?: 1.0)
   val at = point(a, s)
-  val slip = seen(at.x, at.z, eye.x, eye.h) - x
+  val slip = seen(at.x, at.z, eye.x) - x
   val off = Ease(
-    at = bearing(a, s) - fingerBearing(x + slip, reach(a, s), eye, t),
-    speed = speed * (1 - s / 2) + edgeSpeed(p, a, way, t) * s / 2,
+    at = bearing(a, s) - fingerBearing(x + slip, reach(a, s), eye),
+    speed = speed * (1 - s / 2) + edgeSpeed(p, a, way) * s / 2,
   )
   return Grip(s, row, x, if (abs(slip) < 1e-9) 0.0 else slip, off)
 }
 
 /** One step of a held leaf: the handle ends up under the finger, the free edge lags. */
-fun hold(p: Pose, g: Grip, x: Double, eye: Eye, dt: Double, way: Double, t: Paper): Step {
-  val off = ease(g.off, 0.0, t.give, dt)
+fun hold(p: Pose, g: Grip, x: Double, eye: Eye, dt: Double, way: Double): Step {
+  val off = ease(g.off, 0.0, Paper.GIVE, dt)
   val on = handleX(g, x)
   val h = g.s / 2
   val now = cut(p, g.row)
-  val e = exp(-dt / t.lag)
-  val q = if (dt > 0) t.lag / dt * (1 - e) else 1.0
-  val kept = follow(p.root, way, t) * (q - e) + now.edge * e
+  val e = exp(-dt / Paper.LAG)
+  val q = if (dt > 0) Paper.LAG / dt * (1 - e) else 1.0
+  val kept = follow(p.root, way) * (q - e) + now.edge * e
   val was = bearing(now, g.s)
-  val most = t.top * dt
+  val most = Paper.TOP * dt
   var root = now.root
   var edge = now.edge
   var free = now.edge
   // The bend shortens the handle's distance from the spine a little, so go round a few times.
   repeat(5) {
-    val aim = fingerBearing(on, g.s * sinc((root - edge) * h), eye, t) + off.at
+    val aim = fingerBearing(on, g.s * sinc((root - edge) * h), eye) + off.at
     val want = clamp(clamp(aim, was - most, was + most), 0.0, PI)
     repeat(3) {
-      val miss = root * (1 - h) + h * (follow(root, way, t) * (1 - q) + kept) - want
-      root -= miss / (1 - h + h * (1 - q) * (1 - t.rest * way * cos(root)))
+      val miss = root * (1 - h) + h * (follow(root, way) * (1 - q) + kept) - want
+      root -= miss / (1 - h + h * (1 - q) * (1 - Paper.REST * way * cos(root)))
     }
     root = clamp(root, 0.0, PI)
-    free = follow(root, way, t) * (1 - q) + kept
+    free = follow(root, way) * (1 - q) + kept
     // Once the root has met the page the finger moves the free edge instead, but near the spine it has little say.
     edge = clamp(free + ((want - root * (1 - h)) / h - free) * min(1.0, 4 * g.s * g.s), 0.0, PI)
   }
-  val next = trail(p, root, g.row, dt, way, t)
+  val next = trail(p, root, g.row, dt, way)
   val push = edge - free
   return Step(Pose(root, clamp(next.top + push, 0.0, PI), clamp(next.bottom + push, 0.0, PI)), g.copy(off = off))
 }
@@ -249,24 +247,25 @@ private fun turning(x: Double, vx: Double, of: (Double) -> Double) = (of(x + 1e-
 
 /**
  * Let go of a held leaf. The finger left at [x] with the speed [vx], in page widths per second. The leaf and the [eye] are
- * those of the last frame, when the finger was at [drawn]. The finger's place and speed say where the leaf goes, unless a swipe has [sent] it.
+ * those of the last frame, when the finger was at [drawn]. The leaf goes to the side where the finger would have it [glide] seconds later,
+ * unless a swipe has [sent] it.
  */
-fun release(p: Pose, g: Grip, drawn: Double, x: Double, vx: Double, eye: Eye, way: Double, t: Paper, sent: Double = 0.0): Flight {
+fun release(p: Pose, g: Grip, drawn: Double, x: Double, vx: Double, eye: Eye, way: Double, glide: Double, sent: Double = 0.0): Flight {
   // The finger alone decides where the page goes. A frame that came late has bent it otherwise, so take a flat one.
-  fun meant(x: Double) = handleX(g, x).let { fingerBearing(it, g.s, gaze(it, 0.0, t), t) }
-  val ahead = if (sent != 0.0) sent else meant(x) + turning(x, vx, ::meant) * t.glide - PI / 2
+  fun meant(x: Double) = handleX(g, x).let { fingerBearing(it, g.s, gaze(it, 0.0)) }
+  val ahead = if (sent != 0.0) sent else meant(x) + turning(x, vx, ::meant) * glide - PI / 2
   val to = if (ahead > 0) PI else 0.0
   // The page itself goes on at the speed it was seen to have. The eye rides along with the finger, so it is part of that.
   val a = cut(p, g.row)
   val on = handleX(g, drawn)
-  fun shown(x: Double) = handleX(g, x).let { fingerBearing(it, reach(a, g.s), eye.copy(x = eye.x + t.gaze * (it - on)), t) }
-  val speed = (turning(x, vx, ::shown) + g.off.speed - edgeSpeed(p, a, way, t) * g.s / 2) / (1 - g.s / 2)
-  return launch(p.root, clamp(speed, -t.top, t.top), to, t.settle)
+  fun shown(x: Double) = handleX(g, x).let { fingerBearing(it, reach(a, g.s), eye.copy(x = eye.x + Paper.GAZE * (it - on))) }
+  val speed = (turning(x, vx, ::shown) + g.off.speed - edgeSpeed(p, a, way) * g.s / 2) / (1 - g.s / 2)
+  return launch(p.root, clamp(speed, -Paper.TOP, Paper.TOP), to, Paper.SETTLE)
 }
 
 /** One step of a free leaf, from [at] to [at] + [dt] seconds after launch. */
-fun fly(p: Pose, f: Flight, at: Double, dt: Double, way: Double, t: Paper) =
-  trail(p, flown(f, at + dt).root, null, dt, way, t)
+fun fly(p: Pose, f: Flight, at: Double, dt: Double, way: Double) =
+  trail(p, flown(f, at + dt).root, null, dt, way)
 
 /** Flat enough to become part of the stack. */
 fun landed(p: Pose, f: Flight, at: Double) = at >= f.time && max(abs(p.top - f.to), abs(p.bottom - f.to)) < 0.004

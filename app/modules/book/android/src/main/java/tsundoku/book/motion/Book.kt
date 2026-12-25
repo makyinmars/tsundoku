@@ -43,14 +43,6 @@ class Book(
     var keeps = false
   }
 
-  var paper = Paper()
-    set(value) {
-      field = value
-      leaves.t = here
-    }
-  /** The paper on this screen. A flick is a movement of the hand, so what counts is its speed in dp, not in page widths. */
-  private val here get() = paper.copy(glide = pageWide / dp / FLICK)
-  var pace = Pace()
   /** -1 for a book that reads from left to right. */
   var mirror = 1.0
   /** A page is printed on the inside of the cover, so the paper there has to be as big as a page. */
@@ -77,7 +69,7 @@ class Book(
   private var from = stance
   private var coverFrom = 0.0
   private var cover = 0.0
-  private var leaves = Leaves(0, 0, paper)
+  private var leaves = Leaves(0, 0)
   private var finger: Finger? = null
 
   /** What lies on the right and what is in the air, nearest the right first. */
@@ -105,7 +97,6 @@ class Book(
     // Whole pixels above and below as well, so that a page at rest is drawn one to one.
     pageTall = height - 2 * ((height - pageWide * tall) / 2).roundToInt()
     this.tall = pageTall.toDouble() / pageWide
-    leaves.t = here
   }
 
   // ---------- opening and closing ----------
@@ -116,7 +107,7 @@ class Book(
     this.slot = { slot }
     stage = Stage.Opening
     clock = 0.0
-    due = pace.hold
+    due = Pace.HOLD
     riffle()
     stance = shelf
   }
@@ -162,14 +153,14 @@ class Book(
     first = place - min(riffled, place)
   }
 
-  private val home get() = stage == Stage.Closing && pace.left(clock) < UNSEEN
+  private val home get() = stage == Stage.Closing && Pace.left(clock) < UNSEEN
 
   private val shelf get() = onShelf(slot(), wide, high, mirror)
 
   /** The eye stays over the finger while a page is held. */
   private val reading get() = Stance(
     size = pageWide.toDouble(),
-    near = high / pageWide / leaves.eye.h,
+    near = high / pageWide / Paper.EYE,
     eyeX = -mirror * pageWide * leaves.eye.x,
     eyeY = pageWide * leaves.eye.y,
     dim = DIM,
@@ -179,11 +170,11 @@ class Book(
   /** The cover and the leaves of the opening, for the moment the clock shows. */
   private fun riffle() {
     val t = clock - due
-    cover = pace.cover(t)
+    cover = Pace.cover(t)
     turned = first
     air = buildList {
       for (k in 0 until goal - first) {
-        val p = (t - pace.start(k)) / pace.leaf
+        val p = (t - Pace.start(k)) / Pace.LEAF
         if (p >= 1) turned++ else if (p > 0) add(riffled(p))
       }
     }
@@ -195,8 +186,8 @@ class Book(
     clock += dt
     if (shut && !ready) due = max(due, clock)
     riffle()
-    stance = pace.stance(clock, clock - due, shelf, pageWide.toDouble(), high, tall, mirror)
-    if (clock - due >= pace.landed) landed()
+    stance = Pace.stance(clock, clock - due, shelf, pageWide.toDouble(), high, tall, mirror)
+    if (clock - due >= Pace.landed) landed()
   }
 
   private fun landed() {
@@ -214,11 +205,11 @@ class Book(
   }
 
   /** The last leaf lies on the back cover and stays. */
-  private fun lying(place: Int) = Leaves(max(0, total - place - 1), place, here)
+  private fun lying(place: Int) = Leaves(max(0, total - place - 1), place)
 
   private fun advanceClosing(dt: Double) {
     clock += dt
-    val left = if (home) 0.0 else pace.left(clock)
+    val left = if (home) 0.0 else Pace.left(clock)
     stance = mix(shelf, from, left)
     cover = coverFrom * left
     air = air.map { Pose(min(it.root, cover), min(it.top, cover), min(it.bottom, cover)) }
@@ -309,9 +300,11 @@ class Book(
       // A quick stroke down the page means nothing to the page it began to lift. One it caught in the air is let go where it is.
       if (brief && !across && f.way != 0.0) return leaves.drop()
       val speed = if (lost) 0.0 else mirror * f.path.speed(time)
+      // A flick is a movement of the hand, so what counts is its speed in dp, not in page widths.
+      val glide = pageWide / dp / FLICK
       // A swipe turns its page, however gentle it was, unless the finger was on its way back to where it began.
-      val swipe = brief && across && (dx + speed * leaves.t.glide) * f.way > 0
-      leaves.letGo(leafX(f.path.last), -speed / pageWide, if (swipe) f.way else 0.0)
+      val swipe = brief && across && (dx + speed * glide) * f.way > 0
+      leaves.letGo(leafX(f.path.last), -speed / pageWide, glide, if (swipe) f.way else 0.0)
       return
     }
     // A page the tap touched carries on as it was, and one that had only just begun to lift lies down again.
@@ -324,7 +317,7 @@ class Book(
   }
 
   private fun turn(way: Int) {
-    if (!calm) return leaves.turn(way.toDouble(), paper.settle)
+    if (!calm) return leaves.turn(way.toDouble(), Paper.SETTLE)
     leaves = lying((leaves.end + way).coerceIn(0, leaves.end + leaves.start))
     look()
   }

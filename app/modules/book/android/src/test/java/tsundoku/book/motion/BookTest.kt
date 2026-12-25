@@ -243,7 +243,6 @@ class BookTest {
       val leaves = random.nextInt(0, 12)
       val start = random.nextInt(0, maxOf(1, leaves))
       val desk = Desk(leaves, start, if (random.nextBoolean()) 1.0 else -1.0)
-      desk.book.paper = Paper(lag = random.nextDouble(0.02, 0.09), rest = random.nextDouble(0.0, 0.6), twist = random.nextDouble(0.0, 0.39))
       var down = false
       var x = 0.0
       repeat(random.nextInt(5, 150)) {
@@ -369,7 +368,7 @@ class BookTest {
   /** The point that was grabbed stays under the finger, wherever it was grabbed and however the page is pulled. */
   @Test fun thePageStaysUnderTheFinger() {
     for (start in listOf(0.35, 0.6, 0.93)) for (y in listOf(-0.7, 0.0, 0.5)) {
-      val leaves = Leaves(5, 5, Paper())
+      val leaves = Leaves(5, 5)
       leaves.hold(leaves.meant(1.0)!!, start, y, 1.5)
       var x = start
       var worst = 0.0
@@ -378,7 +377,7 @@ class BookTest {
         leaves.step(x, FRAME)
         val held = leaves.held!!
         val at = point(cut(leaves.air[0].pose, held.grip.row), held.grip.s)
-        worst = maxOf(worst, abs(seen(at.x, at.z, leaves.eye.x, leaves.eye.h) - x))
+        worst = maxOf(worst, abs(seen(at.x, at.z, leaves.eye.x) - x))
       }
       assertTrue("grabbed at $start, $y: off by up to $worst page widths", worst < 0.015)
     }
@@ -386,9 +385,8 @@ class BookTest {
 
   /** In every frame of the riffle the leaves lie in order, and none comes through another. */
   @Test fun theRiffleKeepsItsOrder() {
-    val pace = Pace()
     for (step in 0..600) {
-      val poses = (0 until Pace.LEAVES).map { (step / 1000.0 - pace.start(it)) / pace.leaf }.filter { it > 0 && it < 1 }.map(::riffled)
+      val poses = (0 until Pace.LEAVES).map { (step / 1000.0 - Pace.start(it)) / Pace.LEAF }.filter { it > 0 && it < 1 }.map(::riffled)
       for ((ahead, behind) in poses.zipWithNext()) assertTrue("they cross by ${-gap(ahead, behind)} after $step ms", gap(ahead, behind) > -1e-9)
     }
   }
@@ -801,7 +799,7 @@ class BookTest {
 
   /** Two pages in the air, and the finger takes back the one in front. The one behind it can't pass through it, so it goes back too. */
   @Test fun thePageInFrontTakesTheOneBehindItBack() {
-    val leaves = Leaves(5, 5, Paper())
+    val leaves = Leaves(5, 5)
     repeat(2) {
       leaves.turn(1.0, 0.36)
       repeat(6) { leaves.step(0.0, FRAME) }
@@ -812,7 +810,7 @@ class BookTest {
       x += 0.05
       leaves.step(x, FRAME)
     }
-    leaves.letGo(x, 0.0)
+    leaves.letGo(x, 0.0, 0.3)
     repeat(60) { leaves.step(0.0, FRAME) }
     assertEquals(listOf(5, 0, 5), listOf(leaves.start, leaves.air.size, leaves.end))
   }
@@ -994,7 +992,7 @@ class BookTest {
     for (there in listOf(0.0, 0.3, 0.49, 0.7, 2.0)) {
       val desk = Desk(place = 9, open = false)
       do desk.frame(ready = desk.now >= 100 + there) while (desk.picture.sheet(desk.picture.sheets - 1).pose[0] == 0f)
-      assertEquals("the pages come after $there s", maxOf(there, Pace().hold), desk.now - 100, 0.05)
+      assertEquals("the pages come after $there s", maxOf(there, Pace.HOLD), desk.now - 100, 0.05)
     }
   }
 
@@ -1095,7 +1093,7 @@ class BookTest {
 
   /** Where two pages lie over each other, the finger gets the one that it sees. */
   @Test fun theFingerCatchesTheUpperPage() {
-    val leaves = Leaves(5, 5, Paper())
+    val leaves = Leaves(5, 5)
     for (steps in listOf(4, 6)) {
       leaves.turn(1.0, 0.36)
       repeat(steps) { leaves.step(0.0, FRAME) }
@@ -1110,16 +1108,16 @@ class BookTest {
       step(x, FRAME)
       val held = held!!
       val at = point(cut(air[held.i].pose, held.grip.row), held.grip.s)
-      assertEquals("the page left the finger", x, seen(at.x, at.z, eye.x, eye.h), 0.05)
+      assertEquals("the page left the finger", x, seen(at.x, at.z, eye.x), 0.05)
     }
-    val slow = Leaves(5, 5, Paper())
+    val slow = Leaves(5, 5)
     slow.turn(1.0, 3.0)
     repeat(20) { slow.step(0.0, FRAME) }
     slow.hold(slow.meant(1.0)!!, 0.9, 0.0, 1.5)
     for (i in 0..35) slow.follow(0.9 - 0.04 * i)
     for (i in 0..25) slow.follow(-0.5 + 0.04 * i)
     assertEquals("the page ahead has landed, the one in the hand came back alone", listOf(6, 1), listOf(slow.end, slow.air.size))
-    val three = Leaves(5, 5, Paper())
+    val three = Leaves(5, 5)
     repeat(3) {
       three.turn(1.0, 0.6)
       repeat(8) { three.step(0.0, FRAME) }

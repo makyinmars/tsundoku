@@ -19,12 +19,12 @@ private data class Hit(val s: Double, val row: Double, val paper: Double, val z:
  *   order    leaves never pass each other: the one last touched wins, the others are swung out of its way
  *   targets  read from the end side they are always PI, PI, ... 0, 0: a leaf cannot come down through another
  */
-class Leaves(var start: Int, var end: Int, var t: Paper) {
+class Leaves(var start: Int, var end: Int) {
   var air = listOf<Leaf>()
     private set
   var held: Held? = null
     private set
-  var eye = Eye(h = t.eye)
+  var eye = Eye()
     private set
   /** The last step changed nothing that anyone could see. */
   var still = false
@@ -73,9 +73,9 @@ class Leaves(var start: Int, var end: Int, var t: Paper) {
     val hit = meet(leaf, x, y, height) ?: Hit(1.0, rowOf(y, height), y, 0.0)
     // With everything flat nobody can see the eye move, so it goes straight to its place.
     val flat = air.size == 1 && leaf.speed == 0.0 && sin(leaf.pose.root) < 1e-6
-    if (flat) eye = gaze(max(t.hold, hit.s) * leaf.way, hit.paper, t)
-    val grip = grab(leaf.pose, leaf.speed, x, hit.row, eye, leaf.way, t)
-    val goal = gaze(handleX(grip, x), hit.paper, t)
+    if (flat) eye = gaze(max(Paper.HOLD, hit.s) * leaf.way, hit.paper)
+    val grip = grab(leaf.pose, leaf.speed, x, hit.row, eye, leaf.way)
+    val goal = gaze(handleX(grip, x), hit.paper)
     lead = i
     held = Held(i, grip, x, hit.paper)
     driftX = driftX.copy(at = eye.x - goal.x)
@@ -83,20 +83,20 @@ class Leaves(var start: Int, var end: Int, var t: Paper) {
   }
 
   /**
-   * Let go at [x], which may be further than the last frame had it. [vx] is the finger's speed across the screen. A swipe has [sent] the
-   * leaf onwards (1) or back (-1).
+   * Let go at [x], which may be further than the last frame had it. [vx] is the finger's speed across the screen, and [glide] how far ahead
+   * it counts, in seconds. A swipe has [sent] the leaf onwards (1) or back (-1).
    */
-  fun letGo(x: Double, vx: Double, sent: Double = 0.0) {
+  fun letGo(x: Double, vx: Double, glide: Double, sent: Double = 0.0) {
     val h = held ?: return
     val leaf = air[h.i]
-    freed(h, release(leaf.pose, h.grip, h.x, x, vx, eye, leaf.way, t, sent), vx)
+    freed(h, release(leaf.pose, h.grip, h.x, x, vx, eye, leaf.way, glide, sent), vx)
   }
 
   /** The finger lifted without having moved, or the system took the touch away: the leaf goes on to where it was going. */
   fun drop() {
     val h = held ?: return
     val leaf = air[h.i]
-    freed(h, launch(leaf.pose.root, 0.0, leaf.flight.to, t.settle), 0.0)
+    freed(h, launch(leaf.pose.root, 0.0, leaf.flight.to, Paper.SETTLE), 0.0)
   }
 
   /** A tap, or one page of a riffle. [whole] is the time for a full turn. */
@@ -115,22 +115,22 @@ class Leaves(var start: Int, var end: Int, var t: Paper) {
     val moved = air.mapIndexed { i, leaf ->
       val h = held
       if (h?.i == i) {
-        val next = hold(leaf.pose, h.grip, x, eye, dt, leaf.way, t)
+        val next = hold(leaf.pose, h.grip, x, eye, dt, leaf.way)
         held = h.copy(grip = next.grip)
         next.pose
       } else {
-        fly(leaf.pose, leaf.flight, leaf.at, dt, leaf.way, t)
+        fly(leaf.pose, leaf.flight, leaf.at, dt, leaf.way)
       }
     }
     val poses = apart(moved, lead)
     air = air.mapIndexed { i, leaf ->
       val pose = poses[i]
-      val speed = clamp((pose.root - leaf.pose.root) / dt, -t.top, t.top)
+      val speed = clamp((pose.root - leaf.pose.root) / dt, -Paper.TOP, Paper.TOP)
       when {
         held?.i == i -> leaf.copy(pose = pose, speed = speed)
         // A leaf that was pushed goes on from where it was pushed to, at the speed it was given.
         differs(pose, moved[i], 1e-9) ->
-          leaf.copy(pose = pose, speed = speed, flight = launch(pose.root, speed, leaf.flight.to, t.settle), at = 0.0)
+          leaf.copy(pose = pose, speed = speed, flight = launch(pose.root, speed, leaf.flight.to, Paper.SETTLE), at = 0.0)
         else -> leaf.copy(pose = pose, speed = flown(leaf.flight, leaf.at + dt).speed, at = leaf.at + dt)
       }
     }
@@ -157,23 +157,23 @@ class Leaves(var start: Int, var end: Int, var t: Paper) {
       val arc = cut(leaf.pose, row)
       val s = under(arc, x, eye) ?: return null
       val z = point(arc, s).z
-      paper = unseen(y, z, eye.y, eye.h)
+      paper = unseen(y, z, eye.y)
       hit = Hit(s, row, paper, z)
     }
     return hit
   }
 
   private fun freed(h: Held, flight: Flight, vx: Double) {
-    val goal = gaze(handleX(h.grip, h.x), h.y, t)
+    val goal = gaze(handleX(h.grip, h.x), h.y)
     air = air.mapIndexed { j, leaf ->
       val inTheWay = if (flight.to == PI) j < h.i else j > h.i
       when {
         j == h.i -> leaf.copy(flight = flight, at = 0.0, speed = flight.speed)
-        inTheWay && leaf.flight.to != flight.to -> send(leaf, flight.to, t.settle) // it has to go the same way
+        inTheWay && leaf.flight.to != flight.to -> send(leaf, flight.to, Paper.SETTLE) // it has to go the same way
         else -> leaf
       }
     }
-    driftX = Ease(goal.x + driftX.at, t.gaze * vx + driftX.speed)
+    driftX = Ease(goal.x + driftX.at, Paper.GAZE * vx + driftX.speed)
     driftY = driftY.copy(at = goal.y + driftY.at)
     held = null
   }
@@ -183,11 +183,11 @@ class Leaves(var start: Int, var end: Int, var t: Paper) {
       driftX = Ease()
       driftY = Ease()
     } else {
-      driftX = ease(driftX, 0.0, t.look, dt)
-      driftY = ease(driftY, 0.0, t.look, dt)
+      driftX = ease(driftX, 0.0, Paper.LOOK, dt)
+      driftY = ease(driftY, 0.0, Paper.LOOK, dt)
     }
-    val goal = held?.let { gaze(handleX(it.grip, it.x), it.y, t) } ?: Eye()
-    eye = Eye(goal.x + driftX.at, goal.y + driftY.at, t.eye)
+    val goal = held?.let { gaze(handleX(it.grip, it.x), it.y) } ?: Eye()
+    eye = Eye(goal.x + driftX.at, goal.y + driftY.at)
   }
 
   private fun differs(a: Pose, b: Pose, by: Double) = abs(a.root - b.root) + abs(a.top - b.top) + abs(a.bottom - b.bottom) > by

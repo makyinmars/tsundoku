@@ -14,36 +14,33 @@ data class Slot(val x: Double, val y: Double, val wide: Double, val tall: Double
  * The opening, in seconds, as pure functions of time. The numbers were measured from the reference video frame by frame and
  * redraw it to within a few pixels. Only the pause before the cover opens is gone: it felt better without.
  */
-data class Pace(
-  /** The cover flies to the middle. It has leaned back after [lean], and the shelf is dark after [dusk]. */
-  val lift: Double = 0.46,
-  val lean: Double = 0.245,
-  val dusk: Double = 0.33,
+object Pace {
+  /** The cover flies to the middle. It has leaned back after [LEAN], and the shelf is dark after [DUSK]. */
+  const val LIFT = 0.46
+  const val LEAN = 0.245
+  const val DUSK = 0.33
   /** From the tap to the moment the cover starts to open, unless the pages are still missing then. 0.887 in the video. */
-  val hold: Double = 0.5,
+  const val HOLD = 0.5
   /** The cover swings over. The book moves aside and down with it, so the spine ends in the middle. */
-  val swing: Double = 0.397,
-  /** The first leaf follows this long after the cover, and every leaf takes [leaf]. */
-  val riffle: Double = 0.265,
-  val leaf: Double = 0.25,
+  const val SWING = 0.397
+  /** Leaves in the riffle, if the book has that many before the page it opens at. */
+  const val LEAVES = 5
+  /** The first leaf follows this long after the cover, and every leaf takes [LEAF]. */
+  const val RIFFLE = 0.265
+  const val LEAF = 0.25
   /** The camera comes round to straight above, this long after the cover. */
-  val level: Double = 0.372,
-  val levelling: Double = 0.341,
+  const val LEVEL = 0.372
+  const val LEVELLING = 0.341
   /** The spread grows to fill the screen, this long after the cover. */
-  val zoom: Double = 0.376,
-  val zooming: Double = 0.413,
+  const val ZOOM = 0.376
+  const val ZOOMING = 0.413
   /** How hard the closing book is pulled into its slot, in radians per second. */
-  val pull: Double = 18.76,
-) {
+  const val PULL = 18.76
+
   /** The leaves follow each other a little slower every time. */
-  fun start(leaf: Int) = riffle + 0.042 * leaf + 0.002 * leaf * leaf
+  fun start(leaf: Int) = RIFFLE + 0.042 * leaf + 0.002 * leaf * leaf
 
-  val landed get() = maxOf(zoom + zooming, level + levelling)
-
-  companion object {
-    /** Leaves in the riffle, if the book has that many before the page it opens at. */
-    const val LEAVES = 5
-  }
+  val landed = maxOf(ZOOM + ZOOMING, LEVEL + LEVELLING)
 }
 
 /** How the book is held in front of the reader. */
@@ -121,12 +118,12 @@ fun onShelf(slot: Slot, wide: Double, high: Double, mirror: Double) = Stance(
  * as high as it is wide, and [page] pixels wide while reading.
  */
 fun Pace.stance(t: Double, s: Double, shelf: Stance, page: Double, high: Double, tall: Double, mirror: Double): Stance {
-  val up = glide(t / lift)
-  val lean = glide(t / lean)
-  val dusk = 1 - (1 - (t / dusk).coerceIn(0.0, 1.0)).pow(2)
-  val aside = glide(s / swing)
-  val level = 1 - swell((s - level) / levelling)
-  val near = bezier((s - zoom) / zooming, 0.27, 0.0, 0.56, 1.0)
+  val up = glide(t / LIFT)
+  val lean = glide(t / LEAN)
+  val dusk = 1 - (1 - (t / DUSK).coerceIn(0.0, 1.0)).pow(2)
+  val aside = glide(s / SWING)
+  val level = 1 - swell((s - LEVEL) / LEVELLING)
+  val near = bezier((s - ZOOM) / ZOOMING, 0.27, 0.0, 0.56, 1.0)
   // The middle of the front cover flies in a straight line. It is nearer to the eye than the spine on the table, so it looks bigger.
   val x = mix(shelf.x - mirror * shelf.size * BOARD / 2, -mirror * HELD_LEFT * high, up)
   val y = mix(shelf.y, HELD_HIGH * high, up)
@@ -147,7 +144,7 @@ fun Pace.stance(t: Double, s: Double, shelf: Stance, page: Double, high: Double,
 }
 
 /** How far the cover has swung, [s] seconds after it began. */
-fun Pace.cover(s: Double) = PI * glide(s / swing)
+fun Pace.cover(s: Double) = PI * glide(s / SWING)
 
 /** A leaf of the riffle at [p] of its way over. The spine leads and the free edge trails. */
 fun riffled(p: Double): Pose {
@@ -158,7 +155,7 @@ fun riffled(p: Double): Pose {
 }
 
 /** The part of the way home that is left [t] seconds after the reader closed the book: a spring that never overshoots. */
-fun Pace.left(t: Double) = (1 + pull * t) * exp(-pull * t)
+fun Pace.left(t: Double) = (1 + PULL * t) * exp(-PULL * t)
 
 private fun glide(p: Double) = bezier(p, 0.30, 0.27, 0.44, 1.0)
 
