@@ -10,7 +10,7 @@ A manga reader for one person, made for a [Daylight DC1](https://daylightcompute
 | | |
 | --- | --- |
 | Android | Reading works on a real DC1 (Android 13, 90 Hz). Search, filters and pages read have only been tried on an emulator so far |
-| iPad | Everything has been tried on a simulator (iPad Air, iPadOS 18.5 and 27), and nothing on a real iPad so far |
+| iPad | Works on a simulator (iPad Air, iPadOS 18.5 and 27). It has never run on a real iPad |
 
 ## Build it
 
