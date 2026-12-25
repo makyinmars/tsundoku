@@ -6,7 +6,7 @@ namespace app
 // ---------- the book view ----------
 //
 // Blood says which book lies open and how its reader has it. The view says where the reader is. Neither says that a book opens, closes or
-// fails: the view gets from any value to any other by itself. Its half is modules/book/android/src/main/java/tsundoku/book/Desk.kt.
+// fails: the view gets from any value to any other by itself. Its half is Desk.kt or Desk.swift in modules/book.
 
 /// The book that lies open. With none the text is `{}`.
 @derive(std.Json)

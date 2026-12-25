@@ -120,6 +120,7 @@ final class Book {
   }
 
   /// Folds the book, from however it is, into its `slot`. That is asked for again and again, because the shelf may scroll meanwhile.
+  /// The book keeps `slot`, so a view that owns the book has to pass one with `[weak self]`.
   func close(_ slot: @escaping () -> Slot) {
     if !out { // nobody has seen it leave
       putAway()
@@ -285,7 +286,7 @@ final class Book {
       // A quick stroke down the page means nothing to the page it began to lift. One it caught in the air is let go where it is.
       if brief && !across && f.way != 0 { return leaves.drop() }
       let speed = lost ? 0 : mirror * f.path.speed(time)
-      // A flick is a movement of the hand, so what counts is its speed in dp, not in page widths.
+      // A flick is a movement of the hand, so what counts is its speed in points, not in page widths.
       let glide = Double(pageWide) / dp / FLICK
       // A swipe turns its page, however gentle it was, unless the finger was on its way back to where it began.
       let swipe = brief && across && (dx + speed * glide) * f.way > 0
@@ -466,13 +467,13 @@ final class Book {
 private let DEEP = 1.3
 /// A tap or a swipe is shorter than this, in seconds.
 private let BRIEF = 0.4
-/// A thumb may roll this far and still tap, in dp. Android's own 8 dp are less than two millimetres on a big screen.
+/// A thumb may roll this far and still tap, in points.
 private let ROLL = 24.0
 /// Pages follow the finger this long before the frame, because a newer sample may not have come yet.
 private let AIM = 0.005
 /// A finger may go this many slops the wrong way before it means it.
 private let SLIP = 2.0
-/// A page let go at this speed, in dp per second, goes on for one page width.
+/// A page let go at this speed, in points per second, goes on for one page width.
 private let FLICK = 900.0
 /// Taps further than this from the spine turn a page.
 private let TURN_ZONE = 0.45

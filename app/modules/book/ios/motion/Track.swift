@@ -9,7 +9,7 @@ final class Track {
   var last: Double { places[(count - 1) % SIZE] }
 
   func add(_ time: Double, _ x: Double) {
-    // Two samples in one millisecond: keep the later one.
+    // Two samples at the same moment: keep the later one.
     if count == 0 || time > newest {
       times[count % SIZE] = time
       count += 1

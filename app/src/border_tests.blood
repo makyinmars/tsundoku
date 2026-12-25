@@ -2,7 +2,7 @@ namespace app
 
 // The texts between Blood and native code, letter for letter.
 
-/// The ones of the book view, which DeskTest.kt reads too.
+/// The ones of the book view, which DeskTest.kt and DeskTest.swift read too.
 priv fn texts() -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     std.sys.Fs.read_text("modules/book/shared/border.txt")?.split("\n").filter { line => !line.starts_with("#") }
 }
