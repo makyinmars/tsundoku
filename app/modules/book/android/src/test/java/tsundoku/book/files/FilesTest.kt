@@ -208,7 +208,7 @@ class FilesTest {
     val both = CountDownLatch(2)
     val got = LinkedBlockingQueue<Int>()
     PageLoader(2, { both.countDown(); both.await() }, { page, _ -> got += page }).use { loader ->
-      loader.want(listOf(1, 2, 3, 4, 5))
+      loader.want(listOf(1, 1, 2, 3, 3, 4, 5)) // both halves of a wide page ask for it
       assertEquals(listOf(1, 2, 3, 4, 5), List(5) { got.take() }.sorted())
       Thread.sleep(50)
       assertEquals(null, got.poll())

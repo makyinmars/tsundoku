@@ -28,7 +28,6 @@ class Pictures(private val arrived: () -> Unit) {
 
   /** The pages that have come. Both halves of a wide page are in one picture. */
   private val textures = HashMap<Int, Int>()
-  private var wanted = emptySet<Int>()
   /** Goes up with every new book, page size and GL context. Pictures still on their way are the wrong ones then. */
   private var round = 0
   private var blank = 0
@@ -71,8 +70,7 @@ class Pictures(private val arrived: () -> Unit) {
 
   /** The pages needed now, most urgent first. The rest is let go. */
   fun want(pages: List<Int>) {
-    wanted = pages.toSet()
-    textures.entries.removeAll { (page, texture) -> (page !in wanted).also { if (it) delete(texture) } }
+    textures.entries.removeAll { (page, texture) -> (page !in pages).also { if (it) delete(texture) } }
     loader?.want(pages)
   }
 
@@ -84,7 +82,7 @@ class Pictures(private val arrived: () -> Unit) {
     while (glClientWaitSync(done, GL_SYNC_FLUSH_COMMANDS_BIT, 1_000_000_000) == GL_TIMEOUT_EXPIRED) Log.w("tsundoku", "page $page: the GPU takes its time")
     glDeleteSync(done)
     ui.post {
-      if (made == round && page in wanted) {
+      if (made == round) { // one that nobody wants any more goes again before the next frame
         textures.put(page, texture)?.let(::delete)
         arrived()
       } else gpu.post { if (home === shared) delete(texture) } // this thread's context may be a newer one by now, which counts from 1 again

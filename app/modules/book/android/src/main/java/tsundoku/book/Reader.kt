@@ -172,7 +172,7 @@ class Reader(
     }
   }
 
-  private fun numbers(faces: List<Face>) = faces.map(layout::page).filter { it != BLANK }.distinct()
+  private fun numbers(faces: List<Face>) = faces.map(layout::page).filter { it != BLANK }
 
   private fun texture(face: Face) = if (borrowed(face)) pictures.lent else pictures.texture(layout.page(face))
 
