@@ -86,6 +86,17 @@ final class LibraryTest {
     #expect(library.open(first.id).page(1, leafWidth: 30, leafHeight: 45).bytes.allSatisfy { $0 == 60 })
   }
 
+  @Test func `a damaged copy stays in its place until the whole one is there`() throws {
+    let library = library, files = files, over = DispatchSemaphore(value: 0), good = archive(pages(3))
+    let place = try books.appending(path: library.add(book("Bad.cbz", good.damaged()), coverWidth: 40).id), from = try book("Good.cbz", good)
+    for i in 0..<2000 { try Data().write(to: place.appending(path: "\(i)")) }  // so that it takes a while to remove
+    var gone = 0
+    Thread.detachNewThread { _ = try? library.add(from, coverWidth: 40); over.signal() }
+    while over.wait(timeout: .now()) == .timedOut { if !files.fileExists(atPath: place.path) { gone += 1 } }
+    #expect(gone == 0)
+    #expect(try names(place) == ["book.cbz", "book.json", "cover.png"] && library.found("").map(\.title) == ["Good"])
+  }
+
   @Test func `a book whose folder is damaged comes back when it is added again`() throws {
     let from = try book("One.cbz", archive(pages(3))), id = try library.add(from, coverWidth: 40).id, folder = books.appending(path: id)
     for spoil in [

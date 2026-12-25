@@ -92,8 +92,7 @@ final class Library {
   private let home: URL
   private let files = FileManager.default
   private let saving = NSLock()
-  /// Apart from the other, so that no save waits while a book is compared. `add` holds it when it calls `remove`.
-  private let moving = NSRecursiveLock()
+  private let moving = NSLock()  // apart from the other, so that no save waits while a book is compared
 
   init(_ folder: URL) {
     shelf = folder.appending(path: "library.json")
@@ -121,7 +120,7 @@ final class Library {
     try saving.withLock {
       let fresh = shelf.appendingPathExtension("new")
       try write(Data(text.utf8), to: fresh)
-      if rename(fresh.path, shelf.path) != 0 { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+      if rename(fresh.path, shelf.path) != 0 { throw failure() }
     }
   }
 
@@ -136,8 +135,8 @@ final class Library {
       return try moving.withLock {
         let place = try folder(id)
         if let known = summary(place), whole(place) || !whole(work) { return known }
-        try remove(id)  // what is there can't be read, or not all of it
-        try files.moveItem(at: work, to: place)
+        // What is there can't be read, or not all of it. The two change places in one step, so a kill can't lose both, and the old one goes with `work`.
+        if renamex_np(work.path, place.path, files.fileExists(atPath: place.path) ? UInt32(RENAME_SWAP) : 0) != 0 { throw failure() }
         try settle(home, F_FULLFSYNC)
         guard let new = summary(place) else { throw CocoaError(.fileReadCorruptFile) }
         return new
@@ -315,5 +314,8 @@ private func write(_ data: Data, to: URL) throws {
 private func settle(_ place: URL, _ how: Int32) throws {
   let file = open(place.path, O_RDONLY)
   defer { close(file) }
-  if file < 0 || fcntl(file, how) != 0 { throw POSIXError(.init(rawValue: errno) ?? .EIO) }
+  if file < 0 || fcntl(file, how) != 0 { throw failure() }
 }
+
+/// Why the last call to the system failed.
+private func failure() -> POSIXError { POSIXError(.init(rawValue: errno) ?? .EIO) }
