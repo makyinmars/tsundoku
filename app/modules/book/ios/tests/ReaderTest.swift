@@ -5,18 +5,20 @@ import Testing
 
 @testable import Book
 
-/// Eight plain pages, as bright as they were asked to be wide, and a little brighter from page to page. Each waits at the gate.
+/// Plain pages, as bright as they were asked to be wide, and a little brighter from page to page. The right half of a wide one is brighter
+/// still. Each waits at the gate.
 private struct Plain: Pages {
-  let wide: [Bool]? = Array(repeating: false, count: 8), shape = 0.5
+  let wide: [Bool]?, shape = 0.5
   let asked = Post<Int>(), gate = DispatchSemaphore(value: 0)
   let life: Life
 
-  init(_ end: @escaping @Sendable () -> Void = {}) { life = Life(end) }
+  init(wide: [Bool] = Array(repeating: false, count: 8), _ end: @escaping @Sendable () -> Void = {}) { (self.wide, life) = (wide, Life(end)) }
 
   func page(_ index: Int, leafWidth: Int, leafHeight: Int) -> Pixels {
     asked.put(leafWidth)
     gate.wait()
-    return Pixels(width: 2, height: 2, grey: true, bytes: Array(repeating: UInt8(leafWidth + 5 * index), count: 4))
+    let left = UInt8(leafWidth + 5 * index), right = wide?[index] == true ? left + 20 : left
+    return Pixels(width: 2, height: 2, grey: true, bytes: [left, right, left, right])
   }
 
   /// Lets everybody through, also those who come later.
@@ -54,6 +56,7 @@ private let THERE = Out.Open(book: "a", layout: Layout(wide: Array(repeating: fa
 
   /// Draws a frame as the loop does. True asks for another one.
   @discardableResult private func frame() throws -> Bool {
+    try Task.checkCancellation()  // a test that goes round for ever doesn't end at its time limit by itself
     let commands = try #require(queue.makeCommandBuffer())
     now += 1.0 / 60
     let more = reader.draw(now, into: target, with: commands)
@@ -96,8 +99,10 @@ private let THERE = Out.Open(book: "a", layout: Layout(wide: Array(repeating: fa
     #expect(try frame())
     #expect(reader.seen && color(35, 70) == [0, 0, 255, 255] && color(35, 30) == [0, 0, 0, 0] && color(200, 150) == [0, 0, 0, 0])
     for _ in 0..<120 { try frame() }
-    #expect(heard.news.isEmpty)
+    #expect(heard.news.isEmpty && color(200, 150) == [0, 0, 255, 255])
     pages.open()
+    try await frames { heard.wakes == 8 }
+    #expect(color(200, 150)[0] > 100)  // the cover is big now, so it wears its own page and not the shelf's small picture
     try await frames { !heard.news.isEmpty }
     #expect(heard.news == [.opened] && spread == [165, 160])
   }
@@ -132,6 +137,7 @@ private let THERE = Out.Open(book: "a", layout: Layout(wide: Array(repeating: fa
     while try frame() {}
     #expect(heard.news == [.home] && reader.seen)
     reader.away()
+    #expect(!reader.seen)
     #expect(try !frame())
     #expect(!reader.seen && color(35, 70) == [0, 0, 0, 0])
     pages = nil
@@ -139,6 +145,41 @@ private let THERE = Out.Open(book: "a", layout: Layout(wide: Array(repeating: fa
     _ = try ended.take(1)
     await withCheckedContinuation { go in DispatchQueue.main.async { go.resume() } }
     #expect(heard.wakes == 0)
+  }
+
+  @Test func `a book from left to right has its pages the other way round, but not the halves of a wide one`() async throws {
+    let wide = [true, true, false, false], pages = Plain(wide: wide)
+    pages.open()
+    try created()
+    reader.take(pages)
+    for (page, there) in [(0, [150, 170]), (1, [155, 175]), (2, [160, 165])] as [(Int, [UInt8])] {
+      reader.lie(Out.Open(book: "a", layout: Layout(wide: wide, rightToLeft: false, shift: false), page: page, lost: false))
+      try await frames { spread == there }
+      #expect(color(48, 150) == [0, 0, 0, 255])  // nothing sticks out beside the page
+    }
+  }
+
+  @Test func `neither a rest nor a late frame counts as motion`() async throws {
+    let pages = Plain()
+    pages.open()
+    try created()
+    reader.take(pages)
+    reader.lie(THERE)
+    try await frames { !heard.news.isEmpty }
+    /// A tap at `x` turns a page. This many frames later it lies flat.
+    func turn(_ x: Double, late: Double = 0) throws -> Int {
+      reader.touch { $0.down(x, 150, now) }
+      reader.touch { $0.up(now + 0.01) }
+      var n = 1
+      while try frame() {
+        n += 1
+        if n == 5 { now += late }
+      }
+      return n
+    }
+    let n = try turn(10)
+    now += 60
+    #expect(try turn(390) == n && turn(10, late: 60) > n - 4)
   }
 
   @Test func `a book that is to lie open at once leaves its slot to the shelf until its pages have come`() async throws {
