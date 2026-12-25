@@ -9,8 +9,7 @@ final class Pictures {
   private let device: MTLDevice
   private let arrived: () -> Void
   private var loader: PageLoader<MTLTexture?>?
-  /// Every book and page size has a loader of its own, but these load for all. What has begun can't be stopped, and while somebody drags a
-  /// window's corner the size changes with every frame.
+  /// Every book and page size has a loader of its own, but these load for all, because what has begun can't be stopped.
   private let workers = (0..<2).map { _ in DispatchQueue(label: "pages", qos: .userInitiated) }
 
   /// The pages that have come. Both halves of a wide page are in one picture.
@@ -28,10 +27,11 @@ final class Pictures {
     self.blank = blank
   }
 
-  /// Another book, another page size, or no book: everything starts over. `load` makes the picture of a page, on other threads.
+  /// Another page size, or no book. `load` makes the picture of a page, on other threads. At a new size the old pictures stay until the new
+  /// ones have come: while somebody drags a window's corner, the size changes with every frame. So between two books comes a `nil`.
   func show(_ load: ((Int) -> Pixels)?) {
     loader?.close()
-    textures = [:]
+    if load == nil { textures = [:] }
     round += 1
     let made = round
     loader = load.map { load in

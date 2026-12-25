@@ -20,9 +20,9 @@ final class Post<T>: @unchecked Sendable {
 }
 
 /// Tells when nobody holds it any more.
-final class Life {
-  private let end: () -> Void
-  init(_ end: @escaping () -> Void) { self.end = end }
+final class Life: Sendable {
+  private let end: @Sendable () -> Void
+  init(_ end: @escaping @Sendable () -> Void) { self.end = end }
   deinit { end() }
 }
 

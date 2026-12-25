@@ -1,0 +1,154 @@
+import CoreGraphics
+import Foundation
+import Metal
+import Testing
+
+@testable import Book
+
+/// Eight plain pages, as bright as they were asked to be wide, and a little brighter from page to page. Each waits at the gate.
+private struct Plain: Pages {
+  let wide: [Bool]? = Array(repeating: false, count: 8), shape = 0.5
+  let asked = Post<Int>(), gate = DispatchSemaphore(value: 0)
+  let life: Life
+
+  init(_ end: @escaping @Sendable () -> Void = {}) { life = Life(end) }
+
+  func page(_ index: Int, leafWidth: Int, leafHeight: Int) -> Pixels {
+    asked.put(leafWidth)
+    gate.wait()
+    return Pixels(width: 2, height: 2, grey: true, bytes: Array(repeating: UInt8(leafWidth + 5 * index), count: 4))
+  }
+
+  /// Lets everybody through, also those who come later.
+  func open() { for _ in 0..<99 { gate.signal() } }
+}
+
+private let SLOT = Slot(x: 20, y: 40, wide: 30, tall: 60)
+/// Pages 2 and 3 are on show.
+private let THERE = Out.Open(book: "a", layout: Layout(wide: Array(repeating: false, count: 8), rightToLeft: true, shift: false), page: 3, lost: false)
+
+@Suite(.timeLimit(.minutes(1))) @MainActor final class ReaderTest {
+  private final class Heard { var news: [News] = [], wakes = 0 }
+  private let heard: Heard, reader: Reader, device: MTLDevice, queue: MTLCommandQueue
+  private var target: MTLTexture, now = 1000.0
+
+  init() throws {
+    let heard = Heard()
+    self.heard = heard
+    reader = Reader(Book(dp: 2, slop: 16), rate: { 60 }, wake: { heard.wakes += 1 }, tell: { heard.news.append($0) })
+    device = try #require(MTLCreateSystemDefaultDevice())
+    queue = try #require(device.makeCommandQueue())
+    target = try #require(device.makeTexture(descriptor: .texture2DDescriptor(pixelFormat: .bgra8Unorm, width: 1, height: 1, mipmapped: false)))
+    try resize(400, 300)
+  }
+
+  private func resize(_ width: Int, _ height: Int) throws {
+    let what = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: width, height: height, mipmapped: false)
+    what.usage = .renderTarget
+    what.storageMode = .shared
+    target = try #require(device.makeTexture(descriptor: what))
+    reader.resized(width, height)
+  }
+
+  private func created() throws { reader.created(device, try Painter(device: device)) }
+
+  /// Draws a frame as the loop does. True asks for another one.
+  @discardableResult private func frame() throws -> Bool {
+    let commands = try #require(queue.makeCommandBuffer())
+    now += 1.0 / 60
+    let more = reader.draw(now, into: target, with: commands)
+    commands.commit()
+    commands.waitUntilCompleted()
+    reader.shown()
+    return more
+  }
+
+  /// Pages arrive between the frames. The last frame shows the news.
+  private func frames(until done: () -> Bool) async throws {
+    while !done() {
+      try frame()
+      await Task.yield()
+    }
+    try frame()
+  }
+
+  /// Blue, green, red and alpha at a spot of the last frame.
+  private func color(_ x: Int, _ y: Int) -> [UInt8] {
+    var bytes = [UInt8](repeating: 77, count: 4)
+    target.getBytes(&bytes, bytesPerRow: 4, from: MTLRegionMake2D(x, y, 1, 1), mipmapLevel: 0)
+    return bytes
+  }
+
+  /// How bright the middles of the left and the right page are.
+  private var spread: [UInt8] { [color(target.width / 4, 150)[0], color(target.width * 3 / 4, 150)[0]] }
+
+  @Test func `a book waits for late pages with its cover shut, and opens when they come`() async throws {
+    let pages = Plain(), red = CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
+    let canvas = try #require(CGContext(
+      data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+    canvas.setFillColor(red)
+    canvas.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+    try created()
+    reader.take(pages)
+    reader.lift(THERE, { SLOT }, canvas.makeImage())
+    #expect(!reader.seen)
+    #expect(try frame())
+    #expect(reader.seen && color(35, 70) == [0, 0, 255, 255] && color(35, 30) == [0, 0, 0, 0] && color(200, 150) == [0, 0, 0, 0])
+    for _ in 0..<120 { try frame() }
+    #expect(heard.news.isEmpty)
+    pages.open()
+    try await frames { !heard.news.isEmpty }
+    #expect(heard.news == [.opened] && spread == [165, 160])
+  }
+
+  @Test func `at a new size the old pictures stay until the new ones have come`() async throws {
+    let pages = Plain()
+    try created()
+    reader.take(pages)
+    reader.lie(THERE)
+    #expect(try !frame())
+    for _ in 0..<8 { pages.gate.signal() }
+    try await frames { heard.wakes == 8 }
+    #expect(heard.news == [.opened] && spread == [165, 160])
+    #expect(try pages.asked.take(8) == Array(repeating: 150, count: 8))
+    try resize(200, 300)
+    #expect(try !frame())
+    #expect(spread == [165, 160])
+    pages.open()
+    try await frames { heard.wakes == 16 }
+    #expect(spread == [115, 110])
+  }
+
+  @Test func `a book may go home while its pages are still being read`() async throws {
+    let ended = Post<Void>()
+    var pages: Plain? = Plain { ended.put(()) }
+    let gate = try #require(pages).gate
+    try created()
+    reader.take(try #require(pages))
+    reader.lift(THERE, { SLOT }, nil)
+    for _ in 0..<30 { try frame() }
+    reader.fold { SLOT }
+    while try frame() {}
+    #expect(heard.news == [.home] && reader.seen)
+    reader.away()
+    #expect(try !frame())
+    #expect(!reader.seen && color(35, 70) == [0, 0, 0, 0])
+    pages = nil
+    for _ in 0..<2 { gate.signal() }  // these two had begun
+    _ = try ended.take(1)
+    await withCheckedContinuation { go in DispatchQueue.main.async { go.resume() } }
+    #expect(heard.wakes == 0)
+  }
+
+  @Test func `a book that lies open before the GPU is ready shows its pages afterwards`() async throws {
+    let pages = Plain()
+    pages.open()
+    reader.take(pages)
+    reader.lie(THERE)
+    #expect(try !frame())
+    try created()
+    try await frames { !heard.news.isEmpty }
+    #expect(heard.news == [.opened] && spread == [165, 160])
+  }
+}
