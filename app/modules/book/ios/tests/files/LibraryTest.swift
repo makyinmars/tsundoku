@@ -2,6 +2,7 @@ import Foundation
 import ImageIO
 import Testing
 import UniformTypeIdentifiers
+import os
 
 @testable import Book
 
@@ -148,13 +149,19 @@ final class LibraryTest {
     #expect(throws: (any Error).self) { try library.save("text") }
   }
 
-  @Test func `whoever reads during a save gets the old text or the new one`() throws {
-    let library = library, shelf = shelf, over = DispatchGroup(), long = 2_000_000
+  @Test func `saves don't get in each other's way, and whoever reads meanwhile gets the old text or the new one`() throws {
+    let library = library, shelf = shelf, over = DispatchGroup(), long = 2_000_000, failed = OSAllocatedUnfairLock(initialState: 0)
     try library.save(String(repeating: "0", count: long))
-    for n in 1...4 { DispatchQueue.global().async(group: over) { for _ in 0..<10 { try? library.save(String(repeating: "\(n)", count: long)) } } }
-    while over.wait(timeout: .now()) == .timedOut {
-      for text in [Data(try library.load().utf8), try Data(contentsOf: shelf)] { #expect(text.count == long && text.first == text.last) }
+    for n in 1...4 {
+      DispatchQueue.global().async(group: over) {
+        for _ in 0..<10 { do { try library.save(String(repeating: "\(n)", count: long)) } catch { failed.withLock { $0 += 1 } } }
+      }
     }
+    while over.wait(timeout: .now()) == .timedOut {
+      let text = try Data(contentsOf: shelf)
+      #expect(text.count == long && text.first == text.last)
+    }
+    #expect(failed.withLock { $0 } == 0)
     #expect(try names(shelf.deletingLastPathComponent()) == ["books", "library.json"])
   }
 
@@ -162,8 +169,10 @@ final class LibraryTest {
     try library.save("old")
     try Data("ne".utf8).write(to: shelf.appendingPathExtension("new"))
     #expect(try Library(place.appending(path: "app")).load() == "old")
+    let old = try FileHandle(forReadingFrom: shelf)
     try library.save("newer")
     #expect(try library.load() == "newer")
+    #expect(try old.readToEnd() == Data("old".utf8), "the old file is replaced and never written to")
   }
 
   @Test func `a save doesn't wait for an import`() throws {
