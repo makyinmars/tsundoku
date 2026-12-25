@@ -33,7 +33,7 @@ const groups = {
     trackTintColor url uri selectable blurEffect largeTitleHideShadow topInsetEnabled progressViewOffset gestureResponseDistance nativeBackButtonDismissalEnabled preventNativeDismiss consumeTopInset type
     largeTitleBackgroundColor backButtonDisplayMode sheetLargestUndimmedDetent onLayout cursorColor selectionHandleColor statusBarStyle edges scrollToOverflowEnabled fadeDuration disableFullscreenUI`
     .split(/\s+/).map((name) => [name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase(), name])),
-  E: Object.fromEntries(`topTouchStart topTouchMove topTouchEnd topTouchCancel topScroll topScrollBeginDrag topScrollEndDrag topMomentumScrollEnd
+  E: Object.fromEntries(`topTouchStart topTouchMove topTouchEnd topTouchCancel topScroll topScrollBeginDrag topScrollEndDrag topMomentumScrollBegin topMomentumScrollEnd
     topChange topFocus topBlur topSubmitEditing topEndEditing topKeyPress topSelectionChange topContentSizeChange topLayout topRefresh
     topLoad topError topDismissed topHeaderBackButtonClicked topWillAppear topAppear topWillDisappear topDisappear
     topNativeDismissCancelled topInsetsChange topPressHeaderBarButtonItem topChangeText topRequestClose topShow topAccessibilityAction topAccessibilityTap topTextLayout topHeaderHeightChange topMessage`

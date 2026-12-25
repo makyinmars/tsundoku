@@ -129,11 +129,36 @@ test "a finger that stops a rolling list presses nothing on it" {
     t.scroll_to("page", 30.0)
     t.tap("page/card/add")
     assert t.app.state.n == 1
+    t.roll("page", true)
+    t.now += 900 // the program was busy
     t.scroll_to("page", 60.0)
-    t.now -= 90 // it has only just passed there
+    t.now += 900
+    t.tap("beside")
+    assert t.app.state.n == 2
+    t.tap("page/card/add")
+    assert t.app.state.n == 2
+    t.now += 16
+    t.tap("page/card/add")
+    assert t.app.state.n == 3
+    t.roll("page", true)
+    t.roll("page", false) // where it springs back this comes before the finger that stops it
+    t.tap("page/card/add")
+    assert t.app.state.n == 3
+    t.now += 16
+    t.tap("page/card/add")
+    assert t.app.state.n == 4
+}
+
+test "a list whose roll never ended can be pressed again" {
+    let t = Test.open<Count, CountMsg>(Count {}, draw_beside, on_count)
+    t.roll("page", true)
+    t.now += 1000
     t.tap("page/card/add")
     assert t.app.state.n == 1
-    t.tap("beside")
+    t.roll("page", true)
+    t.drag("page") // a finger has taken it
+    t.scroll_to("page", 30.0)
+    t.tap("page/card/add")
     assert t.app.state.n == 2
 }
 

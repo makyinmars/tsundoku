@@ -15,8 +15,17 @@ priv const HOLD_MIN: f32 = 90.0
 priv const LONG_PRESS: f32 = 500.0
 priv const SLOP: f32 = 24.0
 priv const SETTLE: f32 = 60.0
-/// A list that moved this short a time ago is still rolling. It tells of every frame.
-priv const ROLLING: i64 = 100
+/// A rolling list tells of every frame. One that has been silent for so long stands still, even if nobody said so.
+priv const ROLLING: i64 = 1000
+/// iOS may say that a list has come to rest just before it tells of the finger that stopped it.
+priv const RESTED: i64 = 16
+
+/// A list that rolls by itself, or did a moment ago. A finger that lands on it before `until` only stops it.
+pub struct Roll {
+    id: Id
+    on: bool
+    until: i64
+}
 
 pub struct Press {
     id: Id = Id {}
@@ -69,9 +78,7 @@ pub struct Runtime<S, Msg> {
     flips: Vec<(u32, bool)> = []
     pulls: Vec<u32> = []
     heights: Vec<BarHeight> = []
-    /// What scrolled last, and when.
-    rolled: Id = Id {}
-    rolled_at: i64 = 0
+    rolls: Vec<Roll> = []
     left: Id = Id {}
     settle: u32 = 0
     now: i64 = 0
@@ -203,6 +210,11 @@ priv fn Runtime.listen_new<S: std.Storable, Msg: std.Clone + std.Storable>(mut r
     if fresh & N_SCROLL != 0 {
         r.listen(E_SCROLL, "contentOffset.x contentOffset.y layoutMeasurement.width layoutMeasurement.height contentSize.height")
         r.listen(E_SCROLL_BEGIN_DRAG, "")
+        // On Android a list keeps the touch that stops it to itself.
+        if r.env.platform is .Ios {
+            r.listen(E_MOMENTUM_SCROLL_BEGIN, "")
+            r.listen(E_MOMENTUM_SCROLL_END, "")
+        }
     }
     if fresh & (N_FIELD | N_SWITCH) != 0 && r.listening & (N_FIELD | N_SWITCH) == fresh & (N_FIELD | N_SWITCH) {
         r.listen(E_CHANGE, "eventCount value text")
@@ -330,9 +342,14 @@ priv fn Runtime.native<S: std.Storable, Msg: std.Clone + std.Storable>(
         r.touch_cancel()
     } else if e.name == E_SCROLL_BEGIN_DRAG {
         r.touch_cancel()
+        r.roll(e.slot, false, 0)
         r.drag_blurs(e.slot)
     } else if e.name == E_SCROLL {
         r.scrolled(e)
+    } else if e.name == E_MOMENTUM_SCROLL_BEGIN {
+        r.roll(e.slot, true, ROLLING)
+    } else if e.name == E_MOMENTUM_SCROLL_END {
+        r.roll(e.slot, false, RESTED)
     } else if e.name == E_CHANGE {
         r.changed(e, draw, on)
     } else if e.name == E_FOCUS || e.name == E_BLUR {
@@ -360,8 +377,7 @@ priv fn Runtime.touch_start<S: std.Storable, Msg: std.Clone + std.Storable>(mut 
     let up = r.view.tree.nodes[i].parent
     while up != NONE {
         if r.view.tree.nodes[up.to_u64()].flags & F_SCROLL != 0 {
-            // A finger that stops a rolling list presses nothing on it. On Android the list keeps such a touch to itself.
-            if r.view.tree.nodes[up.to_u64()].id == r.rolled && r.now - r.rolled_at < ROLLING && !(r.env.platform is .Android) { return }
+            if r.stops(r.view.tree.nodes[up.to_u64()].id) { return }
             scrolls = true
         }
         up = r.view.tree.nodes[up.to_u64()].parent
@@ -440,12 +456,32 @@ priv fn Runtime.drag_blurs<S: std.Storable, Msg: std.Clone + std.Storable>(mut r
     r.dirty = true
 }
 
+/// Whether a finger that lands on this list only stops it. The next finger finds it at rest.
+priv fn Runtime.stops<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, id: Id) -> bool {
+    for i in 0..r.rolls.len() {
+        if r.rolls[i].id != id || r.now >= r.rolls[i].until { continue }
+        if r.rolls[i].on { r.rolls[i] = Roll { id, on: false, until: r.now + RESTED } }
+        return true
+    }
+    false
+}
+
+priv fn Runtime.roll<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, slot: u32, on: bool, ms: i64) {
+    let at = r.view.tree.find_slot(slot)
+    if at == NONE { return }
+    let id = r.view.tree.nodes[at.to_u64()].id
+    let now = r.now
+    r.rolls.retain { x => x.id != id && x.until > now }
+    r.rolls.push(Roll { id, on, until: now + ms })
+}
+
 priv fn Runtime.scrolled<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, e: Native) {
     let at = r.view.tree.find_slot(e.slot)
     if at == NONE { return }
     let id = r.view.tree.nodes[at.to_u64()].id
-    r.rolled = id
-    r.rolled_at = r.now
+    for i in 0..r.rolls.len() {
+        if r.rolls[i].id == id && r.rolls[i].on { r.rolls[i].until = r.now + ROLLING }
+    }
     for i in 0..r.view.scrolls.len() {
         if r.view.scrolls[i].id == id {
             r.view.scrolls[i].x = e.n[0]

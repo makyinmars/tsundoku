@@ -322,6 +322,9 @@ pub fn Test.submit<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S
 /// A finger begins to drag a scroll view or a list.
 pub fn Test.drag<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str) { t.event(path, E_SCROLL_BEGIN_DRAG) }
 
+/// A list begins to roll by itself, or comes to rest. Only iOS tells.
+pub fn Test.roll<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str, on: bool) { t.event(path, if on { E_MOMENTUM_SCROLL_BEGIN } else { E_MOMENTUM_SCROLL_END }) }
+
 pub fn Test.focus<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str) { t.event(path, E_FOCUS) }
 
 pub fn Test.blur<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str) { t.event(path, E_BLUR) }
@@ -359,7 +362,6 @@ pub fn Test.scroll_in<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Tes
     let slot = t.slot(path)
     assert slot != NONE
     t.numbers(slot, E_SCROLL, [0.0, y, t.app.env.width, t.app.env.height, long])
-    t.now += ROLLING
 }
 
 pub fn Test.bar_height<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str, height: f32) {
