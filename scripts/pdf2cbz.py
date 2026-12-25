@@ -67,7 +67,7 @@ def send(cbz):
     """A book has its real name on the tablet only once all of it is there. Android's file picker has to be told of it."""
     there = f"{TABLET}/{cbz.name}"
     said("adb", "push", str(cbz), f"{there}.part")
-    with cbz.open("rb") as f: sent = hashlib.file_digest(f, "sha256").hexdigest()
+    sent = hashlib.sha256(cbz.read_bytes()).hexdigest()
     if tablet("sha256sum", f"{there}.part").split()[0] != sent: raise Trouble(f"{cbz.name} was damaged on its way to the tablet")
     tablet("mv", f"{there}.part", there)
     tablet("content", "call", "--uri", "content://media", "--method", "scan_file", "--arg", there)
