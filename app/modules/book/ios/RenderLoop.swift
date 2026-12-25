@@ -49,7 +49,7 @@ final class RenderLoop: NSObject {
   }
 
   @objc func draw() {
-    guard let link, let drawable = layer.nextDrawable(), let commands = queue?.makeCommandBuffer() else { return }
+    guard let link, let drawable = layer.nextDrawable(), let commands = queue?.makeCommandBuffer() else { return wake() }
     link.isPaused = !reader.draw(link.timestamp, into: drawable.texture, with: commands) && link.timestamp > sure
     // The GPU may refuse a frame, for one when it had to be reset. A book that lies still would get no other.
     commands.addCompletedHandler { [weak self] done in
