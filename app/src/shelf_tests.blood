@@ -250,6 +250,13 @@ test "a filter that would show nothing can't be pressed" {
     assert t.prop("page/rail/reading/label", "color") == "#${INK.argb}"
 }
 
+test "a tap on the magnifier is one on the field, and the sign to clear it has a name" {
+    let t = from_top()
+    t.type_text("page/rail/search/find", "4")
+    assert t.prop("page/rail/search/glass", "pointerEvents") == "none"
+    assert t.prop("page/rail/search/clear", "accessibilityLabel") == "Clear the search"
+}
+
 test "why nothing is there, and the way on" {
     let t = from_top()
     t.type_text("page/rail/search/find", "57x")

@@ -53,6 +53,7 @@ test "covers have a name, a full address and no fade" {
     assert t.prop("page/shelf-0/0/covers/b0/slot/cover/image", "source") == "[{\"uri\":\"file:///data/books/b0/cover.jpg\"}]"
     assert t.prop("page/shelf-0/0/covers/b0/slot/cover/image", "fadeDuration") == "0.0"
     assert t.prop("page/shelf-0/0/covers/b0", "accessibilityLabel") == "Book 0, Not started, 200 pages"
+    assert t.text("page/shelf-0/0/covers/b0/title") == "Book 0"
 }
 
 test "a cover keeps its shape, and a very narrow one gets smaller" {
@@ -162,12 +163,13 @@ test "going to the start asks first, and is an order each time" {
     t.tap("page/shelf-0/0/covers/b1")
     t.message("page/book", "{\"Middle\":{\"book\":\"b1\"}}")
     t.tap("page/bottom/start")
-    assert t.called("alert", "ask").contains("page 29, is forgotten")
+    assert t.called("alert", "ask").contains("page 29, is forgotten") && t.called("alert", "ask").ends_with("[[\"Stay\",\"cancel\"],[\"Go to the start\",\"destructive\"]]]")
     t.reply("alert", 0, "")
     assert shown(t).starts_with("{\"book\":\"b1\",\"page\":28,\"go\":0")
     t.tap("page/bottom/start")
     t.reply("alert", 1, "")
     assert shown(t).starts_with("{\"book\":\"b1\",\"page\":0,\"go\":1")
+    assert saved(t) == std.json.encode(shelf_of(t).library)
     t.message("page/book", "{\"At\":{\"book\":\"b1\",\"page\":1}}")
     assert shown(t).starts_with("{\"book\":\"b1\",\"page\":1,\"go\":1")
     t.message("page/book", "{\"At\":{\"book\":\"b1\",\"page\":4}}")
@@ -182,7 +184,9 @@ test "direction and pairs belong to one book" {
     t.message("page/book", "{\"Middle\":{\"book\":\"b1\"}}")
     t.tap("page/bottom/ltr")
     t.tap("page/bottom/ltr") // it is that already
+    assert saved(t) == std.json.encode(shelf_of(t).library)
     t.tap("page/bottom/shift")
+    assert saved(t) == std.json.encode(shelf_of(t).library)
     assert shown(t).ends_with("\"rtl\":false,\"shift\":true,\"menus\":true}")
     // Only what holds is dark, with light words.
     for name in ["bottom/ltr", "bottom/shift"] { assert t.prop("page/$name", "backgroundColor") == t.prop("page/top/title", "color") }
@@ -330,7 +334,7 @@ fn hold(mut t: native.Test<State, Msg>, path: str) {
 test "holding a cover asks, and only Remove removes" {
     let t = shelved(3)
     hold(mut t, "page/shelf-0/0/covers/b1")
-    assert t.called("alert", "ask").contains("Remove Book 1?")
+    assert t.called("alert", "ask").contains("Remove Book 1?") && t.called("alert", "ask").ends_with("[[\"Keep\",\"cancel\"],[\"Remove\",\"destructive\"]]]")
     assert shown(t) == "{}"
     t.reply("alert", 0, "")
     assert t.has("page/shelf-0/0/covers/b1")
