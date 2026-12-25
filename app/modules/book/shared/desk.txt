@@ -130,6 +130,7 @@ Direction and pairs change around the page on show
   show b2 58 ltr shift menus       lie                  open b2 at 58: 57,58 ltr, leaf 28 of 100     touches, back
   show b2 58 ltr menus             lie                  open b2 at 58: 58,59 ltr, leaf 29 of 100     touches, back
   show b2 58 ltr shift menus       lie                  open b2 at 58: 57,58 ltr, leaf 28 of 100     touches, back
+  went 28                          .                    open b2 at 58: 57,58 ltr, leaf 28 of 100     touches, back
   # Once a finger turns a leaf, it is the first page of the spread again.
   went 29                          say at b2 59         open b2 at 59: 59,60 ltr, leaf 29 of 100     touches, back
   went 28                          say at b2 57         open b2 at 57: 57,58 ltr, leaf 28 of 100     touches, back
@@ -140,6 +141,7 @@ A wide page has a spread of its own
   read b2 15 wide 6 10             lift, say at b2 4    open b2 at 4: 4,5 rtl, leaf 2 of 9           touches, back, no bars
   went 3                           say at b2 6          open b2 at 6: 6,6 rtl, leaf 3 of 9           touches, back, no bars
   went 5                           say at b2 9          open b2 at 9: 9,. rtl, leaf 5 of 9           touches, back, no bars
+  show b2 9 ltr menus              lie                  open b2 at 9: 9,. ltr, leaf 5 of 9           touches, back
 
 Blood moves the page each time it wants to
   still false                      .                    .                                            .
@@ -155,8 +157,9 @@ Blood moves the page each time it wants to
   show c3 40 go 3                  lie, say at c3 40    open c3 at 40: 40,41 rtl, leaf 20 of 100     touches, back, no bars
   # It lies there already, but Blood has to hear it again.
   show c3 40 go 4                  say at c3 40         open c3 at 40: 40,41 rtl, leaf 20 of 100     touches, back, no bars
+  show c3 41 go 5                  lie, say at c3 41    open c3 at 41: 40,41 rtl, leaf 20 of 100     touches, back, no bars
   # Any other number will do, and not only a greater one.
-  show c3 12 go 1                  lie, say at c3 12    open c3 at 12: 12,13 rtl, leaf 6 of 100      touches, back, no bars
+  show c3 3 go 1                   lie, say at c3 3     open c3 at 3: 2,3 rtl, leaf 1 of 100         touches, back, no bars
   # Only the newest wish leaves Blood, so one can bring another direction, other pairs and a page, which counts in the new pairs.
   show c3 2 go 2 ltr shift menus   lie, say at c3 1     open c3 at 1: 1,2 ltr, leaf 0 of 100         touches, back
 
