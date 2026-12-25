@@ -24,10 +24,8 @@ fn from_top() -> native.Test<State, Msg> { many { l => l.last = "b0" } }
 fn list(t: native.Test<State, Msg>) -> str { "page/shelf-${shelf_of(t).list}" }
 
 /// Where a book that is on the shelf stands.
-fn spot(t: native.Test<State, Msg>, id: str) -> str {
-    let at = shelf_of(t).line.find_index({ i => i == id }) ?? 9999
-    "${list(t)}/${at / grid(DC1).across}/covers/$id"
-}
+fn Shelf.spot(shelf: Shelf, id: str) -> str { "page/shelf-${shelf.list}/${(shelf.line.find_index({ i => i == id }) ?? 9999) / grid(DC1).across}/covers/$id" }
+fn spot(t: native.Test<State, Msg>, id: str) -> str { shelf_of(t).spot(id) }
 
 fn line(t: native.Test<State, Msg>) -> str { std.text.join(shelf_of(t).line, " ") }
 
@@ -40,7 +38,10 @@ fn to_row(mut t: native.Test<State, Msg>, row: u64) {
 }
 
 /// The covers that are drawn, and where each one stands. One that keeps its path stays the same native view.
-fn covers(t: native.Test<State, Msg>) -> Vec<str> { shelf_of(t).line.map({ id => spot(t, id) }).filter({ path => t.has(path) }) }
+fn covers(t: native.Test<State, Msg>) -> Vec<str> {
+    let shelf = shelf_of(t)
+    shelf.line.map({ id => shelf.spot(id) }).filter({ path => t.has(path) })
+}
 
 fn says(mut t: native.Test<State, Msg>, word: str, id: str) { t.message("page/book", "{\"$word\":{\"book\":\"$id\"}}") }
 fn at(mut t: native.Test<State, Msg>, id: str, page: u32) { t.message("page/book", "{\"At\":{\"book\":\"$id\",\"page\":$page}}") }
