@@ -1,7 +1,7 @@
 package tsundoku.book.files
 
 import java.io.Closeable
-import kotlin.concurrent.thread
+import java.util.concurrent.Executors
 
 /**
  * Loads the pages the view wants, most wanted first.
@@ -13,49 +13,37 @@ import kotlin.concurrent.thread
  * Both functions run on the workers. [ready] gets one page at a time, and only ones that are still on the list. It has to
  * return at once.
  */
-class PageLoader<T>(workers: Int, private val load: (Int) -> T, private val ready: (Int, T) -> Unit) : Closeable {
-  private val lock = Object()
+class PageLoader<T>(private val workers: Int, private val load: (Int) -> T, private val ready: (Int, T) -> Unit) : Closeable {
+  private val pool = Executors.newFixedThreadPool(workers)
   private var wanted = emptyList<Int>()
   private val busy = HashSet<Int>()
   private val done = HashSet<Int>()
-  private var closed = false
-
-  init {
-    repeat(workers) { thread(name = "pages $it") { work() } }
-  }
 
   /** Cheap when nothing changed, so it may be called on every frame. */
-  fun want(pages: List<Int>) {
-    synchronized(lock) {
-      if (pages == wanted) return
-      wanted = pages
-      done.retainAll(pages.toSet())
-      lock.notifyAll()
-    }
+  @Synchronized fun want(pages: List<Int>) {
+    if (pages == wanted) return
+    wanted = pages
+    done.retainAll(pages.toSet())
+    repeat(workers) { pool.execute(::work) }
   }
 
-  override fun close() = synchronized(lock) {
-    closed = true
-    lock.notifyAll()
+  @Synchronized override fun close() {
+    wanted = emptyList()
+    pool.shutdown()
   }
 
+  /** Loads until nothing on the list is left. */
   private fun work() {
     while (true) {
-      val next = synchronized(lock) {
-        while (!closed && next() == null) lock.wait()
-        if (closed) return
-        next()!!.also { busy += it }
-      }
+      val next = synchronized(this) { wanted.firstOrNull { it !in busy && it !in done }?.also { busy += it } } ?: return
       val page = load(next)
-      synchronized(lock) {
+      synchronized(this) {
         busy -= next
-        if (!closed && next in wanted) {
+        if (next in wanted) {
           done += next
           ready(next, page)
         }
       }
     }
   }
-
-  private fun next() = wanted.firstOrNull { it !in busy && it !in done }
 }
