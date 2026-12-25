@@ -89,15 +89,16 @@ private func plain(_ v: Int) -> Pixels { Pixels(width: 2, height: 3, grey: true,
     #expect(try started.take(2) == [9, 9])
   }
 
-  @Test func `a book that is put away loads nothing more`() throws {
+  @Test(arguments: [true, false]) func `a book that is put away loads nothing more, nor does one whose view has gone`(away: Bool) throws {
     let started = Post<Int>(), ended = Post<Void>(), gate = DispatchSemaphore(value: 0)
-    pictures.show { [life = Life { ended.put(()) }] page in
+    var pictures = Pictures(device: album.device) {}
+    pictures?.show { [life = Life { ended.put(()) }] page in
       withExtendedLifetime(life) { started.put(page); gate.wait() }
       return plain(page)
     }
-    pictures.want([0, 1, 2, 3])
+    pictures?.want([0, 1, 2, 3])
     #expect(try started.take(2).sorted() == [0, 1])
-    pictures.show(nil)
+    if away { pictures?.show(nil) } else { pictures = nil }
     for _ in 0..<4 { gate.signal() }
     _ = try ended.take(1)
     started.put(-1)

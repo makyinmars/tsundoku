@@ -27,6 +27,9 @@ final class Pictures {
     self.blank = blank
   }
 
+  /// Or the loader would read on until every page is there that was wanted last.
+  deinit { loader?.close() }
+
   /// Another page size, or no book. `load` makes the picture of a page, on other threads. At a new size the old pictures stay until the new
   /// ones have come: while somebody drags a window's corner, the size changes with every frame. So between two books comes a `nil`.
   func show(_ load: ((Int) -> Pixels)?) {
