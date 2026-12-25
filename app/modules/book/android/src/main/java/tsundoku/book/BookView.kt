@@ -169,6 +169,7 @@ class BookView(context: Context, appContext: AppContext) :
   }
 
   fun quit() {
+    texture.surfaceTextureListener = null // nobody would release what this view makes for a window that still changes
     desk.show(null) // a list of pages that is still on its way finds nobody waiting. The rest of what this asks for follows here
     ui.removeCallbacks(asleep)
     reader.quit()
