@@ -47,6 +47,10 @@ export class Phone implements Device {
     if (event.frame && event.frame.width > 0) this.frame = event.frame
   }
 
+  letters(): number {
+    return Dimensions.get('window').fontScale ?? 1
+  }
+
   write(input: Writer): void {
     const window = Dimensions.get('window')
     const size = this.frame ?? window
@@ -54,7 +58,7 @@ export class Phone implements Device {
     input.num(size.width)
     input.num(size.height)
     input.num(PixelRatio.get())
-    input.num(window.fontScale ?? 1)
+    input.num(this.letters())
     input.word(Appearance.getColorScheme() === 'dark' ? 1 : 0)
     input.num(this.insets.top)
     input.num(this.insets.right)

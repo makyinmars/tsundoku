@@ -21,6 +21,8 @@ export interface Measured {
 
 export interface Device {
   readonly android: boolean
+  /** The size of letters the reader has chosen. 1 is the usual one. */
+  letters(): number
   write(input: Writer): void
   watch(changed: () => void): void
   unwatch(): void

@@ -85,13 +85,17 @@ export class Browser implements Device {
     this.insets = event.insets
   }
 
+  letters(): number {
+    return 1
+  }
+
   write(input: Writer): void {
     const theme = document.documentElement.dataset.theme
     input.word(2)
     input.num(this.root.offsetWidth)
     input.num(this.root.offsetHeight)
     input.num(devicePixelRatio)
-    input.num(1)
+    input.num(this.letters())
     input.word(theme ? (theme === 'dark' ? 1 : 0) : this.dark.matches ? 1 : 0)
     input.num(this.insets.top)
     input.num(this.insets.right)

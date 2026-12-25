@@ -60,3 +60,19 @@ test('dark mode is followed', async () => {
   await wait(20)
   assert.notEqual(page(), light)
 })
+
+test('with letters of another size every picture is laid out anew', async () => {
+  const lowest = async () => {
+    const from = app.fabric.commits.length
+    await app.tap('Tap')
+    return app.fabric.commits.slice(from).map(([root]) => root.props.minHeight)
+  }
+  assert.ok((await lowest()).every((height) => height === undefined))
+  for (const letters of [1.3, 1]) {
+    fake.letters = letters
+    fake.listeners.change.forEach((changed) => changed())
+    await wait(20)
+    const heights = await lowest()
+    assert.ok(heights.length > 1 && heights.every((height, i) => height !== undefined && height !== heights[i - 1]))
+  }
+})

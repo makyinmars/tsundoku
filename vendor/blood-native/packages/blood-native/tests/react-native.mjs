@@ -1,5 +1,5 @@
 const listeners = { change: [], appearance: [], keyboard: {}, back: [], state: [] }
-export const fake = { os: 'ios', dark: false, width: 393, height: 852, listeners, runnables: {}, opened: [], alerts: [] }
+export const fake = { os: 'ios', dark: false, width: 393, height: 852, letters: 1, listeners, runnables: {}, opened: [], alerts: [] }
 const subscribe = (list, listener) => {
   list.push(listener)
   return { remove: () => void list.splice(list.indexOf(listener), 1) }
@@ -13,7 +13,7 @@ export const Platform = {
   },
 }
 export const Dimensions = {
-  get: () => ({ width: fake.width, height: fake.height, fontScale: 1 }),
+  get: () => ({ width: fake.width, height: fake.height, fontScale: fake.letters }),
   addEventListener: (_, listener) => subscribe(listeners.change, listener),
 }
 export const PixelRatio = { get: () => 3 }

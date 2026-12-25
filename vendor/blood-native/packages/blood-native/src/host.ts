@@ -91,6 +91,7 @@ export class Host {
   private lastFrame = 0
   private back: Subscription | null = null
   private shown: Root | null = null
+  private lettersChanged = false
 
   constructor(
     private readonly rootTag: number,
@@ -108,7 +109,9 @@ export class Host {
     this.input.word(Ev.Start)
     this.device.write(this.input)
     this.flush()
+    const letters = this.device.letters()
     this.device.watch(() => {
+      if (this.device.letters() !== letters) this.lettersChanged = true
       this.input.word(Ev.Env)
       this.device.write(this.input)
       this.flush()
@@ -361,6 +364,9 @@ export class Host {
         case Op.Root: {
           const set = fabric.createChildSet(this.rootTag)
           const slot = out.word()
+          // React Native measures nothing in a picture whose styles are the ones from before, and gives its views the boxes they once had. Letters
+          // that have changed their size since then don't fit in them. One style that always changes makes it measure what is out of date.
+          if (this.lettersChanged) nodes[slot] = fabric.cloneNodeWithNewProps(nodes[slot]!, { minHeight: this.stats.commits % 2 })
           this.shown = { node: nodes[slot]!, handle: this.handles[slot]! }
           fabric.appendChildToSet(set, this.shown.node)
           fabric.completeRoot(this.rootTag, set)
