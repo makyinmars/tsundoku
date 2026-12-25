@@ -19,7 +19,8 @@ struct Shown {
     menus: bool
 }
 
-/// What the view says. Every message names its book, so it is right whenever it arrives.
+/// What the view says. Every message names its book, so it is right whenever it arrives. Only after a new `go` something older may still be on
+/// its way, so the view answers each with `At`, also when the book lay there already.
 @derive(Eq, std.Json)
 pub enum Said {
     /// The reader is at this page now: a book opened there, a finger let go, or Blood moved the page. It is said before the paper lies

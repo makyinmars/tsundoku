@@ -16,6 +16,8 @@ pub struct Shelf {
     pub stage: Stage = .Shelf
     /// One more each time Blood itself moves the page. The view obeys a new number, and it never goes back.
     pub go: u32 = 0
+    /// The book that was sent to its start, until the view says that it lies there, at page 0 or 1. What it says before that is older.
+    pub sent: str = ""
     /// The file picker is open.
     pub picking: bool = false
     /// Files to copy in. The first one is on its way.
@@ -192,6 +194,7 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Restart => {
             let .Some(at) = shelf.open() else { return }
             shelf.go += 1
+            shelf.sent = shelf.library.books[at].id.clone()
             shelf.library.forget(at)
             shelf.save(mut cmds)
         }
@@ -207,6 +210,10 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         }
         .Said(.At { book, page }) => {
             let .Some(at) = shelf.library.at(book) else { return }
+            if shelf.sent == book {
+                if page > 1 { return }
+                shelf.sent = ""
+            }
             // At every opening the view says where the book is. That is no news, and nothing was read.
             if page == shelf.library.books[at].page { return }
             shelf.library.went(at, page)
