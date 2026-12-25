@@ -91,7 +91,7 @@ class Painter {
     glDisableVertexAttribArray(1)
   }
 
-  /** The bottom, top, free edge and flat faces of a slab. */
+  /** The bottom, top and free edge of a slab, and the hinge and flat faces of a board. */
   private fun sides(slab: Slab) {
     val dx = -cos(slab.angle)
     val dz = sin(slab.angle)
@@ -109,6 +109,7 @@ class Painter {
     quad(base * 0.7f, floatArrayOf(0f, h, lo), floatArrayOf(r, h, lo), floatArrayOf(r, h, hi), floatArrayOf(0f, h, hi))
     quad(base * 0.94f, floatArrayOf(r, -h, lo), floatArrayOf(r, h, lo), floatArrayOf(r, h, hi), floatArrayOf(r, -h, hi))
     if (!slab.paper) {
+      quad(base * 0.94f, floatArrayOf(0f, -h, lo), floatArrayOf(0f, h, lo), floatArrayOf(0f, h, hi), floatArrayOf(0f, -h, hi))
       quad(base, floatArrayOf(0f, -h, lo), floatArrayOf(r, -h, lo), floatArrayOf(r, h, lo), floatArrayOf(0f, h, lo))
       quad(base, floatArrayOf(0f, -h, hi), floatArrayOf(r, -h, hi), floatArrayOf(r, h, hi), floatArrayOf(0f, h, hi))
     }
@@ -122,20 +123,25 @@ class Painter {
     glBindBuffer(GL_ARRAY_BUFFER, grid[0])
     glVertexAttribPointer(0, 2, GL_FLOAT, false, 0, 0)
     glEnable(GL_CULL_FACE)
+    glEnable(GL_POLYGON_OFFSET_FILL)
     for ((i, s) in picture.sheets.withIndex()) {
       glUniform3fv(sheet.place("pose"), 1, s.pose, 0)
       glUniform4fv(sheet.place("lie"), 1, s.lie, 0)
       glUniform1f(sheet.place("fold"), if (s.page) 1f else 0f)
       // Each side is shaded by the sheet beside it. The outside of the cover has none, and keeps its light.
+      // Where two sheets touch, a few steps of depth say which one lies on top: on the left the later one, on the right the earlier one.
       s.upper?.let {
+        glPolygonOffset(0f, -STEPS * i)
         if (s.page) beside(picture.sheets[i + 1].pose, FRONT, PI.toFloat()) else beside(s.pose, 0f, 0f)
         side(skin(it), false, mirrored)
       }
       s.lower?.let {
+        glPolygonOffset(0f, STEPS * i)
         beside(picture.sheets[i - 1].pose, if (s.page) BACK else INSIDE, 0f)
         side(skin(it), true, mirrored)
       }
     }
+    glDisable(GL_POLYGON_OFFSET_FILL)
     glDisable(GL_CULL_FACE)
   }
 
@@ -189,6 +195,9 @@ private const val CORNERS = (POINTS - 1) * ROWS * 6
 private const val FRONT = 0.39f
 private const val BACK = 0.32f
 private const val INSIDE = 0.16f
+
+/** Steps of the depth buffer between two touching sheets. Rounding is off by up to three, and the thinnest gap in a book has hundreds. */
+private const val STEPS = 8f
 
 /** The curve is that of point() in Leaf.kt, for every row between the two corners of the free edge. */
 private const val SHEET_VERTEX = """#version 300 es
