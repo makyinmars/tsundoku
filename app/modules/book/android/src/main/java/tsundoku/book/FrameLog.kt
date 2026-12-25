@@ -9,17 +9,18 @@ import java.io.IOException
  * between two callbacks would not do: a frame can be drawn on time and still never be taken by the window.
  */
 class FrameLog(private val file: File?, private val rate: () -> Double) {
+  /** Drawn for the refresh at [vsync], and finished at [ended]. */
+  private class Frame(val vsync: Long, val ended: Long) {
+    var taken = false
+  }
+
   /** One movement, from its first frame to its last. */
   private class Run(val name: String) {
+    val frames = ArrayList<Frame>()
     var turned = 0
     var whole = false
   }
 
-  private val slots = 4096
-  private val vsync = LongArray(slots)
-  private val ended = LongArray(slots)
-  private val taken = BooleanArray(slots)
-  private var count = 0
   private var reports = 0
   /** The run that is being counted, and the one the next frame belongs to. */
   private var run: Run? = null
@@ -46,41 +47,38 @@ class FrameLog(private val file: File?, private val rate: () -> Double) {
    * named by the refresh it was drawn for. Only now does anyone know what became of the frame before.
    */
   fun look(had: Long) {
-    if (count > 0) taken[count - 1] = had == vsync[count - 1]
+    run?.frames?.lastOrNull()?.let { it.taken = had == it.vsync }
     if (run === next) return
-    run?.takeIf { count >= 5 }?.let(::report) // fewer say nothing
+    run?.takeIf { it.frames.size >= 5 }?.let(::report) // fewer say nothing
     run = next
-    count = 0
   }
 
   fun drawn(vsync: Long, ended: Long) {
-    if (run == null || count == slots) return
-    this.vsync[count] = vsync
-    this.ended[count] = ended
-    count++
+    run?.frames?.takeIf { it.size < 4096 }?.add(Frame(vsync, ended)) // a finger can play with a page for minutes
   }
 
   private fun report(run: Run) {
+    val frames = run.frames
     // What the display does, not what the callbacks do: a thread that always needs two refreshes would look like a slower display.
     val hz = rate()
     val refresh = (1e9 / hz).toLong()
     // The window can't take a frame before it is finished, so one that took longer than a refresh was seen later than it was meant.
     // Another frame soon covers one that wasn't taken in time. Nothing covers the last, so it was seen, one refresh later or more.
-    val seen = LongArray(count) {
-      val late = (ended[it] - vsync[it]) / refresh
-      if (taken[it]) vsync[it] + late * refresh else if (it == count - 1) vsync[it] + (late + 1) * refresh else 0
+    val seen = frames.map {
+      val late = (it.ended - it.vsync) / refresh
+      if (it.taken) it.vsync + late * refresh else if (it === frames.last()) it.vsync + (late + 1) * refresh else 0L
     }
     // From the refresh before the first frame, so a slow start counts too.
-    val marks = listOf(vsync[0] - refresh) + seen.filter { it > 0 }
+    val marks = listOf(frames[0].vsync - refresh) + seen.filter { it > 0 }
     val gaps = marks.zipWithNext { a, b -> Math.round((b - a) * hz / 1e9).toInt() }
-    val work = (0 until count).map { (ended[it] - vsync[it]) / 1e6 }.sorted()
+    val work = frames.map { (it.ended - it.vsync) / 1e6 }.sorted()
     Log.i("tsundoku", "%s%s: %d frames at %.0f Hz, %d reached the window, %d pages, %.1f%% one refresh after the last, longest %d, work p50 %.1f p95 %.1f max %.1f ms".format(
-      run.name, if (run.whole) "" else " (cut short)", count, hz, (0 until count).count { taken[it] }, run.turned, 100.0 * gaps.count { it <= 1 } / gaps.size, gaps.max(), work[work.size / 2], work[work.size * 95 / 100], work.last(),
+      run.name, if (run.whole) "" else " (cut short)", frames.size, hz, frames.count { it.taken }, run.turned, 100.0 * gaps.count { it <= 1 } / gaps.size, gaps.max(), work[work.size / 2], work[work.size * 95 / 100], work.last(),
     ))
     // For scripts/measure.py: for every frame the refresh it was meant for and the one it was seen at, or 0. The last line has the number of
     // frames and of pages, and 1 if the run came to its own end.
     val name = "${run.name},${++reports}"
-    val text = (0 until count).joinToString("") { "$name,${vsync[it]},${seen[it]}\n" } + "$name,end,$count,${run.turned},${if (run.whole) 1 else 0}\n"
+    val text = frames.indices.joinToString("") { "$name,${frames[it].vsync},${seen[it]}\n" } + "$name,end,${frames.size},${run.turned},${if (run.whole) 1 else 0}\n"
     file?.let {
       Thread {
         try {
