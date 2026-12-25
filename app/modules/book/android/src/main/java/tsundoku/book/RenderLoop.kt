@@ -1,5 +1,6 @@
 package tsundoku.book
 
+import android.content.Context
 import android.graphics.SurfaceTexture
 import android.opengl.EGL14
 import android.util.Log
@@ -10,7 +11,7 @@ import android.view.TextureView
  * Draws one frame per refresh, and only while something moves. It runs on the UI thread, because a TextureView's picture
  * reaches the screen with that thread's window draw and no other way: a second clock races it and loses pictures.
  */
-class RenderLoop(private val view: TextureView, private val reader: Reader, private val log: FrameLog) : Choreographer.FrameCallback {
+class RenderLoop(private val view: Screen, private val reader: Reader, private val log: FrameLog) : Choreographer.FrameCallback {
   private val choreographer = Choreographer.getInstance()
   private var egl: Egl? = null
   private var waiting = false
@@ -63,14 +64,17 @@ class RenderLoop(private val view: TextureView, private val reader: Reader, priv
     val result = egl.swap(nanos)
     if (result != EGL14.EGL_SUCCESS) Log.e("tsundoku", "eglSwapBuffers 0x%x".format(result))
     if (result == EGL14.EGL_CONTEXT_LOST) return again()
-    takeNow()
+    view.take()
     log.drawn(nanos, System.nanoTime())
     reader.shown()
   }
+}
 
+/** The book's picture in the window. The window's draw takes a new one only when it was told to. */
+class Screen(context: Context) : TextureView(context) {
   /**
-   * Makes the window draw of this same refresh take the frame just swapped. A TextureView takes one only while its update
-   * flag is set, and Android sets it with a message that comes after the draw. Changing isOpaque sets it at once.
+   * The next draw takes the newest picture, also when it is the one from before. Android says so too, but with a message that comes after the
+   * draw of the same refresh, and not at all when it has dropped the picture. At once it says so only to a view that comes into sight.
    */
-  private fun takeNow() = repeat(2) { view.isOpaque = !view.isOpaque }
+  fun take() = onVisibilityChanged(this, VISIBLE)
 }

@@ -39,7 +39,7 @@ import java.util.concurrent.Executors
 class BookView(context: Context, appContext: AppContext) :
   ExpoView(context, appContext), TextureView.SurfaceTextureListener, ReactPointerEventsView {
   private val onMessage by EventDispatcher<Map<String, Any>>()
-  private val texture = TextureView(context)
+  private val texture = Screen(context)
   private val ui = Handler(Looper.getMainLooper())
   /** Some screens slow down at rest, so ask while something moves. */
   private val rate = { (display?.refreshRate ?: 60f).toDouble() }
@@ -225,12 +225,12 @@ class BookView(context: Context, appContext: AppContext) :
   }
 
   /**
-   * When a window goes out of sight, Android drops the picture of a TextureView, and fetches it again only once the view itself is shown anew.
-   * That comes with stopping the app, which takes a moment. Whoever was back before that saw the shelf in place of the open book.
+   * Android calls this to draw the window from scratch, not for each new picture of the book. After Home and straight back, or once somebody
+   * switches "High contrast text", it has dropped them all. A book that lies still makes no new one, and the shelf was seen in its place.
    */
-  override fun onWindowVisibilityChanged(visibility: Int) {
-    super.onWindowVisibilityChanged(visibility)
-    texture.visibility = if (visibility == VISIBLE) VISIBLE else INVISIBLE
+  override fun dispatchDraw(canvas: Canvas) {
+    texture.take()
+    super.dispatchDraw(canvas)
   }
 
   override fun onAttachedToWindow() {
