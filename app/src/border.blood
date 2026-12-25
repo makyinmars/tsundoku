@@ -1,6 +1,7 @@
 namespace app
 
-// Everything that crosses between Blood and native code. Text is made and read here and nowhere else.
+// Everything that crosses between Blood and native code. What comes back is read here and nowhere else. Two things are made elsewhere: the calls
+// `load`, `pick` and `add` in main.blood, where their answers are awaited, and the name `cover-ID` in shelf.blood, by which BookView.kt finds a cover.
 
 // ---------- the book view ----------
 //

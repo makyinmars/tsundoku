@@ -4,7 +4,7 @@ Tsundoku is a manga reader for one person. Read [../PROMPT.md](../PROMPT.md) fir
 
 - The shelf, the menus and all that is saved are [Blood](https://blood-lang.org), in `src/`. The book is a native view of its own, in `modules/book`: Kotlin for Android, and Swift for iOS once that is there. This app needs no TypeScript, and Expo Go can't show it.
 - Blood stays at 0.0.22. blood-native is our copy in `../vendor/blood-native`, and each change to it gets a commit of its own.
-- What crosses between the two halves stands in `src/border.blood` and in `Desk.kt`, nowhere else. Blood says which book lies open and how its reader has it. The view says where the reader is. Change both files together.
+- What crosses between the two halves stands in `src/border.blood`. Its other half is `Desk.kt` for the open book and `LibraryModule.kt` for the files. Change both sides together. Blood says which book lies open and how its reader has it. The view says where the reader is.
 - An open book flies back to the slot it left. So no cover may move while a book is out, and `Shelf.arrange` in `src/main.blood` is the only place that puts books in line.
 - `Desk.kt` decides and `motion/` moves the book. Neither knows Android, so both are tested on the Mac.
 - Tablets already hold a `library.json`. No field in `src/library.blood` may change its name, and a new one needs a default. None may be an enum: one unknown word makes the whole file unreadable for an older app. Saving goes through `Shelf.save`, never through `cmds.save`, which can lose its file when the app is killed.
