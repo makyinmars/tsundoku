@@ -48,6 +48,7 @@ final class BookView: ExpoView {
     for name in [UIApplication.didEnterBackgroundNotification, UIApplication.didBecomeActiveNotification, UIAccessibility.reduceMotionStatusDidChangeNotification] {
       NotificationCenter.default.addObserver(self, selector: #selector(look), name: name, object: nil)
     }
+    registerForTraitChanges([UITraitDisplayScale.self]) { (view: BookView, _) in view.setNeedsLayout() }  // another screen
     // Its programs take a tenth of a second to compile. The shelf appears meanwhile.
     DispatchQueue.global(qos: .userInitiated).async { [weak self] in
       guard let device = MTLCreateSystemDefaultDevice() else { return log.error("There is no GPU") }
