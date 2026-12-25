@@ -32,3 +32,14 @@ def buildBlood = tasks.register('buildBlood', Exec) {
 tasks.matching { it.name.startsWith('merge') && it.name.endsWith('JniLibFolders') }.configureEach {
   dependsOn buildBlood
 }
+
+// React Native makes the bundle anew only when a JavaScript file of the app has changed. It knows neither Blood nor this package, so after a
+// change in Blood alone the bundle no longer fitted the library, and the app ran the old JavaScript copy without a word. buildBlood writes the
+// hash of all Blood sources into host.blood.
+rootProject.subprojects { other ->
+  other.tasks.matching { it.name.startsWith('createBundle') && it.name.endsWith('JsAndAssets') }.configureEach {
+    dependsOn buildBlood
+    inputs.files(['.blood-native/host/host.blood', 'package.json'].collect { new File(projectRoot, it) })
+    inputs.files(fileTree(new File(projectDir, '..')) { include '*.js', 'src/**', 'tools/**' })
+  }
+}
