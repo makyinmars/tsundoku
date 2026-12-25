@@ -178,6 +178,9 @@ class BookView(context: Context, appContext: AppContext) :
 
   // ---------- the window ----------
 
+  /** Whose window this view is in. If the app starts anew, the next one is the current one before this view has left. */
+  private var activity: ComponentActivity? = null
+
   /** Android's bars are away, and the whole screen belongs to the book. */
   private var bare = false
     set(value) {
@@ -192,7 +195,7 @@ class BookView(context: Context, appContext: AppContext) :
    */
   private fun edges() {
     ViewCompat.setSystemGestureExclusionRects(this, if (bare) listOf(Rect(0, 0, width, height)) else emptyList())
-    val window = appContext.currentActivity?.window ?: return
+    val window = activity?.window ?: return
     val bars = WindowCompat.getInsetsController(window, window.decorView)
     if (bare) {
       bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -223,7 +226,8 @@ class BookView(context: Context, appContext: AppContext) :
 
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
-    (appContext.currentActivity as? ComponentActivity)?.onBackPressedDispatcher?.addCallback(back)
+    activity = appContext.currentActivity as? ComponentActivity
+    activity?.onBackPressedDispatcher?.addCallback(back)
   }
 
   override fun onDetachedFromWindow() {
