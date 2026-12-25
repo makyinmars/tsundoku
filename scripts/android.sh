@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds the Android app and installs it. Prints only errors, our own warnings and the result.
-#   scripts/android.sh debug|release [adb serial]
+#   scripts/android.sh debug|release [adb serial, or none to build only]
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
 kind=${1:-debug}
@@ -31,6 +31,7 @@ grep -E "^e: |^w: .*app/modules/|error: |What went wrong|FAILURE" "$log" || true
 grep "BUILD SUCCESSFUL" "$log"
 rm -f "$log"
 
+[ "${2:-}" != none ] || exit 0
 serial=${2:-$(adb devices | awk '$2 == "device" { print $1; exit }')}
 [ -n "$serial" ] || { echo "Built, but no device is connected."; exit 0; }
 adb -s "$serial" install -r "android/app/build/outputs/apk/$kind/app-$kind.apk"
