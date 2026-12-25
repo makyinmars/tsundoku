@@ -11,8 +11,8 @@ import kotlin.math.sin
 data class Slot(val x: Double, val y: Double, val wide: Double, val tall: Double)
 
 /**
- * The opening, in seconds, as pure functions of time. The numbers were measured from the reference video frame by frame and
- * redraw it to within a few pixels. Only the pause before the cover opens is gone: it felt better without.
+ * The opening, in seconds, as pure functions of time. The numbers were measured from the reference video frame by frame.
+ * ReferenceTest says how far each part is from it. Only the pause before the cover opens is gone: it felt better without.
  */
 object Pace {
   /** The cover flies to the middle. It has leaned back after [LEAN], and the shelf is dark after [DUSK]. */
