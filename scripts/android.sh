@@ -14,14 +14,14 @@ port=8097 # 8081 is often another project's
 cd "$root/app"
 if [ ! -d android ] || [ -n "$(find app.json assets ../vendor/blood-native/packages/blood-native/app.plugin.js -newer android/settings.gradle)" ]; then
   EXPO_NO_GIT_STATUS=1 npx expo prebuild --platform android --no-install --clean
-  # Only a debug build needs the network: it gets its code from the Mac.
-  mkdir -p android/app/src/release
-  cat >android/app/src/release/AndroidManifest.xml <<'XML'
+fi
+# Only a debug build needs the network: it gets its code from the Mac.
+mkdir -p android/app/src/release
+cat >android/app/src/release/AndroidManifest.xml <<'XML'
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
   <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
 </manifest>
 XML
-fi
 case "$kind" in debug) task=assembleDebug ;; release) task=assembleRelease ;; *) echo "debug or release?" >&2; exit 2 ;; esac
 log=$(mktemp)
 if (cd android && ./gradlew ":app:$task" -PreactNativeArchitectures=arm64-v8a -PreactNativeDevServerPort=$port \
