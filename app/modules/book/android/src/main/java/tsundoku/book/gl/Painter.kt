@@ -4,7 +4,6 @@ import android.opengl.GLES30.*
 import tsundoku.book.motion.Face
 import tsundoku.book.motion.Picture
 import tsundoku.book.motion.Slab
-import java.nio.Buffer
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.PI
@@ -90,10 +89,9 @@ class Painter(private val part: (Face) -> Pair<Float, Float>) {
     glUniformMatrix4fv(solid.place("camera"), 1, false, picture.camera, 0)
     glBindBuffer(GL_ARRAY_BUFFER, 0)
     glEnableVertexAttribArray(1)
-    val any: Buffer = quads // before API 29 only Buffer has position(), FloatBuffer's own came later
-    any.position(0)
+    quads.position(0)
     glVertexAttribPointer(0, 3, GL_FLOAT, false, 28, quads)
-    any.position(3)
+    quads.position(3)
     glVertexAttribPointer(1, 4, GL_FLOAT, false, 28, quads)
     glDrawArrays(GL_TRIANGLES, 0, corners)
     glDisableVertexAttribArray(1)

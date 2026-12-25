@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Rect
 import android.graphics.SurfaceTexture
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -293,8 +292,7 @@ class BookView(context: Context, appContext: AppContext) :
   private fun release(event: MotionEvent) {
     if (finger == NONE) return
     finger = NONE
-    val palm = Build.VERSION.SDK_INT >= 33 && event.flags and MotionEvent.FLAG_CANCELED != 0
-    val lost = palm || event.actionMasked == MotionEvent.ACTION_CANCEL
+    val lost = event.flags and MotionEvent.FLAG_CANCELED != 0 || event.actionMasked == MotionEvent.ACTION_CANCEL
     val time = event.eventTime / 1000.0
     touch { if (lost) cancel(time) else up(time) }
   }
