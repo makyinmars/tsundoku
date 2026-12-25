@@ -180,6 +180,7 @@ class Library private constructor(private val context: Context) {
 
   private fun volume(folder: File, json: JSONObject = json(folder)): Volume {
     val rows = json.getJSONArray("pages")
+    if (rows.length() == 0) throw JSONException("no pages") // damaged: an import never leaves such a book
     val pages = List(rows.length()) {
       val r = rows.getJSONArray(it)
       val entry = Entry("", ByteArray(0), r.getInt(1), r.getInt(2) == 1, r.getLong(3), r.getLong(4), r.getLong(5), r.getLong(0))
