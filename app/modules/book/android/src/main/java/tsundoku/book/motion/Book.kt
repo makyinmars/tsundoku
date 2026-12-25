@@ -354,9 +354,11 @@ class Book(
     if (stage == Stage.Shelf) return emptyList()
     val out = LinkedHashSet(urgent())
     out.add(Face.Cover)
+    // Leaves that still stick to the cover are never seen: its inside shows instead. A book that is laid open has none.
+    val stuck = if (stage == Stage.Waiting) 0 else first
     fun leaf(n: Int) {
-      if (n == 0) out.add(Face.Inside)
-      if (n in 1..total) {
+      if (n == stuck) out.add(Face.Inside)
+      if (n in stuck + 1..total) {
         out.add(Face.Page(2 * n - 1))
         out.add(Face.Page(2 * n))
       }

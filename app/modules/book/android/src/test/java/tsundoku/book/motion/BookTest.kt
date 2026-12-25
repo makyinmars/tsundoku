@@ -69,6 +69,7 @@ private class Desk(private val leaves: Int = 24, place: Int = 9, mirror: Double 
     if (!book.out) return
     // Between two sheets lies a spread, and each side is shaded by the sheet it faces. The drawing relies on that.
     val sheets = List(picture.sheets, picture::sheet)
+    val asked = book.faces()
     var leaf = if (sheets[0].upper == Face.Inside) leaves else (sheets[0].upper as Face.Page).index / 2
     for ((i, sheet) in sheets.withIndex()) {
       val right = when (i) {
@@ -78,6 +79,8 @@ private class Desk(private val leaves: Int = 24, place: Int = 9, mirror: Double 
         else -> sheet.upper == Face.Page(2 * leaf - 1) && sheet.lower == Face.Page(2 * leaf--) && sheet.page
       }
       if (!right) fail("sheet $i of ${sheets.size} shows ${sheet.upper} and ${sheet.lower} at $now")
+      // Behind the last leaf it says Inside for bare board.
+      for (face in listOfNotNull(sheet.upper, sheet.lower)) if (face !in asked && (i > 0 || face != Face.Inside)) fail("nobody asked for the $face that shows at $now")
       if (i > 0 && gap(pose(sheet), pose(sheets[i - 1])) < -1e-5) fail("sheet $i goes through the one before it at $now")
     }
     val flat = sheets[0].lie[2] == 0f
@@ -277,6 +280,7 @@ class BookTest {
       val book = Book(DP, SLOP)
       book.room(WIDE, HIGH, 1.5)
       book.open(SLOT, 24, 9)
+      val asked = book.faces()
       var now = 0.0
       repeat(step) {
         now += FRAME
@@ -284,6 +288,7 @@ class BookTest {
       }
       book.news.clear()
       book.close { SLOT }
+      assertEquals("closed after $step frames, it asks for more", emptyList<Face>(), book.faces() - asked)
       repeat(40) {
         now += FRAME
         book.advance(FRAME, now, true)
@@ -840,17 +845,19 @@ class BookTest {
     }
   }
 
-  /** The cover waits for these pictures. One that nobody gets to see would only keep it shut. */
+  /** The cover waits for these pictures. One that nobody gets to see would only keep it shut, or the tablet busy while the book moves. */
   @Test fun theOpeningWaitsForWhatItShows() {
     for (leaves in listOf(0, 1, 2, 5, 7, 24, 40)) for (place in 0..leaves) {
       val desk = Desk(leaves, place, open = false)
       val waits = desk.book.urgent().toSet()
+      val asks = desk.book.faces().toSet()
       val shown = HashSet<Face>()
       while (News.Opened !in desk.news) {
         desk.frame()
         for (i in 0 until desk.picture.sheets) desk.picture.sheet(i).run { shown.addAll(listOfNotNull(upper, lower)) }
       }
       assertEquals("$leaves leaves, opened at $place", shown, waits)
+      assertEquals("$leaves leaves, opened at $place, for the opening and for what follows", waits + desk.book.faces(), asks)
     }
   }
 
