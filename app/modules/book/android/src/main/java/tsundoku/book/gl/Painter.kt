@@ -12,8 +12,11 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+/** What a side of a sheet wears: a texture, where the side starts in it, and how much of the width it shows. */
+class Skin(val texture: Int, val start: Float, val width: Float)
+
 /** Draws a [Picture]. It must be called on the thread that owns the GL context. */
-class Painter(private val part: (Face) -> Pair<Float, Float>) {
+class Painter {
   private lateinit var sheet: Program
   private lateinit var solid: Program
   private lateinit var shade: Program
@@ -46,11 +49,10 @@ class Painter(private val part: (Face) -> Pair<Float, Float>) {
     // A driver finishes a program the first time it draws. That belongs here and not under the first tap.
     val slab = Slab(0f, 0f, 0f, 0f, 0f, 0f, 0f, false)
     val sheet = Sheet(LEFT, 0f, 0f, 0f, 0f, Face.Cover, null, page = false)
-    draw(Picture(FloatArray(16), 0f, 1f, floatArrayOf(0f, 0f, 0f, 0f, 0f, 1f), listOf(slab), listOf(sheet)), false) { 0 }
+    draw(Picture(FloatArray(16), 0f, 1f, floatArrayOf(0f, 0f, 0f, 0f, 0f, 1f), listOf(slab), listOf(sheet))) { Skin(0, 0f, 1f) }
   }
 
-  /** [skin] gives the texture for a face. A [mirrored] picture has its left and right swapped by the camera. */
-  fun draw(picture: Picture?, mirrored: Boolean, skin: (Face) -> Int) {
+  fun draw(picture: Picture?, skin: (Face) -> Skin) {
     glClearColor(0f, 0f, 0f, picture?.dim ?: 0f)
     glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
     glDisable(GL_CULL_FACE)
@@ -62,7 +64,7 @@ class Painter(private val part: (Face) -> Pair<Float, Float>) {
     glDisable(GL_BLEND)
     glEnable(GL_DEPTH_TEST)
     drawSlabs(picture)
-    drawSheets(picture, mirrored, skin)
+    drawSheets(picture, skin)
   }
 
   private fun drawShadow(picture: Picture) {
@@ -118,7 +120,8 @@ class Painter(private val part: (Face) -> Pair<Float, Float>) {
     }
   }
 
-  private fun drawSheets(picture: Picture, mirrored: Boolean, skin: (Face) -> Int) {
+  private fun drawSheets(picture: Picture, skin: (Face) -> Skin) {
+    val mirrored = picture.camera[0] < 0f // the camera swaps left and right for a book that reads from left to right
     glUseProgram(sheet.id)
     glUniformMatrix4fv(sheet.place("camera"), 1, false, picture.camera, 0)
     glUniform1f(sheet.place("shade"), picture.shade)
@@ -132,11 +135,11 @@ class Painter(private val part: (Face) -> Pair<Float, Float>) {
       // Each side is shaded by the sheet beside it. The outside of the cover has none, and keeps its light.
       s.upper?.let {
         if (s.page) beside(picture.sheets[i + 1].pose, FRONT, PI.toFloat()) else beside(s.pose, 0f, 0f)
-        side(skin(it), part(it), false, mirrored)
+        side(skin(it), false, mirrored)
       }
       s.lower?.let {
         beside(picture.sheets[i - 1].pose, if (s.page) BACK else INSIDE, 0f)
-        side(skin(it), part(it), true, mirrored)
+        side(skin(it), true, mirrored)
       }
     }
     glDisable(GL_CULL_FACE)
@@ -149,12 +152,11 @@ class Painter(private val part: (Face) -> Pair<Float, Float>) {
   }
 
   /** The upper side faces the reader while the sheet lies on the left, with its spine at the right of the picture. */
-  private fun side(texture: Int, part: Pair<Float, Float>, lower: Boolean, mirrored: Boolean) {
+  private fun side(skin: Skin, lower: Boolean, mirrored: Boolean) {
     glCullFace(if (lower == mirrored) GL_BACK else GL_FRONT)
-    glBindTexture(GL_TEXTURE_2D, texture)
+    glBindTexture(GL_TEXTURE_2D, skin.texture)
     val spine = if (lower == mirrored) 1f else 0f
-    val (start, width) = part // half of a wide page
-    glUniform2f(sheet.place("ends"), start + width * spine, start + width * (1f - spine))
+    glUniform2f(sheet.place("ends"), skin.start + skin.width * spine, skin.start + skin.width * (1f - spine))
     glDrawElements(GL_TRIANGLES, CORNERS, GL_UNSIGNED_SHORT, 0)
   }
 }

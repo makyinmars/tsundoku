@@ -8,6 +8,7 @@ import tsundoku.book.files.BLANK
 import tsundoku.book.files.Pages
 import tsundoku.book.gl.Painter
 import tsundoku.book.gl.Pictures
+import tsundoku.book.gl.Skin
 import tsundoku.book.gl.Smooth
 import tsundoku.book.motion.Book
 import tsundoku.book.motion.Face
@@ -25,7 +26,7 @@ class Reader(
   wake: () -> Unit,
   private val tell: (News) -> Unit,
 ) {
-  private val painter = Painter(::part)
+  private val painter = Painter()
   private val smooth = Smooth()
   private val pictures = Pictures(wake)
   private var pages: Pages? = null
@@ -148,7 +149,7 @@ class Reader(
       Log.i("tsundoku", "pages there ${SystemClock.uptimeMillis() - tapped} ms after the touch")
     }
     val moving = book.advance(dt, nanos / 1e9, ready)
-    smooth.draw { painter.draw(book.picture(), book.mirror < 0, ::texture) }
+    smooth.draw { painter.draw(book.picture(), ::skin) }
     if (!moving && run == "turning") finish(whole = true)
     before = if (moving) nanos else 0L
     return moving
@@ -171,11 +172,10 @@ class Reader(
 
   private fun numbers(faces: List<Face>) = faces.map(layout::page).filter { it != BLANK }
 
-  private fun texture(face: Face) = if (borrowed(face)) pictures.lent else pictures.texture(layout.page(face))
-
-  /** Where a face starts in its picture, and how much of the width it shows. */
-  private fun part(face: Face) = if (borrowed(face)) 0f to 1f else layout.part(face)
-
   /** The cover wears the shelf's own picture of it, which shows the front alone, also when the scan is the whole jacket. */
-  private fun borrowed(face: Face) = face == Face.Cover && pictures.lends(book.small)
+  private fun skin(face: Face): Skin {
+    if (face == Face.Cover && pictures.lends(book.small)) return Skin(pictures.lent, 0f, 1f)
+    val (start, width) = layout.part(face)
+    return Skin(pictures.texture(layout.page(face)), start, width)
+  }
 }
