@@ -10,7 +10,7 @@ A manga reader for one person, made for a [Daylight DC1](https://daylightcompute
 | | |
 | --- | --- |
 | Android | Reading works on a real DC1 (Android 13, 90 Hz). Search, filters and pages read have only been tried on an emulator so far |
-| iPad | Everything has been tried on a simulator (iPad Air, iPadOS 27), and nothing on a real iPad so far |
+| iPad | Everything has been tried on a simulator (iPad Air, iPadOS 18.5 and 27), and nothing on a real iPad so far |
 
 ## Build it
 
@@ -24,7 +24,7 @@ scripts/make-books.py                       # makes books to test with, no real 
 scripts/pdf2cbz.py --tablet *.pdf           # turns scanned PDFs into CBZ files on the tablet
 ```
 
-With several devices connected, always name the one you mean. The iPad app needs Xcode 27 and CocoaPods, and `xcrun simctl list devices` names the simulators.
+With several devices connected, always name the one you mean. The iPad app needs Xcode 27 and CocoaPods, and `xcrun simctl list devices` names the simulators. The way onto a real iPad is in [`app/README.md`](app/README.md#on-a-real-ipad).
 
 ## Where things are
 

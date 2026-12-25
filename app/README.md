@@ -27,3 +27,14 @@ npm test                                      # the Blood tests, without a devic
 | `modules/book/shared` | what the tests of both languages read |
 
 Books are copied into the app. Deleting the app deletes them, and your place in each.
+
+## On a real iPad
+
+Not tried yet. The build for a real iPad succeeds, but it has to be signed with an Apple ID, and that happens in Xcode.
+
+1. Run `../scripts/ios.sh release <simulator's id>` once. It makes the Xcode project. Open `ios/Tsundoku.xcworkspace`.
+2. Target Tsundoku, Signing & Capabilities: choose your Apple ID as the team. A free one will do. If the name `local.tsundoku` is taken, give the app another one there.
+3. Product, Scheme, Edit Scheme, Run: set Build Configuration to Release. A debug build asks the Mac for its code, and it is slower.
+4. Connect the iPad, choose it as the destination, and run. The first time, the iPad asks for Developer Mode (Settings, Privacy & Security) and, with a free Apple ID, for your trust (Settings, General, VPN & Device Management).
+
+With a free Apple ID the app opens for seven days. After that, run it from Xcode again. The books stay. When `app.json`, the app's pictures or its plugin have changed, `ios.sh` makes the project anew, and steps 2 and 3 have to be done again.
