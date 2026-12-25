@@ -1,55 +1,53 @@
 /// One finger's recent path from side to side. Times are seconds on the clock that frames use, positions are pixels.
 final class Track {
-  private var times = [Double](repeating: 0, count: SIZE)
-  private var places = [Double](repeating: 0, count: SIZE)
-  private var count = 0
+  private struct Sample {
+    let time: Double
+    var x: Double
+  }
 
-  private var newest: Double { times[(count - 1) % SIZE] }
+  private var path: [Sample] = []
   /// Where the newest sample was.
-  var last: Double { places[(count - 1) % SIZE] }
+  var last: Double { path[path.count - 1].x }
 
   func add(_ time: Double, _ x: Double) {
     // Two samples at the same moment: keep the later one.
-    if count == 0 || time > newest {
-      times[count % SIZE] = time
-      count += 1
-    }
-    places[(count - 1) % SIZE] = x
+    if path.isEmpty || time > path[path.count - 1].time { path.append(Sample(time: time, x: x)) } else { path[path.count - 1].x = x }
+    if path.count > SIZE { path.removeFirst() }
   }
 
   /// Where the finger was at `time`. A little past the newest sample it runs on, as Android's own resampler does.
   /// A finger at rest sends nothing, so after `REST` the newest sample is the answer.
   func at(_ time: Double) -> Double {
-    let first = max(0, count - SIZE)
-    var i = count - 1
-    while i > first && times[(i - 1) % SIZE] >= time { i -= 1 }
-    let b = i % SIZE
-    if i <= first { return places[b] }
-    let a = (i - 1) % SIZE
-    let gap = times[b] - times[a]
-    let past = time - times[b]
-    if past > REST || past > 0 && (gap < 0.002 || gap > REST) { return places[b] }
-    let to = past > 0 ? times[b] + min(past, min(gap / 2, 0.008)) : time
-    return places[a] + (places[b] - places[a]) * (to - times[a]) / gap
+    var i = path.count - 1
+    while i > 0 && path[i - 1].time >= time { i -= 1 }
+    let b = path[i]
+    if i == 0 { return b.x }
+    let a = path[i - 1]
+    let gap = b.time - a.time
+    let past = time - b.time
+    if past > REST || past > 0 && (gap < 0.002 || gap > REST) { return b.x }
+    let to = past > 0 ? b.time + min(past, min(gap / 2, 0.008)) : time
+    return a.x + (b.x - a.x) * (to - a.time) / gap
   }
 
   /// The finger has sent nothing for so long that `at` says where it rests, now and until it moves again.
-  func rests(_ time: Double) -> Bool { time - newest > REST }
+  func rests(_ time: Double) -> Bool { time - path[path.count - 1].time > REST }
 
   /// Pixels per second when the finger lifts at `time`: the slope of a parabola through the last 100 ms, as in Android's
   /// VelocityTracker. After a sudden stop that parabola points backwards, so the answer is one of the speeds just seen.
   func speed(_ time: Double) -> Double {
-    if count < 2 || time - newest > 0.04 { return 0 }
-    let last = (count - 1) % SIZE
+    let last = path[path.count - 1]
+    if path.count < 2 || time - last.time > 0.04 { return 0 }
     var n = 0.0
     var sx = 0.0, sy = 0.0, sxx = 0.0, sxy = 0.0, sx3 = 0.0, sx2y = 0.0, sx4 = 0.0
     var slowest = Double.infinity, fastest = -Double.infinity
-    for i in stride(from: count - 1, through: max(0, count - 20), by: -1) {
-      let x = times[i % SIZE] - times[last]
+    for i in stride(from: path.count - 1, through: max(0, path.count - 20), by: -1) {
+      let at = path[i]
+      let x = at.time - last.time
       if x < -0.1 { break }
-      let y = places[i % SIZE] - places[last]
-      if n > 0 && times[last] - times[(i + 1) % SIZE] < 0.04 {
-        let step = (places[(i + 1) % SIZE] - places[i % SIZE]) / (times[(i + 1) % SIZE] - times[i % SIZE])
+      let y = at.x - last.x
+      if n > 0 && last.time - path[i + 1].time < 0.04 {
+        let step = (path[i + 1].x - at.x) / (path[i + 1].time - at.time)
         slowest = min(slowest, step)
         fastest = max(fastest, step)
       }

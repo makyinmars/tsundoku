@@ -66,8 +66,8 @@ final class Leaves {
     let leaf = air[i]
     let hit = meet(leaf, x, y, height) ?? Hit(s: 1, row: rowOf(y, height), paper: y, z: 0)
     // With everything flat nobody can see the eye move, so it goes straight to its place.
-    let flat = air.count == 1 && leaf.speed == 0 && sin(leaf.pose.root) < 1e-6
-    if flat { eye = gaze(max(Paper.HOLD, hit.s) * leaf.way, hit.paper) }
+    let flat = air.count == 1 && sin(leaf.pose.root) + sin(leaf.pose.top) + sin(leaf.pose.bottom) < 1e-6
+    if flat { eye = gaze(max(Paper.HOLD, hit.s) * cos(leaf.pose.root), hit.paper) }
     let grip = grab(leaf.pose, leaf.speed, x, hit.row, eye, leaf.way)
     let goal = gaze(handleX(grip, x), hit.paper)
     lead = i
