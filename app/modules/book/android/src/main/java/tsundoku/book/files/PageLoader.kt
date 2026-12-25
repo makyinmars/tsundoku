@@ -34,12 +34,6 @@ class PageLoader<T>(workers: Int, private val load: (Int) -> T, private val read
     }
   }
 
-  /** Everything has to be loaded again, because the surface that held the textures is gone. */
-  fun forget() = synchronized(lock) {
-    done.clear()
-    lock.notifyAll()
-  }
-
   override fun close() = synchronized(lock) {
     closed = true
     lock.notifyAll()

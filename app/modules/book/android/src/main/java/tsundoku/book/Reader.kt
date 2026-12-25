@@ -80,7 +80,7 @@ class Reader(
     book.putAway()
     seen = false
     pictures.lend(null)
-    pictures.show(null, 0, 0) // before the pages, which it reads from
+    pictures.show(null) // before the pages, which it reads from
     pages?.close()
     pages = null
   }
@@ -109,7 +109,8 @@ class Reader(
     val pages = pages ?: return
     if (wide == 0) return // no surface yet
     book.room(wide, high, 1 / pages.shape)
-    pictures.show(pages, book.pageWide, book.pageTall)
+    val (width, height) = book.pageWide to book.pageTall // the pictures are made on other threads, which may not ask the book
+    pictures.show { pages.page(it, width, height) }
   }
 
   private fun begin(name: String) {

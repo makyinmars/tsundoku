@@ -11,7 +11,6 @@ import android.os.Looper
 import android.util.Log
 import tsundoku.book.Egl
 import tsundoku.book.files.PageLoader
-import tsundoku.book.files.Pages
 import tsundoku.book.files.Pixels
 import kotlin.math.max
 import kotlin.math.min
@@ -24,16 +23,13 @@ class Pictures(private val arrived: () -> Unit) {
   private var loader: PageLoader<Pixels>? = null
   private val gpu = Handler(HandlerThread("page upload").apply { start() }.looper)
   private val ui = Handler(Looper.getMainLooper())
+  /** The upload thread's own context. Only that thread uses it. */
   private var shared: Egl? = null
 
   /** The pages that have come. Both halves of a wide page are in one picture. */
   private val textures = HashMap<Int, Int>()
   private var wanted = emptySet<Int>()
-  /** Goes up with every new GL context. The names of an old one mean nothing any more. */
-  private var life = 0
-  /** The life that the upload thread's own context belongs to. Only that thread uses it. */
-  private var uploading = 0
-  /** Goes up with every new book and page size. Pictures still on their way are the wrong ones then. */
+  /** Goes up with every new book, page size and GL context. Pictures still on their way are the wrong ones then. */
   private var round = 0
   private var blank = 0
   /** The shelf's own picture of the cover. It is there at once, and at the size of the slot it is the better one. */
@@ -42,10 +38,9 @@ class Pictures(private val arrived: () -> Unit) {
   private var sharpness = 1f
 
   fun created() {
-    val born = ++life
-    textures.clear()
-    loader?.forget()
+    textures.clear() // the names of an old context mean nothing any more
     lent = 0
+    show(null)
     blank = texture(Bitmap.createBitmap(4, 4, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFFF4F2EC.toInt()) })
     if (glGetString(GL_EXTENSIONS)?.contains("texture_filter_anisotropic") == true) {
       val most = FloatArray(1)
@@ -56,25 +51,20 @@ class Pictures(private val arrived: () -> Unit) {
     gpu.post {
       shared?.release()
       shared = Egl(share = context).also { it.attachNothing() }
-      uploading = born
     }
   }
 
-  /** Another book, another page size, or no book: everything starts over. */
-  fun show(pages: Pages?, width: Int, height: Int) {
+  /** Another book, another page size, or no book: everything starts over. [load] makes the picture of a page, on threads of its own. */
+  fun show(load: ((Int) -> Pixels)?) {
     loader?.close()
     textures.values.forEach(::delete)
     textures.clear()
     val made = ++round
-    loader = pages?.let {
-      PageLoader(2, { page -> it.page(page, width, height) }, { page, pixels -> gpu.post { upload(page, pixels, made) } })
-    }
+    loader = load?.let { PageLoader(2, it) { page, pixels -> gpu.post { upload(page, pixels, made) } } }
   }
 
-  /** Nothing is drawn any more. The context of the drawing thread may be gone already, and the next view's counts its textures from 1 again. */
+  /** Ends the upload thread. Pictures still on their way go with its context. */
   fun quit() {
-    life++
-    show(null, 0, 0)
     gpu.post { shared?.release() }
     gpu.looper.quitSafely()
   }
@@ -87,17 +77,17 @@ class Pictures(private val arrived: () -> Unit) {
   }
 
   private fun upload(page: Int, pixels: Pixels, made: Int) {
-    val born = uploading
+    val home = shared
     val texture = texture(pixels)
     // The drawing thread may use the name only once the GPU has really finished the picture.
     val done = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0)
     while (glClientWaitSync(done, GL_SYNC_FLUSH_COMMANDS_BIT, 1_000_000_000) == GL_TIMEOUT_EXPIRED) Log.w("tsundoku", "page $page: the GPU takes its time")
     glDeleteSync(done)
     ui.post {
-      if (born == life) if (made == round && page in wanted) {
+      if (made == round && page in wanted) {
         textures.put(page, texture)?.let(::delete)
         arrived()
-      } else delete(texture)
+      } else gpu.post { if (home === shared) delete(texture) } // this thread's context may be a newer one by now, which counts from 1 again
     }
   }
 

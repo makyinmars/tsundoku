@@ -201,9 +201,6 @@ class FilesTest {
       loader.want(listOf(8, 9)) // only page 9 is new
       gate.release()
       assertEquals(9, got.take())
-      loader.forget()
-      gate.release(2)
-      assertEquals(listOf(8, 9), List(2) { got.take() })
     }
   }
 
