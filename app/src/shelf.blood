@@ -54,9 +54,11 @@ pub fn Shelf.draw(shelf: Shelf, mut v: native.View<Msg>) {
     let g = grid(v.env)
     let count = shelf.line.len()
     // By title a list starts at the book read last. When the reader looks for something, or has the last ones first, it starts at its top.
-    // Afterwards nobody but the reader moves it.
-    let last = if shelf.asks() || shelf.library.recent_first { 0 } else { shelf.line.find_index { id => id == shelf.library.last } ?? 0 }
-    v.list_from("shelf-${shelf.list}", last / g.across, (count + g.across - 1) / g.across, g.row, native.Style { left: g.covers() - g.side, padding_x: g.side, padding_top: whole(TOP, v.env), padding_bottom: LOW, ..FILL }) { v, row =>
+    // Afterwards nobody but the reader moves it. With another number of columns it is a new list. If a book lies open that one starts there,
+    // because the book has to find its slot.
+    let to = if shelf.stage is .Open { book, .. } { book.clone() } else if shelf.asks() || shelf.library.recent_first { "" } else { shelf.library.last.clone() }
+    let first = (shelf.line.find_index { id => id == to } ?? 0) / g.across
+    v.list_from("shelf-${shelf.list}-${g.across}", first, (count + g.across - 1) / g.across, g.row, native.Style { left: g.covers() - g.side, padding_x: g.side, padding_top: whole(TOP, v.env), padding_bottom: LOW, ..FILL }) { v, row =>
         v.row("covers", native.Style { gap: g.gap, align: .Start }) { v =>
             for at in row * g.across..std.num.min((row + 1) * g.across, count) {
                 match shelf.library.at(shelf.line[at]) {
