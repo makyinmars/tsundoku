@@ -29,8 +29,6 @@ pub struct Mirror {
     ops: u32 = 0
     measures: Vec<u32> = []
     back: bool = false
-    made: Vec<str> = []
-    gone: Vec<str> = []
 }
 
 priv struct Ops { at: u64 = 0 }
@@ -114,7 +112,6 @@ pub fn Mirror.run(mut m: Mirror, w: Vec<u32>) {
             m.set(mut o, w, shot)
             m.adopt(mut o, w, shot)
             m.point(slot, shot)
-            m.made.push(m.name(shot))
         } else if op == OP_PROPS {
             let shot = m.again(o.next(w))
             m.set(mut o, w, shot)
@@ -129,9 +126,7 @@ pub fn Mirror.run(mut m: Mirror, w: Vec<u32>) {
             m.root = m.table[o.next(w).to_u64()]
             m.commits += 1
         } else if op == OP_DROP {
-            let slot = o.next(w).to_u64()
-            m.gone.push(m.name(m.table[slot]))
-            m.table[slot] = 0xFFFF_FFFF
+            m.table[o.next(w).to_u64()] = 0xFFFF_FFFF
         } else if op == OP_LISTEN {
             let _ = o.next(w)
             let _ = o.str(w)
@@ -491,17 +486,6 @@ pub fn Test.sketch<S: std.Storable, Msg: std.Clone + std.Storable>(t: Test<S, Ms
     let out = ""
     t.screen.sketch(t.screen.root, mut out)
     out
-}
-
-/// A view's nativeID, or its kind when it has none.
-priv fn Mirror.name(m: Mirror, shot: u64) -> str {
-    for p in m.shots[shot].props { if p.0 == "nativeID" { return p.1.clone() } }
-    m.shots[shot].view.clone()
-}
-
-/// The views that were made since the last question, and those that went away. A view that only moved or changed is in neither.
-pub fn Test.changes<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>) -> (Vec<str>, Vec<str>) {
-    (std.mem.take(mut t.screen.made), std.mem.take(mut t.screen.gone))
 }
 
 /// The commands sent to native views since the last question, like "12 blur []".
