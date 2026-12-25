@@ -420,14 +420,31 @@ test "black is what holds, and what is under a finger" {
         if key != "more/add" { assert t.prop(path, "accessibilityState") == "{\"selected\":$on}" }
         t.press(path)
         t.wait(100.0)
-        assert t.prop(path, "backgroundColor") == if on { white } else { black }
-        assert t.prop("$path/label", "color") == if on { black } else { white }
+        assert t.prop(path, "backgroundColor") == black && t.prop("$path/label", "color") == white
         // The finger slides off, and nothing was chosen.
         t.drag("page/rail")
         t.wait(200.0)
         assert t.prop(path, "backgroundColor") == if on { black } else { white }
     }
     assert !shelf_of(t).asks()
+}
+
+/// The rows of the rail that are black.
+fn chosen(t: native.Test<State, Msg>) -> str {
+    let rows: Vec<str> = ["all", "reading", "new", "finished", "title", "recent"]
+    std.text.join(rows.filter { key => t.prop("page/rail/$key", "backgroundColor") == "#${INK.argb}" }, " ")
+}
+
+test "a quick tap leaves no moment without a black row" {
+    let t = from_top()
+    for (key, black) in [("new", "new title"), ("recent", "new recent"), ("all", "all recent"), ("title", "all title")] {
+        t.tap("page/rail/$key")
+        // The press shows for 90 ms more.
+        for ms in [0.0f32, 80.0, 20.0] {
+            t.wait(ms)
+            assert chosen(t) == black
+        }
+    }
 }
 
 test "numbers are written the same way everywhere" {

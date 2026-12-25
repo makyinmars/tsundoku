@@ -132,14 +132,14 @@ priv fn Shelf.search(shelf: Shelf, mut v: native.View<Msg>) {
 /// Three pixels on the tablet. Less looks grey there, and a part of a pixel looks blurred.
 priv fn frame(e: native.Env) -> f32 { (1.6 * e.scale).round() / e.scale }
 
-/// One of several to choose from. Black means chosen. A filter that nothing would pass can't be pressed.
+/// One of several to choose from. Black means chosen, or under a finger. A filter that nothing would pass can't be pressed.
 priv fn choice(key: str, label: str, count: Option<u32>, on: bool, move msg: Msg, mut v: native.View<Msg>) {
     let dead = !on && count == .Some(0)
-    v.row(key, native.Style { height: 44.0, margin_left: -12.0, margin_right: -8.0, padding_left: 12.0, padding_right: 8.0, gap: 8.0, radius: 12.0, background: if on { INK } else { PAPER }, press_background: if on { PAPER } else { INK } }) { v =>
+    v.row(key, native.Style { height: 44.0, margin_left: -12.0, margin_right: -8.0, padding_left: 12.0, padding_right: 8.0, gap: 8.0, radius: 12.0, background: if on { INK } else { PAPER }, press_background: INK }) { v =>
         if !dead { v.on_press(msg.clone()) }
         // Said either way: Android keeps the last one when nothing is said.
         v.set_json(v.parent(), native.K_ACCESSIBILITY_STATE, "{\"selected\":$on}")
-        let black = on != v.pressed()
+        let black = on || v.pressed()
         v.lines("label", label, 1, native.Style { flex: 1.0, font_size: 16.0, weight: .Medium, color: if black { PAPER } else if dead { FAINT } else { INK } })
         if count is .Some(n) { v.text("count", grouped(n), native.Style { font_size: 14.0, weight: .Medium, tabular: true, color: if black { PAPER } else if dead { FAINT } else { SOFT } }) }
     }
