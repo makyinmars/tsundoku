@@ -38,6 +38,8 @@ test "22 finds 22 first, then 220 to 229, and never 122" {
     assert hits("22", all) == ["One Piece 22", "One Piece 220", "One Piece 221", "One Piece 222", "One Piece 223", "One Piece 224", "One Piece 225", "One Piece 226", "One Piece 227", "One Piece 228", "One Piece 229"]
     assert hits("300", all) == ["One Piece 300"]
     assert hits("301", all) == []
+    // Only numbers go first when they are whole. Words don't.
+    assert hits("piece 1", ["A Pieces 1", "One Piece 1"]) == ["A Pieces 1", "One Piece 1"]
     // Also when another series would stand before it.
     assert hits("22", ["One Piece 022", "Berserk 220", "Berserk 122", "One Piece Volume 022", "Akira 22"]) == ["Akira 22", "One Piece 022", "One Piece Volume 022", "Berserk 220"]
 }

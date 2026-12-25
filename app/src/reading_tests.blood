@@ -108,7 +108,7 @@ test "the later a book was read, the higher its number, and a look at one change
 }
 
 test "without the book read last, the one before it is that" {
-    let l = Library { books: [Book { id: "a", pages: 200 }, Book { id: "b", pages: 200 }, Book { id: "c", pages: 200 }, Book { id: "d", pages: 200 }] }
+    let l = Library { books: [Book { id: "a", pages: 200 }, Book { id: "b", pages: 200 }, Book { id: "c", pages: 200 }, Book { id: "d", pages: 200 }, Book { id: "e", pages: 200 }] }
     for at in [2u64, 0, 1] { l.went(at, 8) }
     l.remove("d")
     assert l.last == "b"
@@ -118,7 +118,8 @@ test "without the book read last, the one before it is that" {
     assert l.last == "c"
     l.remove("nobody")
     l.remove("c")
-    assert l.last == "" && l.books.is_empty() && l.pages_read() == 27
+    // The one that is left was never read.
+    assert l.last == "" && l.books.len() == 1 && l.pages_read() == 27
 }
 
 test "the tablet's file says which book was read last, and which ones before it" {
