@@ -28,9 +28,3 @@ fun sides(wide: List<Boolean>, shift: Boolean): List<Int> {
   if (out.size % 2 == 1) out += BLANK
   return out
 }
-
-/** The spread that shows a page. */
-fun spreadOf(sides: List<Int>, page: Int) = sides.lastIndexOf(page) / 2
-
-/** The page to remember for a spread: the first one on it. */
-fun pageAt(sides: List<Int>, spread: Int) = sides.subList(spread * 2, spread * 2 + 2).first { it != BLANK }

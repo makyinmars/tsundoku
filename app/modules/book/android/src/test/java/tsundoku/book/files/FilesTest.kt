@@ -16,6 +16,7 @@ import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import tsundoku.book.Layout
 
 /** The cases are shared with the Swift side, so the two can't drift apart. */
 class FilesTest {
@@ -50,6 +51,7 @@ class FilesTest {
     for (count in 1..11) for (bits in 0 until (1 shl count)) for (shift in listOf(false, true)) {
       val wide = List(count) { bits shr it and 1 == 1 }
       val sides = sides(wide, shift)
+      val layout = Layout(wide, true, shift)
       val label = "$wide $shift $sides"
       assertTrue(label, sides.size % 2 == 0 && sides.chunked(2).none { it == listOf(BLANK, BLANK) })
       assertTrue(label, sides.filter { it != BLANK }.zipWithNext().all { (a, b) -> b == a || b == a + 1 })
@@ -57,8 +59,8 @@ class FilesTest {
         val at = sides.indices.filter { sides[it] == page }
         assertEquals(label, if (page == 0) (if (wide[0]) 3 else 1) else if (wide[page]) 2 else 1, at.size)
         if (wide[page]) assertTrue(label, at.takeLast(2).let { it[0] % 2 == 0 && it[1] == it[0] + 1 })
-        val spread = spreadOf(sides, page)
-        assertTrue(label, pageAt(sides, spread) in page - 1..page && spreadOf(sides, pageAt(sides, spread)) == spread)
+        val turned = layout.turned(page)
+        assertTrue(label, layout.page(turned).let { it in page - 1..maxOf(page, 1) && layout.turned(it) == turned })
       }
       if (wide.drop(1).any { !it }) assertTrue("shift does nothing: $label", sides(wide, !shift) != sides)
     }
