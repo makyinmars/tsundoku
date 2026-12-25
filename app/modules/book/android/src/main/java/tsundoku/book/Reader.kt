@@ -39,8 +39,6 @@ class Reader(
   private var wide = 0
   private var high = 0
   private var before = 0L
-  /** Where the book last came to rest. */
-  private var place = 0
   private var run = ""
   /** A book is out whose first pages have not come yet. */
   private var missing = false
@@ -65,7 +63,6 @@ class Reader(
     lay(open.layout)
     pictures.lend(copy)
     book.open(slot, layout.leaves, open.leaf)
-    place = open.leaf
     missing = true
     begin("opening")
   }
@@ -74,7 +71,6 @@ class Reader(
     finish(whole = false)
     lay(open.layout)
     book.lay(layout.leaves, open.leaf)
-    place = open.leaf
   }
 
   fun fold(slot: () -> Slot) {
@@ -99,8 +95,10 @@ class Reader(
 
   fun touch(change: Book.() -> Unit) {
     if (run == "") begin("turning") // a touch while the book opens or closes belongs to that
+    val was = book.place
     book.change()
     tellAll()
+    log.turned(abs(book.place - was))
   }
 
   private fun lay(new: Layout) {
@@ -168,14 +166,7 @@ class Reader(
   private fun tellAll() {
     while (true) {
       val news = book.news.removeFirstOrNull() ?: return
-      when (news) {
-        News.Opened, News.Home -> finish(whole = true)
-        is News.Place -> {
-          log.turned(abs(news.leaf - place))
-          place = news.leaf
-        }
-        News.Middle -> {}
-      }
+      if (news == News.Opened || news == News.Home) finish(whole = true)
       tell(news)
     }
   }

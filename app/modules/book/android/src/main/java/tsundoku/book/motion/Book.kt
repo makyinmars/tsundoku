@@ -52,11 +52,14 @@ class Book(
   var calm = false
   val news = ArrayDeque<News>()
 
+  /** This many leaves will have turned once every page in the air is down. The outside has set it, or has heard of it. */
+  var place = 0
+    private set
+
   private var stage = Stage.Shelf
-  /** All leaves of the book, and the ones of the riffle: from [first] to [goal]. */
+  /** All leaves of the book, and the ones of the riffle: from [first] to [place]. */
   private var total = 0
   private var first = 0
-  private var goal = 0
   private var wide = 1.0
   private var high = 1.0
   private var tall = 1.5
@@ -78,8 +81,6 @@ class Book(
   private var air = emptyList<Pose>()
   /** Nothing lies on the right yet, so the inside of the cover shows. */
   private var bare = false
-  /** The place the outside was last told about. */
-  private var told = 0
 
   /** The cover is about as big as it is on the shelf. */
   val small get() = stage != Stage.Open && stance.size * BOARD < slot().wide * 1.1
@@ -150,7 +151,7 @@ class Book(
   private fun prepare(leaves: Int, place: Int, riffled: Int) {
     finger = null
     total = leaves
-    goal = place
+    this.place = place
     first = place - min(riffled, place)
   }
 
@@ -174,7 +175,7 @@ class Book(
     cover = Pace.cover(t)
     turned = first
     air = buildList {
-      for (k in 0 until goal - first) {
+      for (k in 0 until place - first) {
         val p = (t - Pace.start(k)) / Pace.LEAF
         if (p >= 1) turned++ else if (p > 0) add(riffled(p))
       }
@@ -194,19 +195,16 @@ class Book(
   private fun landed() {
     stage = Stage.Open
     cover = PI
-    lie(goal)
+    lie(place)
     finger?.let(::pull) // it may have come down while there was no page to pull yet
     look()
     news.add(News.Opened)
   }
 
-  private fun lie(place: Int) {
-    leaves = lying(place)
-    told = place
-  }
-
   /** The last leaf lies on the back cover and stays. */
-  private fun lying(place: Int) = Leaves(max(0, total - place - 1), place)
+  private fun lie(place: Int) {
+    leaves = Leaves(max(0, total - place - 1), place)
+  }
 
   private fun advanceClosing(dt: Double) {
     clock += dt
@@ -279,9 +277,9 @@ class Book(
     if (stage != Stage.Open) return
     leave(f, time, lost)
     // The page is turned now, and not when it has landed. Android may end the app in between.
-    val place = leaves.end + leaves.air.count { it.flight.to == PI }
-    if (place != told) news.add(News.Place(place))
-    told = place
+    val was = place
+    place = leaves.end + leaves.air.count { it.flight.to == PI }
+    if (place != was) news.add(News.Place(place))
   }
 
   private fun leave(f: Finger, time: Double, lost: Boolean) {
@@ -316,7 +314,7 @@ class Book(
 
   private fun turn(way: Int) {
     if (!calm) return leaves.turn(way.toDouble())
-    leaves = lying((leaves.end + way).coerceIn(0, leaves.end + leaves.start))
+    lie((leaves.end + way).coerceIn(0, leaves.end + leaves.start))
     look()
   }
 
@@ -356,7 +354,7 @@ class Book(
 
   /** What the opening shows, in the order it comes into view. It waits for these, so nothing else belongs here. */
   fun urgent(): List<Face> =
-    if (stage != Stage.Opening && stage != Stage.Waiting) emptyList() else listOf(Face.Cover, Face.Inside) + (2 * first + 1..min(2 * goal + 1, 2 * total)).map { Face.Page(it) }
+    if (stage != Stage.Opening && stage != Stage.Waiting) emptyList() else listOf(Face.Cover, Face.Inside) + (2 * first + 1..min(2 * place + 1, 2 * total)).map { Face.Page(it) }
 
   /** The faces that are or soon will be on screen, most urgent first. */
   fun faces(): List<Face> {
@@ -370,8 +368,8 @@ class Book(
         out.add(Face.Page(2 * n))
       }
     }
-    val near = if (stage == Stage.Waiting) goal else turned
-    val last = (if (stage == Stage.Opening || stage == Stage.Waiting) goal else turned + air.size) + 1
+    val near = if (stage == Stage.Waiting) place else turned
+    val last = (if (stage == Stage.Opening || stage == Stage.Waiting) place else turned + air.size) + 1
     for (n in near..last) leaf(n)
     for (step in 1..3) {
       leaf(last + step)
