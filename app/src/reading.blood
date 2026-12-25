@@ -1,6 +1,6 @@
 namespace app
 
-// What was read. The library keeps places only, and everything else is worked out from them here.
+// What was read, worked out from the places that the library keeps.
 
 /// Every book is exactly one of these.
 @derive(Copy, Eq, std.Json)

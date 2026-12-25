@@ -29,7 +29,7 @@ pub struct Shelf {
     pub line: Vec<str> = []
     /// The number of the list they stand in. A new one starts at its beginning.
     pub list: u32 = 0
-    /// Something asked for another line while a book was out, and perhaps for a new list as well.
+    /// The `begin` of an `arrange` that waits until the book is back. None while nothing waits.
     pub late: Option<bool> = .None
 }
 
@@ -288,8 +288,7 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
     }
 }
 
-/// What Android's Back does. It closes the keyboard by itself before it asks anybody. An open book listens on its own, and is only asked when
-/// nobody does here.
+/// What Android's Back does. An open keyboard takes it first. An open book hears it through its own view, but only while nobody listens here.
 priv fn Shelf.back(shelf: Shelf, mut v: native.View<Msg>) {
     match shelf.stage {
         .Shelf => { if shelf.asks() { v.on_back(.Reset) } }

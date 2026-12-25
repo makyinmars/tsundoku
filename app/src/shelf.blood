@@ -14,7 +14,7 @@ const TOP: f32 = 56.0
 const LOW: f32 = 60.0
 const GAP: f32 = 24.0
 /// How wide a cover is at least, with letters of the usual size: a tick and "191 of 212 pages" fit below it. It gets a little more, so that whole
-/// covers fill the shelf.
+/// covers fill the shelf, and less only in a window without room for the tools and one cover of this width.
 const WIDE: f32 = 130.0
 /// Room for two lines of title, one for the pages, the bar, and the gap to the next row.
 const CAPTION: f32 = 88.0

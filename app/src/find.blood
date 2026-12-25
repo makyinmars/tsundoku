@@ -1,7 +1,7 @@
 namespace app
 
-// Which covers stand on the shelf, and in which order. In a title that is typed capitals, accents, wide letters, zeros in front of a number
-// and the two kinds of kana make no difference.
+// Which covers stand on the shelf, and in which order. To the search it is all the same whether something is written with capitals, zeros in
+// front of a number, wide letters, the other kind of kana, or the accents of western and central Europe. Those of Vietnamese do matter.
 
 /// The books the reader asked to see, by id, in the order they stand. Ids, because `books` is sorted anew whenever one comes in.
 pub fn Library.line(l: Library, find: str, only: Option<Progress>) -> Vec<str> {
