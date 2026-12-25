@@ -50,7 +50,8 @@ class Egl(share: EGLContext = EGL_NO_CONTEXT, samples: Int = 0) {
   }
 
   fun detach() {
-    eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT)
+    // Another book view may draw on this thread already: Android ends an old activity only after the next one has come.
+    if (eglGetCurrentContext() == context) eglMakeCurrent(display, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT)
     if (target != EGL_NO_SURFACE) eglDestroySurface(display, target)
     target = EGL_NO_SURFACE
   }
