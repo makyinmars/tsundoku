@@ -12,3 +12,9 @@
 <ComicInfo><Title>cut off	nothing
 <?xml version="1.0" encoding="unheard-of"?><ComicInfo><Title>T</Title></ComicInfo>	nothing
 not xml	nothing
+<ComicInfo><Title><![CDATA[P & Q]]></Title></ComicInfo>	P & Q null null
+<ComicInfo><Title>T</Title><Other><Title>x</Title></Other></ComicInfo>	T null null
+<ComicInfo><Title>　漫画　</Title></ComicInfo>	漫画 null null
+<ComicInfo><Series>Book</Series><Volume>３</Volume></ComicInfo>	Book v3 null null
+<ComicInfo><Series>Book</Series><Volume>99999999999</Volume></ComicInfo>	null null null
+<ComicInfo><Other Image="1" Type="FrontCover"/><Pages><Page Image="" Type="FrontCover"/><Page Image="4" Type="FrontCover"/></Pages></ComicInfo>	null null 4

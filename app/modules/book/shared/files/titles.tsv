@@ -7,12 +7,15 @@ One_Piece_v001.cbz	One Piece v001
 One Piece - Chapter 1000.5 [Coloured].CBZ	One Piece - Chapter 1000.5
 Dr. Stone v01.cbz	Dr. Stone v01
 Akira (2).cbz	Akira (2)
+Akira (102).cbz	Akira (102)
 A [B (C) D] E.cbz	A E
 [Group [Sub]] Title.cbz	Title
 Title - (Digital).cbz	Title
 Fate_stay night v01.cbz	Fate_stay night v01
 Title (part one.cbz	Title (part one
 (Digital).cbz	(Digital)
+(Digital) .cbz	(Digital)
+Title v01_, (Digital).cbz	Title v01
 [Group].cbz	[Group]
 Title.cbz.zip	Title
 Vol. 1 (of 3) - Title (2020).cbz	Vol. 1 - Title
@@ -21,3 +24,10 @@ Test 01 - plain.cbz	Test 01 - plain
 .cbz	
 # a Mac writes an accent as a letter of its own
 Pokémon v01.cbz	Pokémon v01
+# an accent right after a bracket
+Title (Digital)́.cbz	Title ́
+# regular expressions don't agree on what a digit, a space and the end of a line are
+Akira (２).cbz	Akira (２)
+Akira (२).cbz	Akira
+Akira v01 (Digital).cbz	Akira v01
+Akira.cbz 	Akira.cbz

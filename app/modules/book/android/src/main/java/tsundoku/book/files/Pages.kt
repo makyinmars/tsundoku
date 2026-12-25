@@ -53,7 +53,8 @@ private fun partsOf(name: String): List<String> {
   val parts = name.split('/').filter { it.isNotEmpty() && it != "." }.toMutableList()
   if (parts.isEmpty()) return listOf("")
   if (extension(parts.last()) in PICTURES) parts[parts.size - 1] = parts.last().substringBeforeLast('.')
-  return parts.map { Normalizer.normalize(it, Normalizer.Form.NFKC).lowercase(Locale.ROOT) }
+  // A sigma at the end of a word has a small form of its own, and every system has its own idea of where a word ends.
+  return parts.map { Normalizer.normalize(it, Normalizer.Form.NFKC).lowercase(Locale.ROOT).replace('ς', 'σ') }
 }
 
 private val ITEM = Regex("([0-9]+)(\\.[0-9]+)?|[^0-9]+")

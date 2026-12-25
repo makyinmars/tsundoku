@@ -1,0 +1,12 @@
+# cover	book	how much of the cover shows
+# volume 100, whose pages are narrower than its cover
+984x1476	687x1080	939x1476
+780x1200	720x1080	780x1170
+780x1200	702x1080	780x1200
+1000x1000	687x1080	1000x1000
+780x1400	720x1080	780x1400
+# exactly a tenth is lost
+100x90	1x1	90x90
+90x100	1x1	90x90
+# half a pixel counts as one
+110x99	19x18	105x99

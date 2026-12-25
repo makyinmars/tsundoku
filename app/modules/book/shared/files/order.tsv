@@ -14,8 +14,11 @@ joined pages	p003.jpg	p004-005.jpg	p006.jpg
 letter after number	p010.jpg	p010a.jpg	p010b.jpg	p011.jpg
 cover by name	cover.jpg	001.jpg	002.jpg	010.jpg
 cover by name, upper case	Front_Cover.PNG	001.jpg	002.jpg
+cover by name, front.jpg	front.jpg	001.jpg	002.jpg
+cover by name, lettered	CoverA.jpg	001.jpg	CoverB.jpg
 cover by name, folder.jpg	folder.jpg	001.jpg	002.jpg
 cover by name, numbered	cover01.jpg	001.jpg	cover02.jpg
+a word that goes on is no cover	001.jpg	cover 2.jpg	coverー.jpg
 a back cover is no cover	001.jpg	002.jpg	back cover.jpg
 cover above folders	cover.jpg	ch 1/001.jpg	ch 2/001.jpg
 cover of a later chapter stays put	ch 1/001.jpg	ch 2/001.jpg	ch 2/cover.jpg
@@ -28,5 +31,12 @@ one-letter folders	a/1.jpg	a/2.jpg	b/1.jpg
 a page beside a folder of the same name	ch 1.jpg	ch 1/001.jpg	ch 2.jpg
 a folder whose name goes on	ch 1/9.jpg	ch 1 extra/1.jpg	ch 2/1.jpg
 folders that end in a dot	vol 1./001.jpg	vol 1./002.jpg	vol 2./001.jpg
+a dot that starts no number	1.a.jpg	1a.jpg
+parts that say nothing	./1.jpg	/2.jpg	3.jpg	.//4.jpg
 no extension	1.2	1.10
-signs, digits, letters	a_1.jpg	a「1」.jpg	a1.jpg	ab.jpg
+signs, digits, letters	a_1.jpg	a~1.jpg	a「1」.jpg	a1.jpg	ab.jpg
+an accent as a letter of its own	é 1.jpg	é 2.jpg	é 10.jpg
+an accent right after a slash	ch 1/́ 1.jpg	ch 1 extra/1.jpg
+half-width kana	ﾍﾟｰｼﾞ1.jpg	ページ2.jpg	ﾍﾟｰｼﾞ10.jpg
+both forms of a small sigma	ΜΕΡΟΣ 1.jpg	μερος 2.jpg	μεροσ 3.jpg	ΜΕΡΟΣ 10.jpg
+rare letters, by their UTF-16	𠮷 1.jpg	﨑 1.jpg

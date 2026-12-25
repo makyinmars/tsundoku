@@ -1,3 +1,6 @@
+accents.cbz
+  é.png | 150 bytes c8774988
+  é.png | 158 bytes ea707665
 bad_crc.cbz
   1.png | 150 bytes c8774988
   2.png | 158 bytes ea707665 damaged
@@ -8,6 +11,9 @@ between.cbz
 bomb_40mb.cbz
   1.png | 150 bytes c8774988
   2.png | 41943040 bytes feeb63ea
+bomb_97mb.cbz
+  1.png | 150 bytes c8774988
+  2.png | can't: too big
 bomb_lying_size.cbz
   1.png | 150 bytes c8774988
   2.png | 4194304 bytes 1147406a damaged
@@ -17,6 +23,7 @@ comment_trap.cbz
 cp437.cbz
   café 1.png | 150 bytes c8774988
   café 2.png | 158 bytes ea707665
+  pàgina 1.png | 163 bytes 38dd84ab
 descriptors.cbz
   000.png | 150 bytes c8774988
   001.png | 158 bytes ea707665
@@ -43,6 +50,13 @@ junk.cbz
   __MACOSX/Book/._001.png | 34 bytes d0e85cf4
   Book/ComicInfo.xml | 60 bytes 5d926694
   Book/credits.txt | 2 bytes d8932aac
+late_start.cbz
+  1.png | 150 bytes c8774988
+  2.png | 158 bytes ea707665
+lost.cbz
+  1.png | 150 bytes c8774988
+  2.png | can't: not where the file says it is
+  3.png | can't: missing from the file
 no_directory.cbz
   000.png | 150 bytes c8774988
   001.png | 158 bytes ea707665
@@ -115,6 +129,9 @@ sjis_digits.cbz
   漫画 第2話.png | 150 bytes c8774988
   漫画 第10話.png | 158 bytes ea707665
   漫画 第1話.png | 163 bytes 38dd84ab
+stored_descriptors.cbz
+  1.png | 174 bytes 89d6127e
+  2.png | 170 bytes 1c40f63b damaged
 torn_directory.cbz
   000.png | 150 bytes c8774988
   001.png | 158 bytes ea707665
@@ -143,6 +160,9 @@ zip64.cbz
   000.png | 150 bytes c8774988
   001.png | 158 bytes ea707665
   002.png | 163 bytes 38dd84ab
+zip64_odd.cbz
+  1.png | 150 bytes c8774988
+  2.png | 158 bytes ea707665
 zip64_prefix.cbz
   000.png | 150 bytes c8774988
   001.png | 158 bytes ea707665

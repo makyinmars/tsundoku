@@ -12,21 +12,21 @@ class Zip:
     def add(s,name,data,method=0,flags=0,extra=b'',desc=False,zip64=False,lie=None,raw=None,note=b'',gone=False):
         off=s.b.tell(); comp=raw if raw is not None else (deflate(data) if method==8 else data)
         c,cs,us=crc(data),len(comp),len(data)
-        if lie: c,cs,us=lie.get('crc',c),lie.get('csize',cs),lie.get('usize',us)
+        lie=lie or {}; c,cs,us=lie.get('crc',c),lie.get('csize',cs),lie.get('usize',us)
         if desc: flags|=8
         lc,lcs,lus=(0,0,0) if desc else (c,cs,us)
         le=ce=extra
         if zip64:
             le=struct.pack('<HHQQ',1,16,lus,lcs)+le; ce=struct.pack('<HHQQQ',1,24,us,cs,off)+ce; lcs=lus=0xffffffff
         s.b.write(struct.pack('<IHHHHHIIIHH',0x04034b50,45 if zip64 else 20,flags,method,0,0x5921,lc,lcs,lus,len(name),len(le))+name+le+comp)
-        if desc: s.b.write(struct.pack('<IIII',0x08074b50,c,cs,us))
+        if desc: s.b.write((b'' if desc=='bare' else b'PK\7\x08')+struct.pack('<III',c,cs,us))
         if gone: return # deleted: still in the file, but not on the list
         f=0xffffffff
-        s.cd.append(struct.pack('<IHHHHHHIIIHHHHHII',0x02014b50,20,45 if zip64 else 20,flags,method,0,0x5921,c,f if zip64 else cs,f if zip64 else us,len(name),len(ce),len(note),0,0,0,f if zip64 else off)+name+ce+note)
-    def done(s,comment=b'',zip64=False,between=b''):
-        off=s.b.tell(); cd=b''.join(s.cd); s.b.write(cd+between); n=len(s.cd)
+        s.cd.append(struct.pack('<IHHHHHHIIIHHHHHII',0x02014b50,20,45 if zip64 else 20,flags,method,0,0x5921,c,f if zip64 else cs,f if zip64 else us,len(name),len(ce),len(note),0,0,0,lie.get('place',f if zip64 else off))+name+ce+note)
+    def done(s,comment=b'',zip64=False,between=b'',more=b'',place=None):
+        off=s.b.tell() if place is None else place; cd=b''.join(s.cd); s.b.write(cd+between); n=len(s.cd)
         if zip64:
-            e=s.b.tell(); s.b.write(struct.pack('<IQHHIIQQQQ',0x06064b50,44,45,45,0,0,n,n,len(cd),off)); s.b.write(struct.pack('<IIQI',0x07064b50,0,e,1))
+            e=s.b.tell(); s.b.write(struct.pack('<IQHHIIQQQQ',0x06064b50,44+len(more),45,45,0,0,n,n,len(cd),off)+more); s.b.write(struct.pack('<IIQI',0x07064b50,0,e,1))
             s.b.write(struct.pack('<IHHHHIIH',0x06054b50,0,0,0xffff,0xffff,0xffffffff,0xffffffff,len(comment))+comment)
         else: s.b.write(struct.pack('<IHHHHIIH',0x06054b50,0,0,n,n,len(cd),off,len(comment))+comment)
         return s.b.getvalue()
@@ -40,9 +40,12 @@ def make():
     o['plain.cbz']=simple([b'1.png',b'2.png',b'10.png'])
     o['sjis.cbz']=simple(['第1話/表紙.png'.encode('cp932'),'第1話/上.png'.encode('cp932'),'第1話/下.png'.encode('cp932'),'第1話/002.png'.encode('cp932')])
     o['sjis_digits.cbz']=simple(['漫画 第2話.png'.encode('cp932'),'漫画 第10話.png'.encode('cp932'),'漫画 第1話.png'.encode('cp932')])
-    o['cp437.cbz']=simple(['café 1.png'.encode('cp437'),'café 2.png'.encode('cp437')])
+    # Read as Shift-JIS, an à and the letter after it are one sign for Apple, and nothing for Windows.
+    o['cp437.cbz']=simple(['café 1.png'.encode('cp437'),'café 2.png'.encode('cp437'),'pàgina 1.png'.encode('cp437')])
     o['utf8_flag.cbz']=simple(['表紙.png'.encode(),'002.png'.encode()],flags=0x800)
     o['utf8_noflag.cbz']=simple(['表紙.png'.encode(),'002.png'.encode()])
+    # Swift takes these two for the same text.
+    o['accents.cbz']=simple(['é.png'.encode(),'e\u0301.png'.encode()])
     z=Zip()
     for n,real,of in [(b'?3?/001.png','第3話/001.png',b'?3?/001.png'),(b'002.png','renamed since.png',b'old.png')]:
         real=real.encode(); z.add(n,P[0],extra=struct.pack('<HHBI',0x7075,5+len(real),1,crc(of))+real)
@@ -58,6 +61,9 @@ def make():
     z=Zip()
     for i in range(3): z.add(b'%03d.png'%i,P[i],method=8 if i else 0,zip64=True)
     z.add(b'gone.png',P[3],gone=True); o['zip64.cbz']=z.done(zip64=True); o['zip64_prefix.cbz']=b'MZ'+b'\x90'*500+o['zip64.cbz']
+    # The place of the list is no number that fits, and of the second file only the place is written long.
+    z=Zip(); z.add(b'1.png',P[0],zip64=True); z.add(b'2.png',P[1],extra=struct.pack('<HHQ',1,8,z.b.tell()),lie={'place':0xffffffff})
+    z.add(b'gone.png',P[3],gone=True); o['zip64_odd.cbz']=z.done(zip64=True,place=1<<63,more=b'\0'*9)
     z=Zip(); z.add(b'001.png',P[0]); z.add(b'002.png',P[1],flags=1,raw=b'\x55'*12+P[1]); z.add(b'003.png',P[2],method=8); o['one_encrypted.cbz']=z.done()
     z=Zip(); z.add(b'001.png',P[0]); z.add(b'002.png',P[1],method=14,raw=b'\x09\x14\x05\x00'+b'\x11'*40); z.add(b'003.png',P[2],method=8); o['one_lzma.cbz']=z.done()
     z=Zip()
@@ -69,6 +75,10 @@ def make():
     d=Zip()
     for i in range(5): d.add(b'%03d.png'%i,P[i],method=8,desc=True)
     f2=d.done(); o['no_directory_descriptors.cbz']=f2[:f2.index(b'PK\1\2')-5]
+    # Only what follows them says how long these are. The first has a false end in it, and the end of the second has no mark.
+    z=Zip(); z.add(b'1.png',P[0]+b'PK\7\x08'+b'.'*20,desc=True); z.add(b'2.png',P[1],desc='bare'); b=z.done(); o['stored_descriptors.cbz']=b[:b.index(b'PK\1\2')+50]
+    # The search for files reads 64 KB at a time, and the mark of the first one lies across two such pieces.
+    b=simple([b'1.png',b'2.png']); o['late_start.cbz']=b'\0'*65534+b[:b.index(b'PK\1\2')]
     o['half_directory.cbz']=full[:cut+80]
     third=full.index(b'PK\1\2',full.index(b'PK\1\2',cut+1)+1); o['torn_directory.cbz']=full[:third]+b'\0'*9+full[third+9:]
     # A deleted file is found by its header, but not on the list. It shows up as soon as the list isn't read.
@@ -83,7 +93,10 @@ def make():
     z=Zip(); z.add(b'1.png',P[0],zip64=True,lie={'csize':(1<<64)-1}); b=z.done(); o['endless.cbz']=b[:b.index(b'PK\1\2')]
     big=b'\0'*(40<<20); z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',big,method=8); o['bomb_40mb.cbz']=z.done()
     z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',big[:4<<20],method=8,lie={'usize':1000}); o['bomb_lying_size.cbz']=z.done()
+    z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',b'\0'*(97<<20),method=8); o['bomb_97mb.cbz']=z.done()
     z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',P[1],lie={'csize':0x7fffff00,'usize':0x7fffff00}); o['past_end.cbz']=z.done()
+    # Two places on the list are wrong. At one there is no file, and the other is too close to the end.
+    z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',P[1],lie={'place':7}); z.add(b'3.png',P[2],lie={'place':740}); o['lost.cbz']=z.done()
     o['empty.cbz']=Zip().done(); o['zero_bytes.cbz']=b''
     o['really_pdf.cbz']=b'%PDF-1.7\n'+b'\x44'*200
     o['really_rar.cbz']=b'Rar!\x1a\x07\x01\x00'+b'\x33'*200; o['really_7z.cbz']=b"7z\xbc\xaf'\x1c\0\4"+b'\x22'*200

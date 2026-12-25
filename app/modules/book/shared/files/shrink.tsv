@@ -1,0 +1,18 @@
+# The pictures are made by a formula: at x, y, in channel c, stands (x * x + x * y + 2 * y * y + 90 * c) % 256.
+# The first four have the width or the height of real pages, and little of the other to be quick.
+# from	to	kind	crc32 of what comes out in Kotlin
+1600x30	760x15	grey	90fe58cc
+30x2400	15x1184	grey	d7ecec6f
+984x30	687x21	colour	25c2fab0
+30x1476	21x1080	colour	ac7abd03
+210x311	80x120	grey	2b7ed897
+210x311	80x120	colour	06377409
+70x36	24x36	grey	d233ab19
+24x100	24x36	grey	48efa24b
+9x14	24x36	grey	85edc9aa
+9x14	24x36	colour	0879a540
+2x3	24x36	grey	a837e0b9
+24x36	24x36	grey	419a7cf7
+24x36	24x36	colour	a957e837
+5x7	1x1	grey	99063bca
+1x1	3x2	colour	72f21407

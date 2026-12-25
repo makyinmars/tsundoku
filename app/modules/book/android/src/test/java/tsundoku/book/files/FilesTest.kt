@@ -33,10 +33,9 @@ class FilesTest {
     }
   }
 
-  @Test fun `ComicInfo names the cover, unless it only says the first page`() {
-    val names = listOf("001", "002", "003", "cover").map { entry("$it.jpg") }
-    fun first(front: Int?) = inOrder(names, front)[0].name
-    assertEquals(listOf("cover.jpg", "cover.jpg", "003.jpg", "cover.jpg"), listOf(null, 0, 2, 9).map(::first))
+  @Test fun `ComicInfo names the cover, unless it only says the first page`() = rows("front.tsv").forEach { row ->
+    val want = row.drop(1)
+    assertEquals(row[0], want, inOrder(want.map(::entry), row[0].toIntOrNull()).map { it.name })
   }
 
   @Test fun `sides face each other as in the paper book`() {
@@ -62,14 +61,16 @@ class FilesTest {
         val turned = layout.turned(page)
         assertTrue(label, layout.page(turned).let { it in page - 1..maxOf(page, 1) && layout.turned(it) == turned })
       }
+      assertEquals("a page it doesn't have: $label", 0, layout.turned(count))
       if (wide.drop(1).any { !it }) assertTrue("shift does nothing: $label", sides(wide, !shift) != sides)
     }
   }
 
   @Test fun titles() = rows("titles.tsv").forEach { assertEquals(it[1], titleOf(it[0])) }
 
-  @Test fun `ComicInfo is read`() = rows("comicinfo.tsv").forEach { row ->
-    assertEquals(row[0], row[1], comicInfo(row[0].toByteArray())?.let { "${it.title} ${it.rightToLeft} ${it.front}" } ?: "nothing")
+  @Test fun `ComicInfo is read`() {
+    for (row in rows("comicinfo.tsv")) assertEquals(row[0], row[1], comicInfo(row[0].toByteArray())?.let { "${it.title} ${it.rightToLeft} ${it.front}" } ?: "nothing")
+    assertEquals("one that is too long", null, comicInfo(("<ComicInfo/>" + " ".repeat(1 shl 20)).toByteArray()))
   }
 
   @Test fun `pictures are known by their first bytes`() = rows("heads.tsv").forEach { (hex, picture) ->
@@ -77,15 +78,14 @@ class FilesTest {
     assertEquals(hex, picture == "yes", startsLikePicture(bytes))
   }
 
-  @Test fun `hidden files and what a Mac adds are no pictures`() {
-    val pictures = listOf("a/1.JPG", "2.jpeg", "3.webp")
-    assertEquals(pictures, (pictures + listOf("a/._1.jpg", "__MACOSX/a/1.jpg", "ComicInfo.xml", "jpg")).filter(::isPicture))
+  @Test fun `hidden files and what a Mac adds are no pictures`() = rows("names.tsv").forEach { row ->
+    for (name in row.drop(1)) assertEquals(name, row[0] == "yes", isPicture(name))
   }
 
-  @Test fun `an id depends on the pages alone`() {
-    val pages = listOf(entry("a", 0x1234abcd, 10), entry("b", 0xff, 20))
-    assertEquals("3078f15da23ebf1de7fb665e72c397d2", idOf(pages))
-    assertEquals(idOf(pages), idOf(listOf(entry("z", 0xff, 20), entry("y", 0x1234abcd, 10))))
+  @Test fun `an id depends on the pages alone`() = rows("ids.tsv").forEach { row ->
+    fun pages(name: String) = row.drop(1).map { it.split(' ').let { (crc, size) -> entry(name, crc.toLong(16), size.toLong()) } }
+    assertEquals(row[0], idOf(pages("a")))
+    assertEquals(row[0], idOf(pages("b").reversed()))
   }
 
   private fun fixtures() = Files.createTempDirectory("zips").toFile().also {
@@ -93,7 +93,6 @@ class FilesTest {
   }
 
   private fun told(file: File) = buildString {
-    appendLine(file.name)
     try {
       Cbz(file).use { cbz ->
         for (e in cbz.entries()) {
@@ -108,7 +107,7 @@ class FilesTest {
   }
 
   @Test fun `awkward archives give what they hold`() {
-    assertEquals(File(cases, "zips.txt").readText(), fixtures().listFiles()!!.sortedBy { it.name }.joinToString("", transform = ::told))
+    assertEquals(File(cases, "zips.txt").readText(), fixtures().listFiles()!!.sortedBy { it.name }.joinToString("") { it.name + "\n" + told(it) })
   }
 
   @Test fun `the first bytes can be read alone`() = Cbz(File(fixtures(), "plain.cbz")).use { cbz ->
@@ -129,6 +128,7 @@ class FilesTest {
     val random = Random(7)
     val seeds = fixtures().listFiles()!!.filter { it.length() in 1..5000 }.sortedBy { it.name }.map { it.readBytes() }
     val file = File.createTempFile("damaged", ".cbz")
+    val all = CRC32()
     repeat(5000) {
       var b = seeds[random.nextInt(seeds.size)].copyOf()
       repeat(1 + random.nextInt(6)) {
@@ -141,8 +141,20 @@ class FilesTest {
         }
       }
       file.writeBytes(b)
-      told(file) // anything but NotABook and NotAPage comes through and fails the test
+      all.update(told(file).toByteArray()) // anything but NotABook and NotAPage comes through and fails the test
     }
+    assertEquals(rows("damaged.txt")[0][0], "%08x".format(all.value))
+  }
+
+  private fun size(text: String) = text.split('x').map { it.toInt() }
+
+  @Test fun `a page is the same on every device`() = rows("shrink.tsv").forEach { row ->
+    val (fromWidth, fromHeight, width, height) = size(row[0]) + size(row[1])
+    val grey = row[2] == "grey"
+    val out = ByteBuffer.allocate(width * height * if (grey) 1 else 4)
+    val picture = Rows { y, into -> for ((c, line) in into.withIndex()) for (x in line.indices) line[x] = (x * x + x * y + 2 * y * y + 90 * c) % 256 }
+    shrink(picture, grey, fromWidth, fromHeight, width, height, out)
+    assertEquals("$row", row[3], "%08x".format(CRC32().apply { update(out.array()) }.value))
   }
 
   @Test fun `paper stays white and a dot pattern keeps its tone`() {
@@ -180,12 +192,9 @@ class FilesTest {
     }
   }
 
-  @Test fun `a cover loses its edges, unless they are too much of it`() {
-    assertEquals(939 to 1476, trimmed(984, 1476, 687, 1080)) // volume 100, whose pages are narrower than its cover
-    assertEquals(780 to 1170, trimmed(780, 1200, 720, 1080))
-    assertEquals(780 to 1200, trimmed(780, 1200, 702, 1080))
-    assertEquals(1000 to 1000, trimmed(1000, 1000, 687, 1080))
-    assertEquals(780 to 1400, trimmed(780, 1400, 720, 1080))
+  @Test fun `a cover loses its edges, unless they are too much of it`() = rows("trimmed.tsv").forEach { row ->
+    val (width, height, toWidth, toHeight) = size(row[0]) + size(row[1])
+    assertEquals("$row", size(row[2]), trimmed(width, height, toWidth, toHeight).toList())
   }
 
   @Test(timeout = 5000) fun `the newest list goes first`() {

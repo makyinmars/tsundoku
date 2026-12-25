@@ -1,0 +1,6 @@
+# where ComicInfo says the cover is	names in reading order
+-	cover.jpg	001.jpg	002.jpg	003.jpg
+0	cover.jpg	001.jpg	002.jpg	003.jpg
+2	003.jpg	001.jpg	002.jpg	cover.jpg
+4	cover.jpg	001.jpg	002.jpg	003.jpg
+9	cover.jpg	001.jpg	002.jpg	003.jpg
