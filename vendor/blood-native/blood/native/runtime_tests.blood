@@ -123,6 +123,24 @@ test "a button does not show a press that the finger has left by then" {
     assert t.app.state.n == 0 && t.prop(add, "opacity") == ""
 }
 
+priv fn draw_beside(s: Count, mut v: View<CountMsg>) {
+    draw_page(s, mut v)
+    v.button("beside", "Add", .Add, Style {})
+}
+
+test "a finger that stops a rolling list presses nothing on it" {
+    let t = Test.open<Count, CountMsg>(Count {}, draw_beside, on_count)
+    t.scroll_to("page", 30.0)
+    t.tap("page/card/add")
+    assert t.app.state.n == 1
+    t.scroll_to("page", 60.0)
+    t.now -= 90 // it has only just passed there
+    t.tap("page/card/add")
+    assert t.app.state.n == 1
+    t.tap("beside")
+    assert t.app.state.n == 2
+}
+
 test "a quick tap stops to show although the view under the next finger goes away" {
     let t = Test.open<Count, CountMsg>(Count {}, draw_page, on_count)
     t.tap("page/card/add")

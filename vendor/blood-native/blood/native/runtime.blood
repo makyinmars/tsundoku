@@ -15,6 +15,8 @@ priv const HOLD_MIN: f32 = 90.0
 priv const LONG_PRESS: f32 = 500.0
 priv const SLOP: f32 = 24.0
 priv const SETTLE: f32 = 60.0
+/// A list that moved this short a time ago is still rolling. It tells of every frame.
+priv const ROLLING: i64 = 100
 
 pub struct Press {
     id: Id = Id {}
@@ -67,6 +69,9 @@ pub struct Runtime<S, Msg> {
     flips: Vec<(u32, bool)> = []
     pulls: Vec<u32> = []
     heights: Vec<BarHeight> = []
+    /// What scrolled last, and when.
+    rolled: Id = Id {}
+    rolled_at: i64 = 0
     left: Id = Id {}
     settle: u32 = 0
     now: i64 = 0
@@ -354,7 +359,11 @@ priv fn Runtime.touch_start<S: std.Storable, Msg: std.Clone + std.Storable>(mut 
     let scrolls = false
     let up = r.view.tree.nodes[i].parent
     while up != NONE {
-        if r.view.tree.nodes[up.to_u64()].flags & F_SCROLL != 0 { scrolls = true }
+        if r.view.tree.nodes[up.to_u64()].flags & F_SCROLL != 0 {
+            // A finger that stops a rolling list presses nothing on it. On Android the list keeps such a touch to itself.
+            if r.view.tree.nodes[up.to_u64()].id == r.rolled && r.now - r.rolled_at < ROLLING && !(r.env.platform is .Android) { return }
+            scrolls = true
+        }
         up = r.view.tree.nodes[up.to_u64()].parent
     }
     let id = r.view.tree.nodes[i].id
@@ -436,6 +445,8 @@ priv fn Runtime.scrolled<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: 
     let at = r.view.tree.find_slot(e.slot)
     if at == NONE { return }
     let id = r.view.tree.nodes[at.to_u64()].id
+    r.rolled = id
+    r.rolled_at = r.now
     for i in 0..r.view.scrolls.len() {
         if r.view.scrolls[i].id == id {
             r.view.scrolls[i].x = e.n[0]
