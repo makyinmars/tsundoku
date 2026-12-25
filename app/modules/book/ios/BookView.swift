@@ -226,7 +226,7 @@ final class BookView: ExpoView {
   /// The covers get a touch only if this view lets it through. Not at once: Close lies over the covers, and the second tap of a double one
   /// must not open the book under it.
   override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-    if desk.takesTouches || CACurrentMediaTime() - folded < DOUBLE_TAP { return bounds.contains(point) ? self : nil }
+    if desk.takesTouches || CACurrentMediaTime() - folded < DOUBLE_TAP { return self }
     if let event { reader.tapped = event.timestamp }
     return nil
   }
