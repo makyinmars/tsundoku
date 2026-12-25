@@ -161,8 +161,15 @@ class Cbz(path: File) : Closeable {
       }
     }
     var p = find(data, DESCRIPTOR, LOCAL, CENTRAL)
-    while (p in 0..length - 16 && at(p, 4).getInt(0) == DESCRIPTOR && at(p, 16).u32(8) != p - data) p = find(p + 4, DESCRIPTOR, LOCAL, CENTRAL)
+    while (p in 0..length - 16 && !ends(at(p, 16), p - data)) p = find(p + 4, DESCRIPTOR, LOCAL, CENTRAL)
     return (if (p < 0) length else p) - data
+  }
+
+  /** Whether a mark ends the data before it. Its four bytes also turn up in a picture by chance. */
+  private fun ends(mark: ByteBuffer, count: Long) = when (mark.getInt(0)) {
+    DESCRIPTOR -> mark.u32(8) == count
+    LOCAL -> mark.u16(8) < 100 // how the next file is packed: no such number is higher
+    else -> mark.u16(10) < 100
   }
 
   /** Reads the part of a header that both kinds share: flags, method, time, checksum, sizes, name, extras. */
