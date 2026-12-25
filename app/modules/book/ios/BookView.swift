@@ -304,9 +304,11 @@ private final class Touches: UIGestureRecognizer {
   override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { release(touches, lost: true) }
 
   private func release(_ touches: Set<UITouch>, lost: Bool) {
-    guard let finger, touches.contains(finger) else { return }
-    self.finger = nil
-    book?.release(finger, lost: lost)
+    if let finger, touches.contains(finger) {
+      self.finger = nil
+      book?.release(finger, lost: lost)
+    }
+    if touches.count == numberOfTouches { state = .failed }  // UIKit wants every recognizer to come to an end
   }
 }
 
