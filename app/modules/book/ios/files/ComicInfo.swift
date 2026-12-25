@@ -8,7 +8,7 @@ func comicInfo(_ xml: Data) -> ComicInfo? {
   if xml.count > 1 << 20 || xml.filter({ $0 != 0 }).range(of: Data("<!DOCTYPE".utf8)) != nil { return nil }  // no entity tricks, in UTF-16 either
   // What can be UTF-8 is UTF-8, whatever its first line says.
   let text = String(data: xml, encoding: .utf8)?
-    .replacingOccurrences(of: #"^(\uFEFF?<\?xml[^>]*encoding=["'])[^"']*"#, with: "$1UTF-8", options: .regularExpression)
+    .replacingOccurrences(of: #"(<\?xml[^>]*encoding=["'])[^"']*"#, with: "$1UTF-8", options: .regularExpression)
   let handler = Handler(), parser = XMLParser(data: text.map { Data($0.utf8) } ?? xml)
   parser.delegate = handler
   guard parser.parse() else { return nil }
