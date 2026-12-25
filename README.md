@@ -4,13 +4,13 @@ A manga reader for one person, made for a [Daylight DC1](https://daylightcompute
 
 - **Pages follow your finger.** They bend while you drag them, can be caught in the air, and a few quick flicks put several in the air at once. A tap near an edge turns one page.
 - **A shelf with search, filters and an order**, and how many pages you have read so far, per book and in total.
-- **CBZ files that are on the device, and nothing else.** No accounts and no network: the release build isn't even allowed to use one.
+- **CBZ files that are on the device, and nothing else.** No accounts and no network: on Android the release build isn't even allowed to use one.
 - Right to left or left to right, set per book. With "Reduce motion" on, nothing flies.
 
 | | |
 | --- | --- |
 | Android | Reading works on a real DC1 (Android 13, 90 Hz). Search, filters and pages read have only been tried on an emulator so far |
-| iPad | Being written in Swift and Metal, not here yet |
+| iPad | Everything has been tried on a simulator (iPad Air, iPadOS 27), and nothing on a real iPad so far |
 
 ## Build it
 
@@ -19,11 +19,12 @@ You need Node 22.13 or newer, JDK 17, the Android SDK with NDK 27.1, and [Blood]
 ```sh
 npm install
 scripts/android.sh release [adb serial]     # builds, installs, and compiles it for speed
+scripts/ios.sh release <simulator's id>     # builds and installs it, for an iPad simulator only
 scripts/make-books.py                       # makes books to test with, no real manga involved
 scripts/pdf2cbz.py --tablet *.pdf           # turns scanned PDFs into CBZ files on the tablet
 ```
 
-With several devices connected, always name the one you mean.
+With several devices connected, always name the one you mean. The iPad app needs Xcode 27 and CocoaPods, and `xcrun simctl list devices` names the simulators.
 
 ## Where things are
 
@@ -31,7 +32,7 @@ With several devices connected, always name the one you mean.
 | --- | --- |
 | [`app/`](app/README.md) | The app: how to test it, how to measure it, and what each part does |
 | `app/src/` | The shelf, the menus and everything that is saved, in Blood |
-| `app/modules/book/` | The book itself: a native view in Kotlin and OpenGL ES |
+| `app/modules/book/` | The book itself: a native view, in Kotlin and OpenGL ES for Android, and in Swift and Metal for the iPad |
 | `vendor/blood-native/` | Our copy of blood-native. The first commit has it unchanged, and each of our changes is a commit of its own |
 | [`PROMPT.md`](PROMPT.md) | The brief: what it must do, what is decided, and the rules |
 

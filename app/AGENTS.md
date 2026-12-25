@@ -2,15 +2,15 @@
 
 Tsundoku is a manga reader for one person. Read [../PROMPT.md](../PROMPT.md) first: what the app must do, what is decided, and the rules. [README.md](README.md) says how to build, test and measure it, and where things are.
 
-- The shelf, the menus and all that is saved are [Blood](https://blood-lang.org), in `src/`. The book is a native view of its own, in `modules/book`: Kotlin for Android, and Swift for iOS once that is there. This app needs no TypeScript, and Expo Go can't show it.
+- The shelf, the menus and all that is saved are [Blood](https://blood-lang.org), in `src/`. The book is a native view of its own, in `modules/book`: Kotlin for Android and Swift for the iPad, with the same files and the same names in both. A change in one belongs in the other. This app needs no TypeScript, and Expo Go can't show it.
 - Blood stays at 0.0.22. blood-native is our copy in `../vendor/blood-native`, and each change to it gets a commit of its own.
 - What crosses between the two halves stands in `src/border.blood`. Its other half is `Desk.kt` for the open book and `LibraryModule.kt` for the files. Change both sides together. Blood says which book lies open and how its reader has it. The view says where the reader is.
 - An open book flies back to the slot it left. So no cover may move while a book is out, and `Shelf.arrange` in `src/main.blood` is the only place that puts books in line.
-- `Desk.kt` decides and `motion/` moves the book. Neither knows Android, so both are tested on the Mac.
+- `Desk` decides and `motion/` moves the book. Neither knows Android or UIKit, so both are tested on the Mac.
 - Tablets already hold a `library.json`. No field in `src/library.blood` may change its name, and a new one needs a default. None may be an enum: one unknown word makes the whole file unreadable for an older app. Saving goes through `Shelf.save`, never through `cmds.save`, which can lose its file when the app is killed.
-- Nothing goes over the network. The release build has no permission for it. No real manga in git. The repository on GitHub is private: only `main` goes there, and only when the owner has asked for it.
+- Nothing goes over the network. On Android the release build has no permission for it. No real manga in git. The repository on GitHub is private: only `main` goes there, and only when the owner has asked for it.
 
-Run `npm test` after a change in `src/`, and the Kotlin tests after one in `modules/book`. Files in `.blood-native/`, `workspace.blood` and `android/` are written by the tools. The rest of this page is blood-native's own introduction to Blood. The [guide](../vendor/blood-native/docs/GUIDE.md) says more, `blood guide` explains the language, and `blood show native.Style` prints one definition from the library.
+Run `npm test` after a change in `src/`, and the Kotlin and Swift tests after one in `modules/book`. Files in `.blood-native/`, `workspace.blood`, `android/` and `ios/` are written by the tools. The rest of this page is blood-native's own introduction to Blood. The [guide](../vendor/blood-native/docs/GUIDE.md) says more, `blood guide` explains the language, and `blood show native.Style` prints one definition from the library.
 
 ## The four parts
 
