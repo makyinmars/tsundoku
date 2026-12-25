@@ -19,16 +19,13 @@ import kotlin.math.min
 
 /** Puts the book, its pictures and the frame log together. Everything here runs on the UI thread. */
 class Reader(
-  /** Pixels per dp, and how far a finger may wander and still tap, in pixels. */
-  dp: Double,
-  slop: Double,
+  private val book: Book,
   private val log: FrameLog,
   /** How often the screen refreshes, in Hz. */
   private val rate: () -> Double,
   wake: () -> Unit,
   private val tell: (News) -> Unit,
 ) {
-  private val book = Book(dp, slop)
   private val painter = Painter(::part)
   private val smooth = Smooth()
   private val pictures = Pictures(wake)

@@ -46,7 +46,7 @@ class BookView(context: Context, appContext: AppContext) :
   private val rate = { (display?.refreshRate ?: 60f).toDouble() }
   private val log = FrameLog(context.getExternalFilesDir(null)?.let { File(it, "frames.csv") }, rate)
   private val reader = Reader(
-    resources.displayMetrics.density.toDouble(), ViewConfiguration.get(context).scaledTouchSlop.toDouble(), log, rate, { loop.wake() }, ::heard,
+    Book(resources.displayMetrics.density.toDouble(), ViewConfiguration.get(context).scaledTouchSlop.toDouble()), log, rate, { loop.wake() }, ::heard,
   )
   private val loop: RenderLoop = RenderLoop(texture, reader, log)
   private val desk = Desk()
