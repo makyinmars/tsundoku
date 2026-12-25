@@ -224,6 +224,15 @@ test "a list can start further down, and after that only a finger moves it" {
     assert t.prop("rows", "contentOffset") == "{\"x\":0,\"y\":2000.0}"
 }
 
+test "going up, the end of a row is there as soon as it is in sight" {
+    let t = Test.open<u64, u64>(40, draw_far, on_far)
+    for row in [33u64, 27] {
+        // One point of it.
+        t.scroll_to("rows", 9.0 + (row + 1).to_f32() * 50.0)
+        assert t.has("rows/$row")
+    }
+}
+
 test "a list starts no further down than its end" {
     let t = Test.open<u64, u64>(99, draw_far, on_far)
     assert t.prop("rows", "contentOffset") == "{\"x\":0,\"y\":${5010.0 - t.app.env.height}}"

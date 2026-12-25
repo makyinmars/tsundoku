@@ -16,5 +16,6 @@ pub fn Scroll.stale(s: Scroll) -> bool {
     let top = if s.y > 0.0 { (s.y / s.row).to_u64() } else { 0 }
     let rows = (s.height / s.row).to_u64() + 2
     let end = if top + rows > s.count { s.count } else { top + rows }
-    top < s.first || end > s.last || s.first + SPARE_ROWS * 3 < top
+    // Padding above the first row keeps the row before `top` in sight a little longer.
+    top <= s.first && s.first > 0 || end > s.last || s.first + SPARE_ROWS * 3 < top
 }
