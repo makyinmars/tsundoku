@@ -119,7 +119,7 @@ pub fn Shelf.bars(shelf: Shelf, mut v: native.View<Msg>) {
     let .Some(open) = shelf.open else { return }
     let .Some(at) = shelf.library.at(open) else { return }
     if !shelf.menus { return }
-    let b = shelf.library.books[at].clone()
+    let b = shelf.library.books[at]
     let bar = native.Style { position: .Absolute, left: 0.0, right: 0.0, padding_x: 32.0 + std.num.max(v.env.left, v.env.right), gap: 12.0, align: .Center, background: PAPER, border_color: INK }
     v.row("top", native.Style { top: 0.0, padding_top: TOP, padding_bottom: 12.0, border_bottom: 1.5, ..bar }) { v =>
         v.button("close", "Close", .Close, chip(true))

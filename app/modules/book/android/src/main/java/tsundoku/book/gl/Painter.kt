@@ -39,7 +39,6 @@ class Painter {
     glBufferData(GL_ARRAY_BUFFER, POINTS * (ROWS + 1) * 8, corners, GL_STATIC_DRAW)
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, grid[1])
     glBufferData(GL_ELEMENT_ARRAY_BUFFER, CORNERS * 2, order, GL_STATIC_DRAW)
-    glBindBuffer(GL_ARRAY_BUFFER, 0)
     glEnableVertexAttribArray(0)
     glDepthFunc(GL_LEQUAL)
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
@@ -52,7 +51,6 @@ class Painter {
   fun draw(picture: Picture?, skin: (Face) -> Skin) {
     glClearColor(0f, 0f, 0f, picture?.dim ?: 0f)
     glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
-    glDisable(GL_CULL_FACE)
     if (picture == null) return
 
     glEnable(GL_BLEND)
