@@ -242,7 +242,7 @@ priv fn Shelf.keep(mut shelf: Shelf, move books: Vec<Book>) {
             .None => shelf.library.books.push(move b)
         }
     }
-    shelf.library.books.sort_by { a, b => by_name(a.title, b.title) }
+    shelf.library.books.sort_by_key { b => by_name(b.title) }
 }
 
 /// Puts the books in line that the reader wants to see. With `begin` in a new list, or else the shelf stays where it is. While a book is out

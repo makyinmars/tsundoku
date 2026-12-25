@@ -8,7 +8,7 @@ priv fn plain(text: str) -> str { std.text.join(words(text), "|") }
 priv fn hits(typed: str, titles: Vec<str>) -> Vec<str> {
     let l = Library { books: [] }
     for t in titles { l.books.push(Book { id: t.clone(), title: t.clone(), pages: 200 }) }
-    l.books.sort_by { a, b => by_name(a.title, b.title) }
+    l.books.sort_by_key { b => by_name(b.title) }
     l.line(typed, .None)
 }
 

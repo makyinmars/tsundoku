@@ -1,15 +1,20 @@
 namespace app
 
-test "titles stand in the order people count" {
-    let titles = ["One Piece 100", "one piece 9", "Akira 2", "One Piece Volume 001", "One Piece 010", "Akira", "One Piece 9b", "Akira 10", "積読 2", "One Piece 09"]
-    titles.sort_by { a, b => by_name(a, b) }
-    assert titles == ["Akira", "Akira 2", "Akira 10", "One Piece 09", "one piece 9", "One Piece 9b", "One Piece 010", "One Piece 100", "One Piece Volume 001", "積読 2"]
+/// These titles, as the shelf puts them.
+priv fn sorted(titles: Vec<str>) -> Vec<str> {
+    let list = titles.clone()
+    list.sort_by_key { t => by_name(t) }
+    list
 }
 
-test "zeros, empty names and huge numbers" {
-    assert by_name("a 0", "a 00") is .Less
-    assert by_name("a 0", "a 1") is .Less
-    assert by_name("", "a") is .Less
-    assert by_name("a", "a") is .Equal
-    assert by_name("v99999999999999999999999", "v100000000000000000000000") is .Less
+test "titles stand in the order people count" {
+    let titles = ["Akira", "Akira 2", "Akira 10", "One Piece 09", "one piece 9", "One Piece 9b", "One Piece 010", "One Piece 100", "One Piece Volume 001", "積読 2"]
+    assert sorted(["One Piece 100", "one piece 9", "Akira 2", "One Piece Volume 001", "One Piece 010", "Akira", "One Piece 9b", "Akira 10", "積読 2", "One Piece 09"]) == titles
+    let odd = ["", "a 0", "a 00", "a 1", "v99999999999999999999999", "v100000000000000000000000"]
+    assert sorted(["v100000000000000000000000", "a 1", "a 00", "", "v99999999999999999999999", "a 0"]) == odd
+}
+
+test "an accent or a sign in front moves no title" {
+    let titles = ["7 Seeds", "100 Days", "[Eden] 1", "Eden 2", "Étoile 2", "etoile 10", "Zebra", "あ 1", "ア 2"]
+    assert sorted(["ア 2", "Zebra", "etoile 10", "100 Days", "あ 1", "Étoile 2", "Eden 2", "7 Seeds", "[Eden] 1"]) == titles
 }

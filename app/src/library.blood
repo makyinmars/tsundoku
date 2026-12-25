@@ -39,31 +39,8 @@ pub struct Book {
 
 pub fn Library.at(l: Library, id: str) -> Option<u64> { l.books.find_index { b => b.id == id } }
 
-/// The way people count: "Volume 2" comes before "Volume 10". Capitals don't matter.
-pub fn by_name(a: str, b: str) -> Ordering {
-    let x = std.text.lower(a)
-    let y = std.text.lower(b)
-    let i: u64 = 0
-    let j: u64 = 0
-    while i < x.len() && j < y.len() {
-        // Where the digits that start here end.
-        let m = std.text.skip_bytes(x, i, std.text.is_ascii_digit)
-        let n = std.text.skip_bytes(y, j, std.text.is_ascii_digit)
-        if m == i || n == j {
-            if x.byte(i) != y.byte(j) { return x.byte(i).cmp(y.byte(j)) }
-            i += 1
-            j += 1
-        } else {
-            while i < m && x.byte(i) == '0' { i += 1 }
-            while j < n && y.byte(j) == '0' { j += 1 }
-            // Without zeros in front, the longer number is the greater one.
-            if m - i != n - j { return (m - i).cmp(n - j) }
-            let order = std.text.cmp(x[i..m], y[j..n])
-            if !(order is .Equal) { return order }
-            i = m
-            j = n
-        }
-    }
-    let rest = (x.len() - i).cmp(y.len() - j)
-    if rest is .Equal { std.text.cmp(a, b) } else { rest }
+/// What titles are sorted by: their words, as the search sees them, and the way people count. "Volume 2" comes before "Volume 10".
+pub fn by_name(title: str) -> (Vec<(u64, str)>, str) {
+    // Numbers have no zeros in front, so the longer one is the greater. They stand before letters. Titles with the same words go letter by letter.
+    (words(title).map { w => (if std.text.is_ascii_digit(w.byte(0)) { w.len() } else { u64.MAX }, w.clone()) }, title.clone())
 }
