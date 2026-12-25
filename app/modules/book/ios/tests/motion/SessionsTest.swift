@@ -45,7 +45,7 @@ private final class Session {
     case "room": book.room(Int(v[0]), Int(v[1]), tall: v[2])
     case "slot": slot = Slot(x: v[0], y: v[1], wide: v[2], tall: v[3])
     case "ready": ready = v[0] == 1
-    case "open": book.open(slot, leaves: Int(v[0]), place: Int(v[1]))
+    case "open": book.open({ [slot] in slot }, leaves: Int(v[0]), place: Int(v[1]))
     case "lay": book.lay(leaves: Int(v[0]), place: Int(v[1]))
     case "close": book.close { self.slot }
     case "away": book.putAway()

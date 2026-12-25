@@ -17,7 +17,7 @@ struct LayoutTest {
       book.mirror = layout.rightToLeft ? 1 : -1
       book.printed = layout.page(.inside) != BLANK
       book.room(1600, 1200, tall: 1.5)
-      book.open(Slot(x: 0, y: 0, wide: 100, tall: 150), leaves: layout.leaves, place: at)
+      book.open({ Slot(x: 0, y: 0, wide: 100, tall: 150) }, leaves: layout.leaves, place: at)
       run(3)
     }
 

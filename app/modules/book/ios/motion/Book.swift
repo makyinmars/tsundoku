@@ -55,6 +55,8 @@ final class Book {
   private var first = 0
   private var wide = 1.0
   private var high = 1.0
+  /// Asked for again and again, because the shelf may move meanwhile. The book keeps this, so a view that owns the book has to pass one with
+  /// `[weak self]`.
   private var slot = { Slot(x: 0, y: 0, wide: 1, tall: 1.5) }
   /// Seconds since this stage began.
   private var clock = 0.0
@@ -97,9 +99,9 @@ final class Book {
   // ---------- opening and closing ----------
 
   /// Takes the book out of its `slot` and opens it at `place`.
-  func open(_ slot: Slot, leaves: Int, place: Int) {
+  func open(_ slot: @escaping () -> Slot, leaves: Int, place: Int) {
     prepare(leaves, place, Pace.LEAVES)
-    self.slot = { slot }
+    self.slot = slot
     stage = .opening
     clock = 0
     due = Pace.HOLD
@@ -119,8 +121,7 @@ final class Book {
     look()
   }
 
-  /// Folds the book, from however it is, into its `slot`. That is asked for again and again, because the shelf may scroll meanwhile.
-  /// The book keeps `slot`, so a view that owns the book has to pass one with `[weak self]`.
+  /// Folds the book, from however it is, into its `slot`.
   func close(_ slot: @escaping () -> Slot) {
     if !out { // nobody has seen it leave
       putAway()
