@@ -198,12 +198,18 @@ class Library private constructor(private val context: Context) {
     return File(home, id)
   }
 
-  /** What the shelf needs to know. Null if there is no readable book in the folder. */
+  /** What the shelf needs to know. Null if there is no readable book in the folder. No value of a wrong kind may get out: Blood would read none of the found books. */
   private fun summary(folder: File): JSONObject? = try {
-    json(folder).apply {
+    json(folder).run {
       volume(folder, this).close()
-      put("pages", getJSONArray("pages").length())
-      put("cover", cover(folder))
+      JSONObject()
+        .put("id", folder.name)
+        .put("title", getString("title"))
+        .put("rtl", getBoolean("rtl"))
+        .put("cover_width", getInt("cover_width"))
+        .put("cover_height", getInt("cover_height"))
+        .put("pages", getJSONArray("pages").length())
+        .put("cover", cover(folder))
     }
   } catch (_: IOException) {
     null
