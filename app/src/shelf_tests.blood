@@ -277,6 +277,17 @@ test "why nothing is there, and the way on" {
     assert line(u) == "a b c"
 }
 
+test "a keyboard over the lower half leaves the answer to a search in sight" {
+    for e in [DC1, LAND] {
+        let t = native.Test.open_in<State, Msg>(State {}, e, draw, on)
+        t.reply("Library", 200, disk("{\"books\":[{\"id\":\"a\",\"title\":\"A\",\"pages\":200}]}"))
+        t.type_text("page/rail/search/find", "x")
+        // A line of 26, 14 below it, and the button.
+        let button = std.num.parse_f32(t.prop("page/nothing/way", "height")) ?? 999.0
+        assert (std.num.parse_f32(t.prop("page/nothing", "top")) ?? 999.0) + 40.0 + button <= e.height / 2.0
+    }
+}
+
 test "a tap on a cover takes the keyboard away, and what was found stays" {
     let t = from_top()
     t.focus("page/rail/search/find")

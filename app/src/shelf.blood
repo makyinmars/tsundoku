@@ -189,9 +189,9 @@ priv fn cover(b: Book, root: str, g: Grid, mut v: native.View<Msg>) {
     }
 }
 
-/// Why no cover is there, and the way on. A keyboard may lie over the lower half.
+/// Why no cover is there, and the way on. It stands in the upper half, because a keyboard may lie over the other one.
 priv fn Shelf.nothing(shelf: Shelf, g: Grid, mut v: native.View<Msg>) {
-    v.col("nothing", native.Style { position: .Absolute, top: 196.0, left: g.covers(), right: g.side, align: .Center }) { v =>
+    v.col("nothing", native.Style { position: .Absolute, top: v.env.height / 4.0, left: g.covers(), right: g.side, align: .Center }) { v =>
         let others = shelf.library.line(shelf.find, .None).len()
         let why = native.Style { font_size: 20.0, line_height: 26.0, weight: .Semibold, text_align: .Center, color: INK, margin_bottom: 14.0 }
         if shelf.library.books.is_empty() {
