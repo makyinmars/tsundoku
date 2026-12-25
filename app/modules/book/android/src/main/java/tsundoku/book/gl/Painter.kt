@@ -2,7 +2,9 @@ package tsundoku.book.gl
 
 import android.opengl.GLES30.*
 import tsundoku.book.motion.Face
+import tsundoku.book.motion.LEFT
 import tsundoku.book.motion.Picture
+import tsundoku.book.motion.Sheet
 import tsundoku.book.motion.Slab
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -42,22 +44,17 @@ class Painter(private val part: (Face) -> Pair<Float, Float>) {
     glDepthFunc(GL_LEQUAL)
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA)
     // A driver finishes a program the first time it draws. That belongs here and not under the first tap.
-    val nothing = Picture()
-    nothing.shadow[5] = 1f
-    nothing.addSlab()
-    nothing.addSheet().run {
-      upper = Face.Cover
-      page = false
-    }
-    draw(nothing, false) { 0 }
+    val slab = Slab(0f, 0f, 0f, 0f, 0f, 0f, 0f, false)
+    val sheet = Sheet(LEFT, 0f, 0f, 0f, 0f, Face.Cover, null, page = false)
+    draw(Picture(FloatArray(16), 0f, 1f, floatArrayOf(0f, 0f, 0f, 0f, 0f, 1f), listOf(slab), listOf(sheet)), false) { 0 }
   }
 
   /** [skin] gives the texture for a face. A [mirrored] picture has its left and right swapped by the camera. */
-  fun draw(picture: Picture, mirrored: Boolean, skin: (Face) -> Int) {
-    glClearColor(0f, 0f, 0f, picture.dim)
+  fun draw(picture: Picture?, mirrored: Boolean, skin: (Face) -> Int) {
+    glClearColor(0f, 0f, 0f, picture?.dim ?: 0f)
     glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT)
     glDisable(GL_CULL_FACE)
-    if (picture.sheets == 0) return
+    if (picture == null) return
 
     glEnable(GL_BLEND)
     glDisable(GL_DEPTH_TEST)
@@ -82,7 +79,7 @@ class Painter(private val part: (Face) -> Pair<Float, Float>) {
 
   private fun drawSlabs(picture: Picture) {
     quads.clear()
-    for (i in 0 until picture.slabs) sides(picture.slab(i))
+    picture.slabs.forEach(::sides)
     val corners = quads.position() / 7
     if (corners == 0) return
     glUseProgram(solid.id)
@@ -128,18 +125,17 @@ class Painter(private val part: (Face) -> Pair<Float, Float>) {
     glBindBuffer(GL_ARRAY_BUFFER, grid[0])
     glVertexAttribPointer(0, 2, GL_FLOAT, false, 0, 0)
     glEnable(GL_CULL_FACE)
-    for (i in 0 until picture.sheets) {
-      val s = picture.sheet(i)
+    for ((i, s) in picture.sheets.withIndex()) {
       glUniform3fv(sheet.place("pose"), 1, s.pose, 0)
       glUniform4fv(sheet.place("lie"), 1, s.lie, 0)
       glUniform1f(sheet.place("fold"), if (s.page) 1f else 0f)
       // Each side is shaded by the sheet beside it. The outside of the cover has none, and keeps its light.
       s.upper?.let {
-        if (s.page) beside(picture.sheet(i + 1).pose, FRONT, PI.toFloat()) else beside(s.pose, 0f, 0f)
+        if (s.page) beside(picture.sheets[i + 1].pose, FRONT, PI.toFloat()) else beside(s.pose, 0f, 0f)
         side(skin(it), part(it), false, mirrored)
       }
       s.lower?.let {
-        beside(picture.sheet(i - 1).pose, if (s.page) BACK else INSIDE, 0f)
+        beside(picture.sheets[i - 1].pose, if (s.page) BACK else INSIDE, 0f)
         side(skin(it), part(it), true, mirrored)
       }
     }

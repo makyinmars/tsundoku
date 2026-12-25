@@ -10,7 +10,6 @@ import tsundoku.book.motion.DP
 import tsundoku.book.motion.SLOP
 import tsundoku.book.motion.Face
 import tsundoku.book.motion.News
-import tsundoku.book.motion.Picture
 import tsundoku.book.motion.Slot
 import java.io.File
 import kotlin.math.cos
@@ -68,8 +67,7 @@ class LayoutTest {
 
     /** The two pages on show, as sides.tsv writes them. */
     fun spread(): String {
-      val picture = Picture().also(book::draw)
-      val sheets = (0 until picture.sheets).map(picture::sheet)
+      val sheets = book.picture()!!.sheets
       val loaded = book.faces().map(layout::page)
       val first = sheets.last { it.lower != null }
       return listOf(first to first.lower!!, sheets[0] to sheets[0].upper!!).joinToString(",") { (sheet, face) ->
@@ -126,8 +124,8 @@ class LayoutTest {
         it.open(Slot(0.0, 0.0, 100.0, 150.0), 24, 9)
       }
       repeat(180) { book.advance(FRAME, it * FRAME, true) }
-      val picture = Picture().also(book::draw)
-      val pages = (0 until picture.sheets).map(picture::sheet).filter { it.upper is Face.Page || it.lower is Face.Page }
+      val picture = book.picture()!!
+      val pages = picture.sheets.filter { it.upper is Face.Page || it.lower is Face.Page }
       assertEquals(2, pages.size)
       for ((page, side) in pages.zip(listOf(-1, 1))) {
         fun corner(along: Float, up: Float): List<Double> {

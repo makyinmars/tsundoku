@@ -12,7 +12,6 @@ import tsundoku.book.gl.Smooth
 import tsundoku.book.motion.Book
 import tsundoku.book.motion.Face
 import tsundoku.book.motion.News
-import tsundoku.book.motion.Picture
 import tsundoku.book.motion.Slot
 import kotlin.math.abs
 import kotlin.math.min
@@ -29,7 +28,6 @@ class Reader(
   private val painter = Painter(::part)
   private val smooth = Smooth()
   private val pictures = Pictures(wake)
-  private val picture = Picture()
   private var pages: Pages? = null
   /** Until a book comes, that of a book with one page. */
   private var layout = Layout(listOf(false), rightToLeft = true, shift = false)
@@ -150,8 +148,7 @@ class Reader(
       Log.i("tsundoku", "pages there ${SystemClock.uptimeMillis() - tapped} ms after the touch")
     }
     val moving = book.advance(dt, nanos / 1e9, ready)
-    book.draw(picture)
-    smooth.draw { painter.draw(picture, book.mirror < 0, ::texture) }
+    smooth.draw { painter.draw(book.picture(), book.mirror < 0, ::texture) }
     if (!moving && run == "turning") finish(whole = true)
     before = if (moving) nanos else 0L
     return moving

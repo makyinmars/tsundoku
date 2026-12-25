@@ -2,13 +2,14 @@ package tsundoku.book.motion
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 
 /** Reduce motion: every frame shows a book that lies still, and none is ever followed by another. */
 class CalmTest {
-  private val picture = Picture()
+  private var picture: Picture? = null
   private var now = 0.0
   private lateinit var book: Book
 
@@ -24,8 +25,8 @@ class CalmTest {
   private fun frame(ready: Boolean = true) {
     now += 1 / 60.0
     assertFalse("it asks for another frame", book.advance(1 / 60.0, now, ready))
-    book.draw(picture)
-    for (i in 0 until picture.sheets) for (a in picture.sheet(i).pose) assertTrue("a sheet stands at $a", a == 0f || a == PI.toFloat())
+    picture = book.picture()
+    for (sheet in picture?.sheets.orEmpty()) for (a in sheet.pose) assertTrue("a sheet stands at $a", a == 0f || a == PI.toFloat())
   }
 
   private fun swipe(from: Double, to: Double, lost: Boolean = false, down: Double = 0.0) {
@@ -65,7 +66,7 @@ class CalmTest {
       assertEquals(listOf(News.Place(10), News.Place(9), News.Middle, News.Place(10), News.Place(9), News.Middle), news())
       book.putAway()
       frame()
-      assertEquals(0, picture.sheets)
+      assertNull(picture)
       assertEquals(emptyList<News>(), news())
     }
   }
@@ -76,14 +77,14 @@ class CalmTest {
     repeat(20) { frame(ready = false) }
     assertEquals(emptyList<News>(), news())
     assertFalse(book.out)
-    assertEquals(0, picture.sheets)
+    assertNull(picture)
     assertEquals(listOf(Face.Cover, Face.Inside, Face.Page(17), Face.Page(18), Face.Page(19)), book.urgent())
     val asks = book.faces().toSet()
     frame()
     assertEquals("for what it waits and for the pages around the reader", setOf<Face>(Face.Inside) + book.faces(), asks)
     assertEquals(listOf<News>(News.Opened), news())
     assertTrue(book.out)
-    assertTrue(picture.dim > 0.9f)
+    assertTrue(picture!!.dim > 0.9f)
   }
 
   @Test fun theEndsHold() {

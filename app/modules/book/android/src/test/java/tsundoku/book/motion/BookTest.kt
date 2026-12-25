@@ -30,7 +30,8 @@ private class Desk(private val leaves: Int = 24, place: Int = 9, mirror: Double 
     it.room(WIDE, HIGH, tall)
     it.open(slot, leaves, place)
   }
-  val picture = Picture()
+  /** The last one that showed the book. */
+  lateinit var picture: Picture
   val news = ArrayList<News>()
   var now = 100.0
 
@@ -46,9 +47,11 @@ private class Desk(private val leaves: Int = 24, place: Int = 9, mirror: Double 
   fun frame(ready: Boolean = true): Boolean {
     now += FRAME
     val more = book.advance(FRAME, now, ready)
-    book.draw(picture)
     while (book.news.isNotEmpty()) news.add(book.news.removeFirst())
-    check()
+    book.picture()?.let {
+      picture = it
+      check()
+    }
     return more
   }
 
@@ -56,8 +59,8 @@ private class Desk(private val leaves: Int = 24, place: Int = 9, mirror: Double 
 
   /** What must hold in every frame: real numbers, no paper under the page or through another, and sheets that belong together. */
   private fun check() {
-    for (i in 0 until picture.sheets) for (corner in 1..2) {
-      val s = picture.sheet(i)
+    val sheets = picture.sheets
+    for ((i, s) in sheets.withIndex()) for (corner in 1..2) {
       val arc = Arc(s.pose[0].toDouble(), s.pose[corner].toDouble())
       for (p in 0..32) {
         val at = point(arc, p / 32.0)
@@ -66,9 +69,7 @@ private class Desk(private val leaves: Int = 24, place: Int = 9, mirror: Double 
       }
     }
     for (c in picture.camera) if (!c.isFinite()) fail("the camera is not a number at $now")
-    if (!book.out) return
     // Between two sheets lies a spread, and each side is shaded by the sheet it faces. The drawing relies on that.
-    val sheets = List(picture.sheets, picture::sheet)
     val asked = book.faces()
     var leaf = if (sheets[0].upper == Face.Inside) leaves else (sheets[0].upper as Face.Page).index / 2
     for ((i, sheet) in sheets.withIndex()) {
@@ -84,13 +85,13 @@ private class Desk(private val leaves: Int = 24, place: Int = 9, mirror: Double 
       if (i > 0 && gap(pose(sheet), pose(sheets[i - 1])) < -1e-5) fail("sheet $i goes through the one before it at $now")
     }
     val flat = sheets[0].lie[2] == 0f
-    if (picture.slabs > 5 || flat && (picture.slabs > 0 || picture.shadow[5] > 0)) fail("${picture.slabs} boards and stacks at $now, and a shadow of ${picture.shadow[5]}")
+    if (picture.slabs.size > 5 || flat && (picture.slabs.isNotEmpty() || picture.shadow[5] > 0)) fail("${picture.slabs.size} boards and stacks at $now, and a shadow of ${picture.shadow[5]}")
   }
 
   private fun pose(sheet: Sheet) = sheet.pose.map { it.toDouble() }.let { (root, top, bottom) -> Pose(root, top, bottom) }
 
   /** The spine's ends and the free corners of every sheet on the screen. */
-  fun corners() = List(picture.sheets, picture::sheet).flatMap { listOf(seen(it, 0.0, 0.0), seen(it, 0.0, 1.0), seen(it, 1.0, 0.0), seen(it, 1.0, 1.0)) }
+  fun corners() = picture.sheets.flatMap { listOf(seen(it, 0.0, 0.0), seen(it, 0.0, 1.0), seen(it, 1.0, 0.0), seen(it, 1.0, 1.0)) }
 
   /** Where a spot of a sheet is on the screen, and how deep: [s] of the way from the spine to the free edge, and [row] of the way down. */
   fun seen(sheet: Sheet, s: Double, row: Double): List<Double> {
@@ -103,7 +104,7 @@ private class Desk(private val leaves: Int = 24, place: Int = 9, mirror: Double 
 
   /** The last place that was told, and the one that can be seen: the page on the left says which one it is. */
   val place get() = (news.lastOrNull { it is News.Place } as News.Place?)?.leaf
-  val open get() = (picture.sheet(0).upper as Face.Page).index / 2
+  val open get() = (picture.sheets[0].upper as Face.Page).index / 2
 
   fun tap(x: Double) {
     book.down(x, 600.0, now)
@@ -350,8 +351,8 @@ class BookTest {
       assertTrue("$what it still moves", !desk.book.advance(FRAME, desk.now + FRAME, true))
       assertTrue(what, desk.book.out)
       desk.frame()
-      assertEquals(what, listOf(28, 29), desk.picture.run { listOf(sheet(1).lower, sheet(0).upper).map { (it as Face.Page).index } })
-      assertEquals("$what its cover is not open", PI.toFloat(), desk.picture.sheet(2).pose[0], 1e-6f)
+      assertEquals(what, listOf(28, 29), desk.picture.run { listOf(sheets[1].lower, sheets[0].upper).map { (it as Face.Page).index } })
+      assertEquals("$what its cover is not open", PI.toFloat(), desk.picture.sheets[2].pose[0], 1e-6f)
       assertTrue(what, News.Home !in desk.news && desk.news.none { it is News.Place })
       desk.tap(540.0)
       desk.run(1.0)
@@ -528,14 +529,12 @@ class BookTest {
       val book = Book(DP, SLOP)
       book.room(WIDE, HIGH, 1.5)
       book.open(SLOT, 24, 9)
-      val picture = Picture()
       var before = 0f
       var now = 0.0
       repeat(200) { frame ->
         now += FRAME
         book.advance(FRAME, now, frame !in lost..lost + 20)
-        book.draw(picture)
-        val cover = picture.sheet(picture.sheets - 1).pose[0]
+        val cover = book.picture()!!.sheets.last().pose[0]
         assertTrue("pages gone at frame $lost: the cover goes back from $before to $cover at $frame", cover >= before)
         before = cover
       }
@@ -854,7 +853,7 @@ class BookTest {
       val shown = HashSet<Face>()
       while (News.Opened !in desk.news) {
         desk.frame()
-        for (i in 0 until desk.picture.sheets) desk.picture.sheet(i).run { shown.addAll(listOfNotNull(upper, lower)) }
+        for (sheet in desk.picture.sheets) shown.addAll(listOfNotNull(sheet.upper, sheet.lower))
       }
       assertEquals("$leaves leaves, opened at $place", shown, waits)
       assertEquals("$leaves leaves, opened at $place, for the opening and for what follows", waits + desk.book.faces(), asks)
@@ -870,7 +869,7 @@ class BookTest {
         val x = SPINE + mirror * (way - from)
         desk.book.move(x, y, desk.now)
         desk.run(0.2)
-        val page = desk.picture.sheet(1)
+        val page = desk.picture.sheets[1]
         val (atX, atY, depth) = desk.seen(page, from / PAGE, y / HIGH)
         assertEquals("taken at $from, $y, mirror $mirror", x, atX, 1.0)
         assertEquals("taken at $from, $y, mirror $mirror", y, atY, 1.0)
@@ -890,7 +889,7 @@ class BookTest {
       while (++samples * 0.0087 < i * FRAME) (start + samples * 0.0087).let { desk.book.move(x(it), 540.0, it) }
       samples--
       desk.frame()
-      if (i > 12) assertEquals("frame $i", x(desk.now), desk.seen(desk.picture.sheet(1), 600 / PAGE, 0.5)[0], 6.0)
+      if (i > 12) assertEquals("frame $i", x(desk.now), desk.seen(desk.picture.sheets[1], 600 / PAGE, 0.5)[0], 6.0)
     }
   }
 
@@ -921,8 +920,8 @@ class BookTest {
   @Test fun theBookNeverJumps() {
     /** Where each sheet is in screen heights, how high it lies and how dark it gets as it stands up. And how dark the shelf is. */
     fun Desk.look(): Map<Any, List<Double>> {
-      book.draw(picture)
-      return List(picture.sheets, picture::sheet).associate { sheet ->
+      picture = book.picture()!!
+      return picture.sheets.associate { sheet ->
         val spots = listOf(0.0, 1.0).flatMap { s -> listOf(0.0, 1.0).flatMap { row -> seen(sheet, s, row).take(2).map { it / HIGH } } }
         (sheet.upper to sheet.lower) to spots + listOf(sheet.lie[2], picture.shade * sin(sheet.pose[0])).map { it.toDouble() }
       } + ("shelf" to listOf(picture.dim.toDouble()))
@@ -955,7 +954,7 @@ class BookTest {
     used.book.open(SLOT, 24, 9)
     val fresh = Desk(place = 9, open = false)
     for (frame in 0..90) {
-      val (one, other) = listOf(fresh, used).map { listOf(it.book.small, it.book.faces(), it.picture.dim) + if (frame > 0) it.corners() else emptyList() }
+      val (one, other) = listOf(fresh, used).map { listOf(it.book.small, it.book.faces()) + if (frame > 0) it.corners() + it.picture.dim else emptyList() }
       assertEquals("frame $frame", one, other)
       fresh.frame()
       used.frame()
@@ -998,7 +997,7 @@ class BookTest {
   @Test fun theCoverWaitsForThePages() {
     for (there in listOf(0.0, 0.3, 0.49, 0.7, 2.0)) {
       val desk = Desk(place = 9, open = false)
-      do desk.frame(ready = desk.now >= 100 + there) while (desk.picture.sheet(desk.picture.sheets - 1).pose[0] == 0f)
+      do desk.frame(ready = desk.now >= 100 + there) while (desk.picture.sheets.last().pose[0] == 0f)
       assertEquals("the pages come after $there s", maxOf(there, Pace.HOLD), desk.now - 100, 0.05)
     }
   }
@@ -1039,10 +1038,10 @@ class BookTest {
     val read = listOf(2, 22).map { place ->
       val desk = Desk(place = place, open = false)
       desk.run(1.04) // the camera comes round, and the first leaf has landed
-      val (_, unread, _, front, read) = List(desk.picture.slabs, desk.picture::slab)
-      val cover = desk.picture.sheet(desk.picture.sheets - 1)
+      val (_, unread, _, front, read) = desk.picture.slabs
+      val cover = desk.picture.sheets.last()
       assertEquals(listOf(cover.pose[0], cover.pose[0]), listOf(front.angle, read.angle))
-      assertEquals("the page on the left lies on its stack", desk.picture.sheet(0).lie[2], unread.to, 1e-6f)
+      assertEquals("the page on the left lies on its stack", desk.picture.sheets[0].lie[2], unread.to, 1e-6f)
       assertTrue("the shadow reaches under the open cover", desk.picture.shadow[1] > 0.5)
       val thick = desk.picture.shadow[4] / 0.1f
       assertEquals("the two stacks are one book", PAGES.toFloat() * thick, unread.to - unread.from + read.to - read.from, 1e-5f)

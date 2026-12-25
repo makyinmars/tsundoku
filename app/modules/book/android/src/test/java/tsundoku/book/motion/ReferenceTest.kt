@@ -28,15 +28,11 @@ class ReferenceTest {
     it.room(WIDE, HIGH, TALL)
     it.open(SLOT, 24, 9)
   }
-  private val picture = Picture()
 
   private fun drawn(dt: Double): Picture {
     book.advance(dt, 0.0, true)
-    book.draw(picture)
-    return picture
+    return book.picture()!!
   }
-
-  private fun Picture.sheet(face: (Sheet) -> Boolean) = (0 until sheets).map { sheet(it) }.firstOrNull(face)
 
   /** A corner of a sheet on the screen, y down. [free] is the free edge and [top] the upper end. */
   private fun Picture.corner(s: Sheet, free: Boolean, top: Boolean): Pair<Double, Double> {
@@ -68,22 +64,22 @@ class ReferenceTest {
   }
 
   @Test fun theCoverFliesAsInTheVideo() = check("lift", 5.0, distances(listOf("cover")) {
-    val s = sheet { it.upper == Face.Cover }!!
+    val s = sheets.first { it.upper == Face.Cover }
     listOf(corner(s, true, true), corner(s, false, true), corner(s, false, false), corner(s, true, false))
   })
 
   @Test fun theCoverOpensAsInTheVideo() = check("cover", 5.0, distances(listOf("front", "inside")) { row ->
-    val s = sheet { if (row.kind == "front") it.upper == Face.Cover else it.lower == Face.Inside }!!
+    val s = sheets.first { if (row.kind == "front") it.upper == Face.Cover else it.lower == Face.Inside }
     listOf(corner(s, true, true), corner(s, true, false), corner(s, false, true), corner(s, false, false))
   })
 
-  @Test fun theBookLandsAsInTheVideo() = check("spine", 5.0, distances(listOf("spine")) { listOf(corner(sheet(0), false, true)) })
+  @Test fun theBookLandsAsInTheVideo() = check("spine", 5.0, distances(listOf("spine")) { listOf(corner(sheets[0], false, true)) })
 
   /** At its fastest a corner moves 147 pixels from one frame to the next, and the recording is up to half a frame off. */
   @Test fun theLeavesFlyAsInTheVideo() = check("leaves", 21.0, distances((1..5).map { "leaf$it" }) { row ->
     assertEquals(5, Pace.LEAVES)
     val page = 2 * (9 - Pace.LEAVES + row.kind.last().digitToInt()) - 1
-    listOf(corner(sheet { it.upper == Face.Page(page) } ?: return@distances emptyList(), true, true))
+    listOf(corner(sheets.find { it.upper == Face.Page(page) } ?: return@distances emptyList(), true, true))
   })
 
   /** The video shows the page first and the cover once it has folded over. */
@@ -92,7 +88,7 @@ class ReferenceTest {
     book.close { SLOT }
     check("closing", 3.0, distances(listOf("close")) { row ->
       val page = row.time < 0.1
-      val s = sheet { if (page) it.lower == Face.Page(18) else it.upper == Face.Cover }!!
+      val s = sheets.first { if (page) it.lower == Face.Page(18) else it.upper == Face.Cover }
       val (spine, top) = corner(s, false, true)
       assertEquals("it folds like a flat drawing", listOf(0.0, top), listOf(shade.toDouble(), corner(s, true, true).second))
       // The pages in the video are stretched to fill its window, so only their height can be compared.

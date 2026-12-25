@@ -373,14 +373,10 @@ class Book(
     return out.toList()
   }
 
-  fun draw(picture: Picture) {
-    picture.clear()
-    if (!out) return
+  /** What to draw now, or null while the book is on the shelf. */
+  fun picture(): Picture? {
+    if (!out) return null
     val s = stance
-    // The black beside pages that don't fill the screen comes last and goes first.
-    picture.dim = (1 - (1 - s.dim) * (1 - s.alone.pow(8))).toFloat()
-    picture.shade = s.shade.toFloat()
-    camera(picture.camera, s)
     val thick = s.thick.toFloat()
     val board = PLANK.toFloat() * thick
     val stack = PAGES.toFloat() * thick
@@ -395,64 +391,55 @@ class Book(
     val boardTall = (tall * BOARD).toFloat()
     val half = tall.toFloat()
 
-    // A soft shadow that shows only below the book.
-    picture.shadow[0] = -BOARD.toFloat() + 0.05f
-    picture.shadow[1] = max(0f, -cos(swing)) * (hingeX + BOARD.toFloat()) - 0.05f
-    picture.shadow[2] = boardTall / 2
-    picture.shadow[3] = 0.045f
-    picture.shadow[4] = 0.1f * thick
-    picture.shadow[5] = 0.22f * thick
+    val slabs = if (thick > 0.001f) listOfNotNull(
+      Slab(0f, 0f, 0f, 0f, board, BOARD.toFloat(), boardTall, false),
+      Slab(0f, 0f, 0f, board, board + left, 1f, half, true),
+      Slab(atan2(hinge, -hingeX), 0f, 0f, -board / 4, 0f, hypot(hinge, hingeX), boardTall, false),
+      Slab(swing, hingeX, hinge, 0f, board, BOARD.toFloat(), boardTall, false),
+      if (right > 0f) Slab(swing, 0f, hinge, -right, 0f, 1f, half, true) else null,
+    ) else emptyList()
 
-    if (thick > 0.001f) {
-      picture.addSlab().set(0f, 0f, 0f, 0f, board, BOARD.toFloat(), boardTall, false)
-      picture.addSlab().set(0f, 0f, 0f, board, board + left, 1f, half, true)
-      picture.addSlab().set(atan2(hinge, -hingeX), 0f, 0f, -board / 4, 0f, hypot(hinge, hingeX), boardTall, false)
-      picture.addSlab().set(swing, hingeX, hinge, 0f, board, BOARD.toFloat(), boardTall, false)
-      if (right > 0f) picture.addSlab().set(swing, 0f, hinge, -right, 0f, 1f, half, true)
-    }
-
-    // From the left to the right, because each sheet shades the ones beside it.
-    val open = stiff(s.cover)
+    val sheets = ArrayList<Sheet>()
     val unread = turned + air.size
-    picture.addSheet().run {
-      set(LEFT, 1f, 0f, board + left, half)
-      upper = if (unread < total) Face.Page(2 * unread + 1) else Face.Inside
-      page = unread < total
-    }
-    for (i in air.indices.reversed()) picture.addSheet().run {
+    sheets += Sheet(LEFT, 1f, 0f, board + left, half, if (unread < total) Face.Page(2 * unread + 1) else Face.Inside, null, page = unread < total)
+    for (i in air.indices.reversed()) {
       val leaf = turned + 1 + i
-      set(air[i], 1f, 0f, board + left + (right - left) * (1 - cos(air[i].root).toFloat()) / 2 + 0.0012f, half)
-      upper = Face.Page(2 * leaf - 1)
-      lower = Face.Page(2 * leaf)
+      val z = board + left + (right - left) * (1 - cos(air[i].root).toFloat()) / 2 + 0.0012f
+      sheets += Sheet(air[i], 1f, 0f, z, half, Face.Page(2 * leaf - 1), Face.Page(2 * leaf))
     }
-    fun Sheet.on(cover: Float, above: Float, length: Float, tall: Float) =
-      set(open, length, cover - sin(swing) * above, hinge - cos(swing) * above, tall)
-    picture.addSheet().run {
-      if (bare) {
-        if (printed) on(hingeX, lift, 1f, half) else on(hingeX, lift, BOARD.toFloat() * 0.99f, boardTall * 0.985f)
-        lower = Face.Inside
-        page = printed
-      } else {
-        on(0f, right + lift, 1f, half)
-        lower = Face.Page(2 * turned)
-      }
+    // These two swing together, each so far [above] the inside of the cover.
+    val open = stiff(s.cover)
+    fun swung(x: Float, above: Float, length: Float, tall: Float, upper: Face?, lower: Face?, page: Boolean) =
+      Sheet(open, length, x - sin(swing) * above, hinge - cos(swing) * above, tall, upper, lower, page)
+    sheets += when {
+      !bare -> swung(0f, right + lift, 1f, half, null, Face.Page(2 * turned), page = true)
+      printed -> swung(hingeX, lift, 1f, half, null, Face.Inside, page = true)
+      else -> swung(hingeX, lift, BOARD.toFloat() * 0.99f, boardTall * 0.985f, null, Face.Inside, page = false)
     }
-    picture.addSheet().run {
-      on(hingeX, -board - 0.0016f, BOARD.toFloat(), boardTall)
-      upper = Face.Cover
-      page = false
-    }
+    sheets += swung(hingeX, -board - 0.0016f, BOARD.toFloat(), boardTall, Face.Cover, null, page = false)
+
+    return Picture(
+      camera(s),
+      // The black beside pages that don't fill the screen comes last and goes first.
+      dim = (1 - (1 - s.dim) * (1 - s.alone.pow(8))).toFloat(),
+      shade = s.shade.toFloat(),
+      // It shows only below the book.
+      shadow = floatArrayOf(-BOARD.toFloat() + 0.05f, max(0f, -cos(swing)) * (hingeX + BOARD.toFloat()) - 0.05f, boardTall / 2, 0.045f, 0.1f * thick, 0.22f * thick),
+      slabs, sheets,
+    )
   }
 
   /** From page widths to clip space. */
-  private fun camera(m: FloatArray, s: Stance) {
+  private fun camera(s: Stance): FloatArray {
     // Pixels: x to the right, y up, z towards the reader. The book turns about its own middle line.
     val c = cos(s.tilt)
     val n = sin(s.tilt)
+    val m = FloatArray(16)
     column(m, 0, s, s.size * mirror, 0.0, 0.0, 0.0)
     column(m, 1, s, 0.0, s.size * c, -s.size * n, 0.0)
     column(m, 2, s, 0.0, s.size * n, s.size * c, 0.0)
     column(m, 3, s, s.x, s.y, 0.0, 1.0)
+    return m
   }
 
   private fun column(m: FloatArray, i: Int, s: Stance, x: Double, y: Double, z: Double, one: Double) {
