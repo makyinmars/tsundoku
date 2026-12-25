@@ -57,9 +57,9 @@ func decodePage(_ page: Content, width: Int, height: Int, cover: Bool) throws ->
     let drawn = try draw(image)
 
     var end = image.height
-    // ImageIO takes a file for whole even if its end is missing.
-    let mark = kind == .jpeg ? Data([0xff, 0xd9]) : kind == .png ? Data("IEND".utf8) : nil
-    let cut = !page.whole || data.count > page.bytes.count || mark.map { data.suffix(1 << 10).range(of: $0) == nil } ?? false
+    // ImageIO takes a file for whole even if its end is missing. The preview inside a JPEG has an end mark too, so there only the last bytes count.
+    let mark = kind == .jpeg ? Data([0xff, 0xd9]) : kind == .png ? Data("IEND".utf8) : nil, last = kind == .jpeg ? data.suffix(1 << 10) : data
+    let cut = !page.whole || data.count > page.bytes.count || mark.map { last.range(of: $0, options: .backwards) == nil } ?? false
     if cut || drawn.bytes.allSatisfy({ $0 == PAPER }) {
       // HEIC, AVIF and JPEG XL draw nothing then, and nobody says so. Only the raw bytes are missing too.
       guard let raw = image.dataProvider?.data as Data? else { throw CocoaError(.fileReadCorruptFile) }

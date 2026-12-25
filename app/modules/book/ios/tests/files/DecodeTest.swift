@@ -139,7 +139,7 @@ struct DecodeTest {
 
   @Test func `a black foot isn't taken for a missing one`() throws {
     let data = saved(picture(60, 90) { _, y in [y < 40 ? 100 : 0] })
-    #expect(try decode(data, 60, 90).row(89) == Array(repeating: 0, count: 60))
+    for junk in [0, 5000] { #expect(try decode(data + Data(count: junk), 60, 90).row(89) == Array(repeating: 0, count: 60), "\(junk) bytes behind its end") }
   }
 
   @Test func `nothing is an error, but a blank page is not`() throws {
