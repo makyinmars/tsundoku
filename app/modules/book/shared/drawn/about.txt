@@ -1,0 +1,14 @@
+A few moments of a small book, drawn by gl/Painter.kt. The iPad's painter has to draw them alike: ios/tests/metal/PainterTest.swift.
+
+  moments.json   what Book.kt gave the painter to draw, and the picture that each side of a sheet wears: its page, where the side starts in
+                 it, and how much of the width it shows. -1 is blank paper, and -2 the shelf's own picture of the cover
+  pages/         those pictures. A program drew them, so they are nobody's manga
+  *.png          the frames
+
+They come from android/src/test/java/tsundoku/book/gl/Drawn.kt, and new moments belong in there. It draws upside down, because OpenGL
+counts its rows from the bottom. So the four samples of a pixel and the noise are where Metal has them, and even the edges agree.
+
+After a change in Painter.kt that is meant, in app/:
+  (cd android && ./gradlew :book:testDebugUnitTest)     leaves the classes
+  modules/book/shared/drawn/make.sh emulator-5556       draws anew with them, on an emulator, without the app and without a window
+  swift test --package-path modules/book/ios            fails until Painter.swift has learned the change too
