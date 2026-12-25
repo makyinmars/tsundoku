@@ -1,4 +1,4 @@
-const listeners = { change: [], appearance: [], keyboard: {}, back: [] }
+const listeners = { change: [], appearance: [], keyboard: {}, back: [], state: [] }
 export const fake = { os: 'ios', dark: false, width: 393, height: 852, listeners, runnables: {}, opened: [], alerts: [] }
 const subscribe = (list, listener) => {
   list.push(listener)
@@ -27,6 +27,7 @@ export const AccessibilityInfo = {
   isReduceMotionEnabled: async () => false,
 }
 export const BackHandler = { addEventListener: (_, listener) => subscribe(listeners.back, listener) }
+export const AppState = { addEventListener: (_, listener) => subscribe(listeners.state, listener) }
 export const AppRegistry = { registerRunnable: (name, run) => void (fake.runnables[name] = run) }
 export const TurboModuleRegistry = { get: () => null }
 export const Alert = { alert: (...args) => void fake.alerts.push(args) }

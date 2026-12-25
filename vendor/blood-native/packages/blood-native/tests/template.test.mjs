@@ -45,6 +45,13 @@ test('a compile error is shown, and the state comes back after it', async () => 
   assert.ok(app.says('4'))
 })
 
+test('the status bar gets its style again when the app comes to the front', () => {
+  const style = fake.bar
+  fake.bar = 'dropped by React Native'
+  fake.listeners.state.forEach((changed) => changed('active'))
+  assert.equal(fake.bar, style)
+})
+
 test('dark mode is followed', async () => {
   const page = () => app.node((node) => node.view === 'View' && node.props.backgroundColor !== undefined).props.backgroundColor
   const light = page()

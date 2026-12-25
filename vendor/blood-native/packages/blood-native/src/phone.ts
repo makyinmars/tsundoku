@@ -1,4 +1,4 @@
-import { AccessibilityInfo, Appearance, BackHandler, Dimensions, Image, Keyboard, PixelRatio, Platform } from 'react-native'
+import { AccessibilityInfo, Appearance, AppState, BackHandler, Dimensions, Image, Keyboard, PixelRatio, Platform } from 'react-native'
 import type { Answer, Device, Insets, Measured, Stop, Subscription } from './device'
 import type { Services } from './services'
 import type { Writer } from './wire'
@@ -70,6 +70,10 @@ export class Phone implements Device {
     this.subscriptions = [
       // React Native leaves the app on Android's Back only once somebody listens for it. Until then Back does nothing.
       BackHandler.addEventListener('hardwareBackPress', () => false),
+      // React Native drops the status bar's style if the program says it before Android's activity is there.
+      AppState.addEventListener('change', (state) => {
+        if (state === 'active') changed()
+      }),
       Dimensions.addEventListener('change', changed),
       Appearance.addChangeListener(changed),
       Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (event) => {
