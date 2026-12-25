@@ -68,6 +68,7 @@ final class Reader {
   func lie(_ open: Out.Open) {
     lay(open.layout)
     book.lay(leaves: layout.leaves, place: open.leaf)
+    seen = book.out  // without its pages it is not drawn, so the shelf shows its cover again
   }
 
   func fold(_ slot: @escaping () -> Slot) { book.close(slot) }

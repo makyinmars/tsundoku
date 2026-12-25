@@ -13,7 +13,7 @@ final class BookView: ExpoView {
     wake: { [weak self] in self?.loop.wake() }, tell: { [weak self] in self?.heard($0) })
   // The picture on the screen has the book in it, still over its slot. So the cover may go. Should this new one be late, nobody sees a gap.
   private lazy var loop: RenderLoop = RenderLoop(layer as! CAMetalLayer, reader) { [weak self] in
-    if let self, reader.seen { find()?.isHidden = true }
+    if let self { find()?.isHidden = reader.seen }
   }
   private let desk = Desk()
   private let glass = Glass()

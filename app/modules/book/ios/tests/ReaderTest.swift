@@ -141,6 +141,21 @@ private let THERE = Out.Open(book: "a", layout: Layout(wide: Array(repeating: fa
     #expect(heard.wakes == 0)
   }
 
+  @Test func `a book that is to lie open at once leaves its slot to the shelf until its pages have come`() async throws {
+    let pages = Plain()
+    try created()
+    reader.take(pages)
+    reader.lift(THERE, { SLOT }, nil)
+    try frame()
+    reader.lie(THERE)
+    #expect(!reader.seen)
+    #expect(try !frame())
+    #expect(!reader.seen && color(35, 70) == [0, 0, 0, 0])
+    pages.open()
+    try await frames { !heard.news.isEmpty }
+    #expect(reader.seen && spread == [165, 160])
+  }
+
   @Test func `a book that lies open before the GPU is ready shows its pages afterwards`() async throws {
     let pages = Plain()
     pages.open()
