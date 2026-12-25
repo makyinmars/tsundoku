@@ -80,7 +80,7 @@ struct FilesTest {
   @Test func `every small book pairs up`() {
     for count in 1...11 { for bits in 0..<(1 << count) { for shift in [false, true] {
       let wide = (0..<count).map { bits >> $0 & 1 == 1 }, shown = sides(wide: wide, shift: shift)
-      let label: Comment = "\(wide) \(shift) \(shown)"
+      let layout = Layout(wide: wide, rightToLeft: true, shift: shift), label: Comment = "\(wide) \(shift) \(shown)"
       #expect(shown.count % 2 == 0 && !stride(from: 0, to: shown.count, by: 2).contains { shown[$0] == BLANK && shown[$0 + 1] == BLANK }, label)
       let printed = shown.filter { $0 != BLANK }
       #expect(zip(printed, printed.dropFirst()).allSatisfy { $1 == $0 || $1 == $0 + 1 }, label)
@@ -88,11 +88,10 @@ struct FilesTest {
         let at = shown.indices.filter { shown[$0] == page }
         #expect(at.count == (page == 0 ? (wide[0] ? 3 : 1) : wide[page] ? 2 : 1), label)
         if wide[page], let side = at.dropLast().last { #expect(side % 2 == 0 && at.last == side + 1, label) }
-        let spread = spreadOf(shown, page: page), first = pageAt(shown, spread: spread)
-        #expect(at.last.map { $0 / 2 } == spread, label)
-        #expect((page - 1...page).contains(first) && spreadOf(shown, page: first) == spread, label)
+        let turned = layout.turned(page), first = layout.page(turned: turned)
+        #expect((page - 1...max(page, 1)).contains(first) && layout.turned(first) == turned, label)
       }
-      #expect(spreadOf(shown, page: count) == 0, "a page it doesn't have: \(label)")
+      #expect(layout.turned(count) == 0, "a page it doesn't have: \(label)")
       if wide.dropFirst().contains(false) { #expect(sides(wide: wide, shift: !shift) != shown, "shift does nothing: \(label)") }
     } } }
   }

@@ -24,9 +24,3 @@ func sides(wide: [Bool], shift: Bool) -> [Int] {
   if out.count % 2 == 1 { out.append(BLANK) }
   return out
 }
-
-/// The spread that shows a page.
-func spreadOf(_ sides: [Int], page: Int) -> Int { (sides.lastIndex(of: page) ?? 0) / 2 }
-
-/// The page to remember for a spread: the first one on it.
-func pageAt(_ sides: [Int], spread: Int) -> Int { sides[spread * 2] != BLANK ? sides[spread * 2] : sides[spread * 2 + 1] }
