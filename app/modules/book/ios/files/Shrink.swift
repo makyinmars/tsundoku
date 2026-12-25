@@ -110,7 +110,7 @@ private func lanczos(_ x: Double) -> Double {
 }
 
 /// A half goes up, also below zero. Swift's own rounding would go away from zero.
-private func roundToInt(_ x: Double) -> Int {
+func roundToInt(_ x: Double) -> Int {
   let down = x.rounded(.down)
   return Int(x - down < 0.5 ? down : down + 1)
 }
