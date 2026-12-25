@@ -138,7 +138,7 @@ class Leaves(var start: Int, var end: Int) {
   }
 
   private fun fresh(way: Double): Leaf {
-    val pose = flat(way)
+    val pose = stiff(if (way > 0) 0.0 else PI)
     return Leaf(pose, way, 0.0, launch(pose.root, 0.0, pose.root), 0.0)
   }
 

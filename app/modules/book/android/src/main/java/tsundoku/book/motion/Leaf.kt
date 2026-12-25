@@ -69,11 +69,6 @@ fun ease(v: Ease, goal: Double, rate: Double, dt: Double): Ease {
 /** The leaf cut at a row, 0 at the top and 1 at the bottom. */
 fun cut(p: Pose, row: Double) = Arc(p.root, p.top + (p.bottom - p.top) * row)
 
-fun flat(way: Double): Pose {
-  val a = if (way > 0) 0.0 else PI
-  return Pose(a, a, a)
-}
-
 /** The point of the sheet at distance [s] from the spine, measured along the paper. */
 fun point(a: Arc, s: Double): Spot {
   val half = (a.root - a.edge) * s / 2
@@ -81,8 +76,6 @@ fun point(a: Arc, s: Double): Spot {
   return Spot(r * cos(a.root - half), r * sin(a.root - half))
 }
 
-/** The sheet's own angle at [s]. */
-fun angle(a: Arc, s: Double) = a.root + (a.edge - a.root) * s
 /** Angle and length of the straight line from the spine to the point at [s]. */
 fun bearing(a: Arc, s: Double) = a.root - (a.root - a.edge) * s / 2
 fun reach(a: Arc, s: Double) = s * sinc((a.root - a.edge) * s / 2)
