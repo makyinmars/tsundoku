@@ -64,8 +64,6 @@ class BookView(context: Context, appContext: AppContext) :
   /** Nobody has touched the book for a long time, so the screen may go dark as it does anywhere else. */
   private val asleep = Runnable { keepScreenOn = false }
 
-  private var gone = false
-
   /** When a book last set off for home. */
   private var folded = 0L
 
@@ -134,7 +132,7 @@ class BookView(context: Context, appContext: AppContext) :
   private fun read(book: String) = disk.execute {
     val pages = Library.of(context).open(book)
     ui.post {
-      val acts = if (gone) emptyList() else desk.read(book, pages.wide)
+      val acts = desk.read(book, pages.wide)
       if (acts.isEmpty()) return@post pages.close()
       reader.take(pages)
       go(acts)
@@ -172,7 +170,7 @@ class BookView(context: Context, appContext: AppContext) :
   }
 
   fun quit() {
-    gone = true
+    desk.show(null) // a list of pages that is still on its way finds nobody waiting. The rest of what this asks for follows here
     ui.removeCallbacks(asleep)
     reader.quit()
     loop.stop()
