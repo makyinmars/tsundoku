@@ -27,6 +27,7 @@ workspace.blood
 # Native module build output
 /app/modules/*/android/build/
 /app/modules/*/android/.cxx/
+/app/modules/*/ios/.build/
 
 # Python
 __pycache__/
