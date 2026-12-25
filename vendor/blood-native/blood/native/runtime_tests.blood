@@ -53,6 +53,35 @@ test "only what changed is sent" {
     assert t.text("card/count") == "2"
 }
 
+/// What the finger with this number does, while so many lie on the glass.
+priv fn finger(mut t: Test<Count, CountMsg>, does: u32, path: str, number: f32, lie: f32, y: f32) {
+    let w = Wire {}
+    w.word(EV_NATIVE)
+    w.word(does)
+    w.word(t.app.view.tree.nodes[t.app.view.tree.find(Id.of(path)).to_u64()].slot)
+    w.word(4)
+    for n in [lie, number, 10.0, y] {
+        w.word(1)
+        w.num(n)
+    }
+    t.feed(w)
+}
+
+test "a second finger does not end the press of the first" {
+    let t = Test.open<Count, CountMsg>(Count { n: 1 }, draw_count, on_count)
+    finger(mut t, E_TOUCH_START, "card/add", 0.0, 1.0, 10.0)
+    finger(mut t, E_TOUCH_START, "card/clear", 1.0, 2.0, 10.0)
+    // An iPhone tells the view under the finger that was lifted, and Android the one under the first finger.
+    for path in ["card/clear", "card/add"] { finger(mut t, E_TOUCH_END, path, 1.0, 1.0, 10.0) }
+    assert t.app.state.n == 1 && t.prop("card/add", "opacity") == "0.5"
+    finger(mut t, E_TOUCH_END, "card/add", 0.0, 0.0, 10.0)
+    assert t.app.state.n == 2 && t.prop("card/add", "opacity") == ""
+    // An iPhone names all that were lifted at once, in any order.
+    finger(mut t, E_TOUCH_START, "card/add", 0.0, 1.0, 10.0)
+    finger(mut t, E_TOUCH_END, "card/add", 1.0, 0.0, 10.0)
+    assert t.app.state.n == 3
+}
+
 test "timers live while they are declared" {
     let t = Test.open<Count, CountMsg>(Count { ticking: true }, draw_count, on_count)
     t.wait(3500.0)
