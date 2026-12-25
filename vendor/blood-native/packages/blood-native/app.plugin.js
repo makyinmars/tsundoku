@@ -47,6 +47,9 @@ function withAndroid(config) {
     for (const activity of next.modResults.manifest.application?.[0]?.activity ?? []) {
       const changes = activity.$['android:configChanges']
       if (changes) activity.$['android:configChanges'] = [...new Set([...changes.split('|'), ...HANDLED])].join('|')
+      // A field keeps the focus when its keyboard closes, and Android would open the keyboard for it at every return to the app.
+      const input = activity.$['android:windowSoftInputMode']
+      if (input && !/state/.test(input)) activity.$['android:windowSoftInputMode'] = `${input}|stateHidden`
     }
     return next
   })
