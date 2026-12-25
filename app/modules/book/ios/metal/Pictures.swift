@@ -54,20 +54,11 @@ final class Pictures {
   /// The picture's texture, or blank paper until it is there.
   func texture(_ page: Int) -> MTLTexture { textures[page] ?? blank }
 
-  func lend(_ copy: CGImage?) { lent = copy.flatMap(pixels).flatMap(device.texture) }
+  func lend(_ copy: CGImage?) { lent = copy.flatMap { try? draw($0) }.flatMap(device.texture) }
 
   func lends(small: Bool) -> Bool { lent != nil && (small || textures[0] == nil) }
 
   func ready(_ pages: [Int]) -> Bool { pages.allSatisfy { textures[$0] != nil } }
-}
-
-private func pixels(_ of: CGImage) -> Pixels? {
-  guard let space = CGColorSpace(name: CGColorSpace.sRGB), let canvas = CGContext(
-    data: nil, width: of.width, height: of.height, bitsPerComponent: 8, bytesPerRow: of.width * 4, space: space,
-    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-  else { return nil }
-  canvas.draw(of, in: CGRect(x: 0, y: 0, width: of.width, height: of.height))
-  return canvas.data.map { Pixels(width: of.width, height: of.height, grey: false, bytes: Array(UnsafeRawBufferPointer(start: $0, count: of.width * of.height * 4))) }
 }
 
 extension MTLDevice {

@@ -84,7 +84,7 @@ private func rowsThatCame(_ image: CGImage, _ raw: Data, blank: UInt8) -> Int {
 }
 
 /// The picture at its own size on paper, one byte a pixel for a grey file.
-private func draw(_ image: CGImage) throws -> Pixels {
+func draw(_ image: CGImage) throws -> Pixels {
   let (width, height) = (image.width, image.height), grey = image.colorSpace?.model == .monochrome, step = grey ? 1 : 4
   let space = CGColorSpace(name: grey ? CGColorSpace.genericGrayGamma2_2 : CGColorSpace.sRGB)!
   var bytes = [UInt8](repeating: PAPER, count: width * height * step)
