@@ -10,6 +10,8 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.CRC32
+import javax.xml.parsers.SAXParser
+import javax.xml.parsers.SAXParserFactory
 import kotlin.concurrent.thread
 import kotlin.math.PI
 import kotlin.math.abs
@@ -18,6 +20,15 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import tsundoku.book.Layout
+
+/** Stops at a prefix that nobody declared unless it is told not to, like Android's parser. Java's is the other way round. */
+class Strict : SAXParserFactory() {
+  private val java = SAXParserFactory.newInstance("com.sun.org.apache.xerces.internal.jaxp.SAXParserFactoryImpl", null).apply { isNamespaceAware = true }
+  override fun setNamespaceAware(on: Boolean) = java.setNamespaceAware(on)
+  override fun newSAXParser(): SAXParser = java.newSAXParser()
+  override fun setFeature(name: String, on: Boolean) = java.setFeature(name, on)
+  override fun getFeature(name: String) = java.getFeature(name)
+}
 
 /** The cases are shared with the Swift side, so the two can't drift apart. */
 class FilesTest {
@@ -70,6 +81,7 @@ class FilesTest {
   @Test fun titles() = rows("titles.tsv").forEach { assertEquals(it[1], titleOf(it[0])) }
 
   @Test fun `ComicInfo is read`() {
+    System.setProperty("javax.xml.parsers.SAXParserFactory", Strict::class.java.name)
     for (row in rows("comicinfo.tsv")) {
       val xml = row[0].toByteArray(Charset.forName(row.getOrElse(2) { "UTF-8" }))
       assertEquals("$row", row[1], comicInfo(xml)?.let { "${it.title} ${it.rightToLeft} ${it.front}" } ?: "nothing")

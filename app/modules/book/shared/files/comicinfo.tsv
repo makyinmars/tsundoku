@@ -21,6 +21,7 @@
 <?xml version='1.0' encoding='windows-1252'?><ComicInfo><Title>é</Title></ComicInfo>	é null null	windows-1252
 <?xml version="1.0" encoding="utf-8"?><ComicInfo><Title>漫画</Title></ComicInfo>	漫画 null null	UTF-16
 <?xml version="1.0"?><ComicInfo><Title>No mark</Title></ComicInfo>	No mark null null	UTF-16LE
+<ComicInfo xsi:schemaLocation="a b"><Title>T</Title></ComicInfo>	T null null
 not xml	nothing
 <ComicInfo><Title><![CDATA[P & Q]]></Title></ComicInfo>	P & Q null null
 <ComicInfo><Title>T</Title><Other><Title>x</Title></Other></ComicInfo>	T null null

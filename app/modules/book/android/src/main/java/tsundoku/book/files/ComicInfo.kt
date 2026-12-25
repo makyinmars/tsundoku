@@ -43,7 +43,8 @@ fun comicInfo(xml: ByteArray): ComicInfo? {
     override fun resolveEntity(id: String?, system: String?) = InputSource(StringReader(""))
   }
   try {
-    SAXParserFactory.newInstance().newSAXParser().parse(InputSource(StringReader(source.removePrefix("\uFEFF"))), handler)
+    val parsers = SAXParserFactory.newInstance().apply { isNamespaceAware = false } // or Android refuses a prefix that nobody declared
+    parsers.newSAXParser().parse(InputSource(StringReader(source.removePrefix("\uFEFF"))), handler)
   } catch (_: SAXException) {
     return null
   } catch (_: IOException) {
