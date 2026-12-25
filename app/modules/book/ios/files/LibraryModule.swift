@@ -14,7 +14,8 @@ public final class LibraryModule: Module {
   public func definition() -> ModuleDefinition {
     Name("Library")
 
-    // Plain functions run one after the other, so saves can't overtake each other. Blood doesn't wait for their answer.
+    // Plain functions run one after the other. So saves can't overtake each other, and a book goes only after the save that leaves it out.
+    // Blood doesn't wait for their answer.
     AsyncFunction("load") { () -> String in
       let library = Library.shared, text = try library.load()
       return json(["root": library.root, "library": text, "found": json(library.found(text))])
@@ -33,7 +34,7 @@ public final class LibraryModule: Module {
     AsyncFunction("remove") { (id: String) -> String in
       try Library.shared.remove(id)
       return "{}"
-    }.runOnQueue(.global(qos: .userInitiated))
+    }
   }
 
   @MainActor private func pick(_ promise: Promise) {
