@@ -1,6 +1,6 @@
 import type { Device, Stop, Subscription } from './device'
 import type { Engine } from './engine'
-import { Handle, nextTag, openFabric, type Fabric, type FabricNode } from './fabric'
+import { Handle, nextTag, openFabric, viewName, type Fabric, type FabricNode } from './fabric'
 import { Output, Writer } from './wire'
 
 enum Op {
@@ -304,7 +304,7 @@ export class Host {
         case Op.Names: {
           const base = out.word()
           const list = out.str().split('\n')
-          for (let i = 0; i < list.length; i++) this.names[base + i] = list[i]
+          for (let i = 0; i < list.length; i++) this.names[base + i] = viewName(list[i]!)
           break
         }
         case Op.Create: {

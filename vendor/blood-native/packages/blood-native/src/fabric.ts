@@ -47,6 +47,13 @@ export function nextTag(): number {
   return lastTag
 }
 
+/** The name a view is known by to native code. Once the app's JavaScript was loaded again, Expo on iOS puts a number behind each of its own. */
+export function viewName(name: string): string {
+  const { expo } = globalThis as unknown as { expo?: { __expo_app_identifier__?: string } }
+  const id = expo?.__expo_app_identifier__
+  return id && name.startsWith('ViewManagerAdapter_') ? `${name}_${id}` : name
+}
+
 let shared: Fabric | null = null
 
 export type ShareEvents = (keep: (handler: EventHandler) => void) => void
