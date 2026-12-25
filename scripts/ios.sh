@@ -23,9 +23,9 @@ if [ ! -f ios/Podfile.lock ] || [ -n "$(find $module/ios -type d -newer ios/Podf
   touch ios/Podfile.lock
 fi
 
-# The simulator needs no signature.
+# A signature without a name on it. The simulator starts the app without one too, but shows black for two seconds instead of its first screen.
 quiet xcodebuild -workspace ios/Tsundoku.xcworkspace -scheme Tsundoku -configuration "$config" -destination "id=$sim" -derivedDataPath ios/build/derived \
-  -jobs "${JOBS:-8}" ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGNING_ALLOWED=NO build
+  -jobs "${JOBS:-8}" ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO CODE_SIGN_IDENTITY=- build
 grep -E "app/modules/.*warning: " "$log" | sort -u || true
 grep "BUILD SUCCEEDED" "$log"
 rm -f "$log"
