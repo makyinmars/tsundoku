@@ -2,8 +2,8 @@ package tsundoku.book.files
 
 import java.text.Normalizer
 
-private val BOOK = Regex("\\.(cbz|zip)\\z", RegexOption.IGNORE_CASE)
-// Every brace is escaped because Android's regular expressions are stricter than Java's, and \d and \s are written out because they mean more there.
+// Android's regular expressions aren't those of Java, which runs the tests. So capitals, digits and spaces are written out, and every brace is escaped.
+private val BOOK = Regex("\\.([cC][bB][zZ]|[zZ][iI][pP])\\z")
 // Anything in brackets, except a bare one to three digit number: "Akira (2)" is the second book, "(2019)" is a year.
 private val NOTES = Regex("\\[[^\\[\\]]*\\]|\\((?![0-9０-９]{1,3}\\))[^()]*\\)|\\{[^\\{\\}]*\\}|【[^【】]*】|（[^（）]*）")
 

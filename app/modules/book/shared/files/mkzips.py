@@ -9,7 +9,7 @@ def png(w,h,shade):
     return b'\x89PNG\r\n\x1a\n'+ch(b'IHDR',struct.pack('>IIBBBBB',w,h,8,0,0,0,0))+ch(b'IDAT',zlib.compress(raw))+ch(b'IEND',b'')
 class Zip:
     def __init__(s): s.b=io.BytesIO(); s.cd=[]
-    def add(s,name,data,method=0,flags=0,extra=b'',desc=False,zip64=False,lie=None,raw=None,note=b'',gone=False):
+    def add(s,name,data,method=0,flags=0,extra=b'',desc=False,mark=b'PK\7\x08',zip64=False,lie=None,raw=None,note=b'',gone=False):
         off=s.b.tell(); comp=raw if raw is not None else (deflate(data) if method==8 else data)
         c,cs,us=crc(data),len(comp),len(data)
         lie=lie or {}; c,cs,us=lie.get('crc',c),lie.get('csize',cs),lie.get('usize',us)
@@ -19,12 +19,12 @@ class Zip:
         if zip64:
             le=struct.pack('<HHQQ',1,16,lus,lcs)+le; ce=struct.pack('<HHQQQ',1,24,us,cs,off)+ce; lcs=lus=0xffffffff
         s.b.write(struct.pack('<IHHHHHIIIHH',0x04034b50,45 if zip64 else 20,flags,method,0,0x5921,lc,lcs,lus,len(name),len(le))+name+le+comp)
-        if desc: s.b.write((b'' if desc=='bare' else b'PK\7\x08')+struct.pack('<III',c,cs,us))
+        if desc: s.b.write(mark+struct.pack('<III',c,cs,us))
         if gone: return # deleted: still in the file, but not on the list
         f=0xffffffff
         s.cd.append(struct.pack('<IHHHHHHIIIHHHHHII',0x02014b50,20,45 if zip64 else 20,flags,method,0,0x5921,c,f if zip64 else cs,f if zip64 else us,len(name),len(ce),len(note),0,0,0,lie.get('place',f if zip64 else off))+name+ce+note)
-    def done(s,comment=b'',zip64=False,between=b'',more=b'',place=None):
-        off=s.b.tell() if place is None else place; cd=b''.join(s.cd); s.b.write(cd+between); n=len(s.cd)
+    def done(s,comment=b'',zip64=False,between=b'',more=b'',place=None,over=0):
+        off=s.b.tell() if place is None else place; cd=b''.join(s.cd); s.b.write(cd+between); n=len(s.cd)+over
         if zip64:
             e=s.b.tell(); s.b.write(struct.pack('<IQHHIIQQQQ',0x06064b50,44+len(more),45,45,0,0,n,n,len(cd),off)+more); s.b.write(struct.pack('<IIQI',0x07064b50,0,e,1))
             s.b.write(struct.pack('<IHHHHIIH',0x06054b50,0,0,0xffff,0xffff,0xffffffff,0xffffffff,len(comment))+comment)
@@ -60,11 +60,12 @@ def make():
     o['descriptors.cbz']=z.done()
     z=Zip()
     for i in range(3): z.add(b'%03d.png'%i,P[i],method=8 if i else 0,zip64=True)
+    z.add(b'far.png',P[4],extra=struct.pack('<HHQ',1,8,(1<<64)-1),lie={'place':0xffffffff}) # no number reaches that far
     z.add(b'gone.png',P[3],gone=True); o['zip64.cbz']=z.done(zip64=True); o['zip64_prefix.cbz']=b'MZ'+b'\x90'*500+o['zip64.cbz']
-    # The place of the list is no number that fits, and of the second file only the place is written long.
+    # The place of the list is no number that fits, and only the last 16 bits of the count are right. Of the second file only the place is written long.
     z=Zip(); z.add(b'1.png',P[0],zip64=True); z.add(b'2.png',P[1],extra=struct.pack('<HHQ',1,8,z.b.tell()),lie={'place':0xffffffff})
-    z.add(b'gone.png',P[3],gone=True); o['zip64_odd.cbz']=z.done(zip64=True,place=1<<63,more=b'\0'*9)
-    z=Zip(); z.add(b'001.png',P[0]); z.add(b'002.png',P[1],flags=1,raw=b'\x55'*12+P[1]); z.add(b'003.png',P[2],method=8); o['one_encrypted.cbz']=z.done()
+    z.add(b'gone.png',P[3],gone=True); o['zip64_odd.cbz']=z.done(zip64=True,place=1<<63,more=b'\0'*9,over=1<<16)
+    z=Zip(); z.add(b'001.png',P[0]); z.add(b'002.png',P[1],flags=1,raw=b'\x55'*12+P[1]); z.add(b'003.png',P[2],method=8); z.add(b'004.png',P[3],flags=0x2000); o['one_encrypted.cbz']=z.done()
     z=Zip(); z.add(b'001.png',P[0]); z.add(b'002.png',P[1],method=14,raw=b'\x09\x14\x05\x00'+b'\x11'*40); z.add(b'003.png',P[2],method=8); o['one_lzma.cbz']=z.done()
     z=Zip()
     for n,d in [(b'Book/',b''),(b'Book/001.png',P[0]),(b'Book/002.png',P[1]),(b'Book/.DS_Store',b'\0\0\0\1Bud1'),(b'Book/Thumbs.db',b'\xd0\xcf'),(b'__MACOSX/Book/._001.png',b'\0\5\x16\7'+b'\0'*30),(b'Book/ComicInfo.xml',b'<?xml version="1.0"?><ComicInfo><Title>T</Title></ComicInfo>'),(b'Book/credits.txt',b'hi')]: z.add(n,d,method=8 if d else 0)
@@ -75,16 +76,24 @@ def make():
     d=Zip()
     for i in range(5): d.add(b'%03d.png'%i,P[i],method=8,desc=True)
     f2=d.done(); o['no_directory_descriptors.cbz']=f2[:f2.index(b'PK\1\2')-5]
-    # Only what follows them says how long these are. The first has a false end in it, and the end of the second has no mark.
-    z=Zip(); z.add(b'1.png',P[0]+b'PK\7\x08'+b'.'*20,desc=True); z.add(b'2.png',P[1],desc='bare'); b=z.done(); o['stored_descriptors.cbz']=b[:b.index(b'PK\1\2')+50]
+    # Only what follows most of these says how long they are. The first has a false end in it. After the second and the last there is no mark,
+    # and after the third a wrong one. The fourth has other files in it. It says its length itself, and what follows it is wrong.
+    z=Zip(); z.add(b'1.png',P[0]+b'PK\7\x08'+b'.'*20,desc=True); z.add(b'2.png',P[1],desc=True,mark=b''); z.add(b'3.png',P[2],method=8,desc=True,mark=b'PK\7\7')
+    b=o['plain.cbz']; b=b[:b.index(b'PK\1\2')]; z.add(b'4.cbz',b,flags=8,raw=b+b'PK\7\x08'+b'\0'*12,lie={'csize':len(b)}); z.add(b'5.png',P[4],desc=True,mark=b'')
+    end=z.b.tell(); o['odd_descriptors.cbz']=z.done()[:end+50]
+    # The last file breaks off, and something in it looks like the start of another one.
+    z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',P[1],method=8,desc=True,raw=b'\0'+struct.pack('<HH',200,0xffff-200)+P[1][:60]+b'PK\3\4'+b'.'*40)
+    b=z.done(); o['cut_short.cbz']=b[:b.index(b'PK\7\x08')]
     # The search for files reads 64 KB at a time, and the mark of the first one lies across two such pieces.
     b=simple([b'1.png',b'2.png']); o['late_start.cbz']=b'\0'*65534+b[:b.index(b'PK\1\2')]
     o['half_directory.cbz']=full[:cut+80]
     third=full.index(b'PK\1\2',full.index(b'PK\1\2',cut+1)+1); o['torn_directory.cbz']=full[:third]+b'\0'*9+full[third+9:]
+    # Its end says that the list is empty.
+    b=simple([b'1.png',b'2.png']); o['says_empty.cbz']=b[:-14]+b'\0'*8+b[-6:]
     # A deleted file is found by its header, but not on the list. It shows up as soon as the list isn't read.
     names=dict(names=[b'1.png',b'2.png',b'gone.png'],gone=[b'gone.png'])
     o['prefix.cbz']=b'MZ'+b'\x90'*500+simple(**names)
-    o['comment_trap.cbz']=simple(**names,done=dict(comment=b'x'*3000+b'PK\5\6'+b'\0'*18+b'tail'))
+    o['comment_trap.cbz']=simple(**names,done=dict(comment=(b'PK\5\6'+b'\0'*18+b'tail').rjust(0xffff,b'x')))
     o['trailing_junk.cbz']=simple(**names)+b'\0'*300
     o['between.cbz']=simple(**names,done=dict(between=b'\0'*30))
     o['notes.cbz']=simple(**names,note=b'scanned at home')

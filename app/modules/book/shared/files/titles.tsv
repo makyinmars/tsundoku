@@ -26,8 +26,11 @@ Test 01 - plain.cbz	Test 01 - plain
 Pokémon v01.cbz	Pokémon v01
 # an accent right after a bracket
 Title (Digital)́.cbz	Title ́
-# regular expressions don't agree on what a digit, a space and the end of a line are
+# regular expressions don't agree on what a capital, a digit, a space and the end of a line are
+Akira.ZIP	Akira
+Akira.ZİP	Akira.ZİP
 Akira (２).cbz	Akira (２)
 Akira (२).cbz	Akira
 Akira v01 (Digital).cbz	Akira v01
+Akirav01(Digital).cbz	Akira v01
 Akira.cbz 	Akira.cbz

@@ -24,6 +24,9 @@ cp437.cbz
   café 1.png | 150 bytes c8774988
   café 2.png | 158 bytes ea707665
   pàgina 1.png | 163 bytes 38dd84ab
+cut_short.cbz
+  1.png | 150 bytes c8774988
+  2.png | 104 bytes f8957084 damaged
 descriptors.cbz
   000.png | 150 bytes c8774988
   001.png | 158 bytes ea707665
@@ -79,10 +82,17 @@ notes.cbz
 nul_name.cbz
   001\0.png | 150 bytes c8774988
   002.png | 158 bytes ea707665
+odd_descriptors.cbz
+  1.png | 174 bytes 89d6127e
+  2.png | 170 bytes 1c40f63b damaged
+  3.png | 163 bytes 38dd84ab damaged
+  4.cbz | 577 bytes 4869a1db
+  5.png | 188 bytes b0515e52 damaged
 one_encrypted.cbz
   001.png | 150 bytes c8774988
   002.png | can't: locked with a password
   003.png | 163 bytes 38dd84ab
+  004.png | can't: locked with a password
 one_lzma.cbz
   001.png | 150 bytes c8774988
   002.png | can't: packed with method 14
@@ -120,6 +130,9 @@ really_rar.cbz
 same_old_names.cbz
   上/001.png | 150 bytes c8774988
   下/001.png | 158 bytes ea707665
+says_empty.cbz
+  1.png | 150 bytes c8774988
+  2.png | 158 bytes ea707665
 sjis.cbz
   第1話/表紙.png | 150 bytes c8774988
   第1話/上.png | 158 bytes ea707665
@@ -129,9 +142,6 @@ sjis_digits.cbz
   漫画 第2話.png | 150 bytes c8774988
   漫画 第10話.png | 158 bytes ea707665
   漫画 第1話.png | 163 bytes 38dd84ab
-stored_descriptors.cbz
-  1.png | 174 bytes 89d6127e
-  2.png | 170 bytes 1c40f63b damaged
 torn_directory.cbz
   000.png | 150 bytes c8774988
   001.png | 158 bytes ea707665
@@ -160,6 +170,7 @@ zip64.cbz
   000.png | 150 bytes c8774988
   001.png | 158 bytes ea707665
   002.png | 163 bytes 38dd84ab
+  far.png | can't: missing from the file
 zip64_odd.cbz
   1.png | 150 bytes c8774988
   2.png | 158 bytes ea707665
@@ -167,3 +178,4 @@ zip64_prefix.cbz
   000.png | 150 bytes c8774988
   001.png | 158 bytes ea707665
   002.png | 163 bytes 38dd84ab
+  far.png | can't: missing from the file
