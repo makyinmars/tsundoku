@@ -27,7 +27,7 @@ class Reader(
   private val rate: () -> Double,
   wake: () -> Unit,
   private val tell: (News) -> Unit,
-) : Scene {
+) {
   private val book = Book(dp, slop)
   private val painter = Painter(::part)
   private val smooth = Smooth()
@@ -126,12 +126,14 @@ class Reader(
     log.end(whole)
   }
 
-  override fun created() {
+  // ---------- what the loop calls, with the GL context current ----------
+
+  fun created() {
     painter.created()
     pictures.created()
   }
 
-  override fun resized(width: Int, height: Int) {
+  fun resized(width: Int, height: Int) {
     GLES30.glViewport(0, 0, width, height)
     smooth.resized(width, height)
     wide = width
@@ -139,7 +141,8 @@ class Reader(
     fit()
   }
 
-  override fun draw(nanos: Long): Boolean {
+  /** Draws one frame. True asks for another one, so a still picture costs nothing. */
+  fun draw(nanos: Long): Boolean {
     pictures.want(numbers(book.faces()))
     // A page answers the finger in the very first frame. The opening begins with the cover still in its slot.
     val dt = if (before != 0L) min((nanos - before) / 1e9, 0.05) else if (run == "opening") 0.0 else 1 / rate()
@@ -157,7 +160,7 @@ class Reader(
   }
 
   /** The frame is on its way to the screen, so what it shows may now be told. */
-  override fun shown() {
+  fun shown() {
     if (book.out && !seen) Log.i("tsundoku", "first frame ${SystemClock.uptimeMillis() - tapped} ms after the touch")
     seen = book.out
     tellAll()
