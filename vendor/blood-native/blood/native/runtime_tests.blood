@@ -82,6 +82,19 @@ test "a second finger does not end the press of the first" {
     assert t.app.state.n == 3
 }
 
+test "a view that goes away under a finger does not hold up the next tap" {
+    let t = Test.open<Count, CountMsg>(Count { n: 1 }, draw_count, on_count)
+    t.press("card/clear")
+    t.app.state.n = 0
+    let w = Wire {}
+    w.word(EV_REDRAW)
+    t.feed(w)
+    // React Native has no view any more that it could tell when this finger is lifted.
+    assert !t.has("card/clear")
+    t.tap("card/add")
+    assert t.app.state.n == 1
+}
+
 test "timers live while they are declared" {
     let t = Test.open<Count, CountMsg>(Count { ticking: true }, draw_count, on_count)
     t.wait(3500.0)

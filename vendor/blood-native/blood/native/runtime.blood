@@ -789,6 +789,8 @@ priv fn Runtime.render<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Ru
     let _ = reconcile(r.view.tree, mut r.spare.tree, mut r.slots, mut r.scratch, mut r.out, r.env.platform)
     r.sync_tasks()
     std.mem.swap(mut r.view, mut r.spare)
+    // The end of a finger is told to the view under it, so for one that is gone it never comes.
+    if r.press.live && r.view.tree.find(r.press.id) == NONE { r.touch_cancel() }
     r.view.drop_springs()
     r.view.drop_scrolls()
     if r.listening & N_FIELD != 0 { r.sync_inputs() }
