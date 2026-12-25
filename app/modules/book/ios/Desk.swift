@@ -46,7 +46,7 @@ enum Word: Equatable {
   case at(book: String, page: Int)
   /// A tap in the middle.
   case middle(book: String)
-  /// Android's Back.
+  /// Android's Back. An iPad has none: this, `back()` and `takesBack` are here so that both desks run desk.txt.
   case back(book: String)
 
   var text: String {
@@ -153,12 +153,12 @@ final class Desk {
     }
   }
 
-  /// The list of pages is there: which ones are `wide`, or nil if the book can't be read. A list without any pages is the same. If there is
-  /// nothing to do after that, nobody waits for this book any more, and it can be closed.
+  /// The list of pages is there: which ones are `wide`, or nil if the book can't be read. If there is nothing to do after that, nobody
+  /// waits for this book any more, and it can be closed.
   func read(_ book: String, wide: [Bool]?) -> [Act] {
     guard let wish, out == .fetching(book: book) else { return [] }
-    let wide = wide ?? [], lost = wide.isEmpty, layout = Layout(wide: lost ? NOTICE : wide, rightToLeft: wish.rtl, shift: wish.shift)
-    let new = Out.Open(book: book, layout: layout, page: 0, lost: lost).at(wish.page)
+    let layout = Layout(wide: wide ?? NOTICE, rightToLeft: wish.rtl, shift: wish.shift)
+    let new = Out.Open(book: book, layout: layout, page: 0, lost: wide == nil).at(wish.page)
     out = .open(new)
     return [still ? .lie : .lift] + say(new)
   }

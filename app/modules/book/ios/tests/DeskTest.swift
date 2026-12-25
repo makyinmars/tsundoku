@@ -91,10 +91,11 @@ struct DeskTest {
       value["page"] = NSNumber(value: page)
       #expect(throws: NotAWish.self, "\(page)") { try Wish.of(value) }
     }
-    for page in [Int.min, -1, 200, .max] {
+    // The back of the last of 199 pages is blank, and BLANK is -1.
+    for page in [Int.min, -1, 199, .max] {
       let desk = Desk()
       _ = desk.show(wish("b2", page))
-      #expect(desk.read("b2", wide: Array(repeating: false, count: 200)) == [.lie, .say(.at(book: "b2", page: 1))], "\(page)")
+      #expect(desk.read("b2", wide: Array(repeating: false, count: 199)) == [.lie, .say(.at(book: "b2", page: 1))], "\(page)")
     }
   }
 
@@ -110,11 +111,5 @@ struct DeskTest {
       let step = line.split(separator: #/  +/#).map(String.init)
       try #require(answer(desk, to: step[0].split(separator: " ").map(String.init)) == Array(step.dropFirst()), "\(scene): \(step[0])")
     }
-  }
-
-  @Test func `a list without pages is a book that can't be read`() {
-    let desk = Desk()
-    _ = desk.show(wish("b2", 56))
-    #expect(desk.read("b2", wide: []) == [.lie])
   }
 }
