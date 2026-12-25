@@ -1,7 +1,7 @@
 import Foundation
 
-private let BOOK = "(?i)\\.(cbz|zip)\\z"
-// Digits and spaces are written out, because \d and \s mean something else to the regular expressions of Kotlin's tests.
+// Capitals, digits and spaces are written out, because (?i), \d and \s mean something else to the regular expressions of Kotlin's tests.
+private let BOOK = "\\.([cC][bB][zZ]|[zZ][iI][pP])\\z"
 // Anything in brackets, except a bare one to three digit number: "Akira (2)" is the second book, "(2019)" is a year.
 private let NOTES = "\\[[^\\[\\]]*\\]|\\((?![0-9０-９]{1,3}\\))[^()]*\\)|\\{[^\\{\\}]*\\}|【[^【】]*】|（[^（）]*）"
 private let SPACE = "[\\p{Z}\\t-\\r]+"
