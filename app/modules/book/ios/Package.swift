@@ -7,7 +7,7 @@ let package = Package(
   name: "Book",
   platforms: [.macOS(.v14), .iOS(.v17)],
   targets: [
-    .target(name: "Book", path: ".", exclude: ["Awake.swift", "Book.podspec", "BookModule.swift", "BookView.swift", "files/LibraryModule.swift", "tests"]),
+    .target(name: "Book", path: ".", exclude: ["Awake.swift", "Book.podspec", "BookModule.swift", "BookView.swift", "RenderLoop.swift", "files/LibraryModule.swift", "tests"]),
     .testTarget(name: "BookTests", dependencies: ["Book"], path: "tests"),
   ]
 )

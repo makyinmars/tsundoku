@@ -1,94 +1,324 @@
 import ExpoModulesCore
-import Metal
-import QuartzCore
+internal import React
+import UIKit.UIGestureRecognizerSubclass
+import os
 
-// PROTOTYPE: one triangle over the shelf while a book is open.
-final class BookView: ExpoView, CAMetalDisplayLinkDelegate {
+private let log = Logger(subsystem: "tsundoku", category: "view")
+
+/// Lies over the shelf. Every touch goes through to that, except while a book is open. Everything here runs on the main thread.
+final class BookView: ExpoView {
   let onMessage = EventDispatcher()
-  private var book: String?
-  private let metal = CAMetalLayer()
-  private let device = MTLCreateSystemDefaultDevice()!
-  private lazy var queue = device.makeCommandQueue()!
-  private lazy var pipeline: MTLRenderPipelineState = {
-    let text = """
-    #include <metal_stdlib>
-    using namespace metal;
-    struct Out { float4 at [[position]]; float2 tint; };
-    vertex Out corner(uint i [[vertex_id]], constant float &turn [[buffer(0)]]) {
-      float a = turn + float(i) * 2.0944;
-      return { float4(cos(a) * 0.6, sin(a) * 0.8, 0, 1), float2(i & 1, i >> 1) };
-    }
-    fragment float4 colour(Out in [[stage_in]]) { return float4(in.tint, 0.6, 1); }
-    """
-    let library = try! device.makeLibrary(source: text, options: nil)
-    let what = MTLRenderPipelineDescriptor()
-    what.vertexFunction = library.makeFunction(name: "corner")
-    what.fragmentFunction = library.makeFunction(name: "colour")
-    what.colorAttachments[0].pixelFormat = .bgra8Unorm
-    return try! device.makeRenderPipelineState(descriptor: what)
-  }()
-  private var link: CAMetalDisplayLink?
-  private var frames = 0
+  private lazy var reader: Reader = Reader(
+    Book(dp: scale, slop: 8 * scale), rate: { [weak self] in Double(self?.window?.screen.maximumFramesPerSecond ?? 60) },
+    wake: { [weak self] in self?.loop.wake() }, tell: { [weak self] in self?.heard($0) })
+  // The picture on the screen has the book in it, still over its slot. So the cover may go. Should this new one be late, nobody sees a gap.
+  private lazy var loop: RenderLoop = RenderLoop(layer as! CAMetalLayer, reader) { [weak self] in
+    if let self, reader.seen { find()?.isHidden = true }
+  }
+  private let desk = Desk()
+  private let glass = Glass()
+
+  /// The shelf's own picture of the book that is out. It hides as soon as the book itself is on the screen.
+  private var cover: UIView? {
+    didSet { if oldValue !== cover { oldValue?.isHidden = false } }
+  }
+  /// Where it was last.
+  private var place = Slot(x: 0, y: 0, wide: 1, tall: 1.5)
+
+  /// When a book last set off for home.
+  private var folded = -Double.infinity
+
+  /// The app is in the background, where iPadOS lets nobody draw.
+  private var gone = false
+
+  /// Pixels per point.
+  private var scale: Double { Double((window?.screen ?? .main).nativeScale) }
+
+  override static var layerClass: AnyClass { CAMetalLayer.self }
 
   required init(appContext: AppContext? = nil) {
     super.init(appContext: appContext)
-    backgroundColor = .clear
-    metal.device = device
-    metal.pixelFormat = .bgra8Unorm
-    metal.isOpaque = false
-    layer.addSublayer(metal)
+    glass.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    glass.addGestureRecognizer(Touches(self))
+    let center = NotificationCenter.default
+    center.addObserver(self, selector: #selector(leave), name: UIApplication.didEnterBackgroundNotification, object: nil)
+    center.addObserver(self, selector: #selector(comeBack), name: UIApplication.willEnterForegroundNotification, object: nil)
+    center.addObserver(self, selector: #selector(look), name: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil)
+    // Its programs take a tenth of a second to compile. The shelf appears meanwhile.
+    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+      guard let device = MTLCreateSystemDefaultDevice() else { return log.error("There is no GPU") }
+      do {
+        let painter = try Painter(device: device)
+        DispatchQueue.main.async { self?.created(device, painter) }
+      } catch {
+        log.error("Nothing can be drawn: \(error, privacy: .public)")
+      }
+    }
   }
 
+  private func created(_ device: MTLDevice, _ painter: Painter) {
+    reader.created(device, painter)
+    loop.created(device)
+    look()
+  }
+
+  // ---------- what the desk hears ----------
+
+  /// Anything odd leaves the old wish as it is.
   func show(_ value: [String: Any]) {
-    book = value["book"] as? String
-    NSLog("tsundoku: value \(value)")
-    link?.isPaused = false
-    if let book { onMessage(["data": #"{"At":{"book":"\#(book)","page":7}}"#]) }
+    do { go(desk.show(try Wish.of(value))) } catch { log.error("Not a wish: \(error, privacy: .public)") }
   }
 
-  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { book == nil ? nil : self }
-
-  override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-    guard let book else { return }
-    onMessage(["data": #"{"Middle":{"book":"\#(book)"}}"#])
+  /// Whether anybody is to see a motion now.
+  @objc private func look() {
+    if window != nil && !gone { loop.start() } else { loop.stop() }
+    let calm = UIAccessibility.isReduceMotionEnabled
+    reader.calm = calm
+    go(desk.still(calm || !loop.runs))
   }
 
-  override func layoutSubviews() {
-    super.layoutSubviews()
-    metal.frame = bounds
-    metal.contentsScale = window?.screen.nativeScale ?? 2
-    metal.drawableSize = CGSize(width: bounds.width * metal.contentsScale, height: bounds.height * metal.contentsScale)
+  private func heard(_ news: News) {
+    switch news {
+    case .opened: break
+    case .place(let leaf): go(desk.went(leaf))
+    case .middle: go(desk.middle())
+    case .home: go(desk.home())  // the frame at hand still shows the book over its slot, so the two covers never leave a gap
+    }
+  }
+
+  // ---------- what the desk wants ----------
+
+  private func go(_ acts: [Act]) {
+    for act in acts {
+      switch act {
+      case .read(let book): read(book)
+      case .lift:
+        guard case .open(let open) = desk.out else { break }
+        place = middle
+        reader.lift(open, { [weak self, place] in self?.slot() ?? place }, find().flatMap(copy))
+      case .lie:
+        guard case .open(let open) = desk.out else { break }
+        reader.lie(open)
+      case .fold:
+        folded = CACurrentMediaTime()
+        place = middle
+        reader.fold { [weak self, place] in self?.slot() ?? place }
+      case .away:
+        cover = nil
+        reader.away()
+      case .say(let word): onMessage(["data": word.text])
+      }
+    }
+    if !acts.isEmpty { loop.wake() }
+    bare = desk.hidesBars && window != nil
+    awake()
+  }
+
+  /// Reads the book's list of pages off the main thread. The cover stays where it is until then.
+  private func read(_ book: String) {
+    BookView.disk.async { [weak self] in
+      let pages = Library.shared.open(book)
+      DispatchQueue.main.async {
+        guard let self else { return }
+        let acts = self.desk.read(book, wide: pages.wide)
+        if acts.isEmpty { return }
+        self.reader.take(pages)
+        self.go(acts)
+      }
+    }
+  }
+
+  /// The cover may be another view than a moment ago: the shelf may have made it anew, and React Native uses its views again for others.
+  private func find() -> UIView? {
+    guard let window, let book = desk.out?.book else { return nil }
+    func shows(_ view: UIView) -> Bool {
+      view.responds(to: NATIVE_ID) && view.perform(NATIVE_ID)?.takeUnretainedValue() as? String == "cover-\(book)" && view.bounds.width > 0
+    }
+    func search(_ view: UIView) -> UIView? {
+      if shows(view) { return view }
+      for inner in view.subviews { if let found = search(inner) { return found } }
+      return nil
+    }
+    if let cover, cover.window != nil, shows(cover) { return cover }
+    cover = search(window)
+    return cover
+  }
+
+  /// Where the cover is seen now, or was before it scrolled out of reach. A view itself knows only where it will be once it stands still.
+  private func slot() -> Slot {
+    if let cover = find() {
+      let (seen, here) = (cover.layer.presentation() ?? cover.layer, layer.presentation() ?? layer)
+      let at = seen.convert(seen.bounds, to: here)
+      place = Slot(x: at.minX * scale, y: at.minY * scale, wide: at.width * scale, tall: at.height * scale)
+    }
+    return place
+  }
+
+  /// This has to do if the shelf doesn't have the cover.
+  private var middle: Slot {
+    let (wide, high) = (bounds.width * scale, bounds.height * scale)
+    return Slot(x: wide * 0.45, y: high * 0.4, wide: wide * 0.1, tall: wide * 0.15)
+  }
+
+  /// The cover exactly as the shelf shows it, so that nobody can see one take the other's place.
+  private func copy(_ view: UIView) -> CGImage? {
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = scale
+    format.preferredRange = .standard
+    return UIGraphicsImageRenderer(bounds: view.bounds, format: format).image { _ in view.drawHierarchy(in: view.bounds, afterScreenUpdates: false) }.cgImage
+  }
+
+  // ---------- the window ----------
+
+  /// iPadOS's bars are away, and the whole screen belongs to the book.
+  private var bare = false {
+    didSet {
+      if bare == oldValue { return }
+      RCTStatusBarAppearance.setHidden(bare, with: .fade)
+      let root = window?.rootViewController
+      root?.setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
+      root?.setNeedsUpdateOfHomeIndicatorAutoHidden()
+    }
+  }
+
+  /// The screen stays on while a book is out.
+  private func awake() {
+    NSObject.cancelPreviousPerformRequests(withTarget: self, selector: #selector(sleep), object: nil)
+    if desk.out == nil || window == nil { return sleep() }
+    Awake.reasons.insert(READING)
+    perform(#selector(sleep), with: nil, afterDelay: LONG)
+  }
+
+  /// Nobody has touched the book for a long time, so the screen may go dark as it does anywhere else.
+  @objc private func sleep() { Awake.reasons.remove(READING) }
+
+  @objc private func leave() {
+    gone = true
+    look()
+  }
+
+  @objc private func comeBack() {
+    gone = false
+    look()
+  }
+
+  /// The bars come back while there is still a window to say so to.
+  override func willMove(toWindow new: UIWindow?) {
+    super.willMove(toWindow: new)
+    if new == nil { bare = false }
   }
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
-    link?.invalidate()
-    link = nil
-    guard window != nil else { return }
-    link = CAMetalDisplayLink(metalLayer: metal)
-    link!.delegate = self
-    link!.preferredFrameLatency = 1
-    link!.add(to: .main, forMode: .common)
+    glass.removeFromSuperview()
+    if let window {
+      glass.frame = window.bounds
+      window.addSubview(glass)
+    }
+    look()
   }
 
-  func metalDisplayLink(_ link: CAMetalDisplayLink, needsUpdate update: CAMetalDisplayLink.Update) {
-    let pass = MTLRenderPassDescriptor()
-    pass.colorAttachments[0].texture = update.drawable.texture
-    pass.colorAttachments[0].loadAction = .clear
-    pass.colorAttachments[0].clearColor = MTLClearColor(red: 0, green: 0, blue: 0, alpha: 0)
-    pass.colorAttachments[0].storeAction = .store
-    let commands = queue.makeCommandBuffer()!
-    let encoder = commands.makeRenderCommandEncoder(descriptor: pass)!
-    if book != nil {
-      var turn = Float(frames) / 60
-      encoder.setRenderPipelineState(pipeline)
-      encoder.setVertexBytes(&turn, length: 4, index: 0)
-      encoder.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-    }
-    encoder.endEncoding()
-    commands.present(update.drawable)
-    commands.commit()
-    frames += 1
-    if book == nil { link.isPaused = true }
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    let surface = layer as! CAMetalLayer
+    let size = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
+    if size == surface.drawableSize || size.width == 0 || size.height == 0 { return }
+    surface.drawableSize = size
+    reader.resized(Int(size.width), Int(size.height))
+    loop.draw()  // at once, or the old picture would be seen stretched to the new size
   }
+
+  // ---------- touches ----------
+
+  /// The covers get a touch only if this view lets it through. Not at once: Close lies over the covers, and the second tap of a double one
+  /// must not open the book under it.
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    if desk.takesTouches || CACurrentMediaTime() - folded < DOUBLE_TAP { return bounds.contains(point) ? self : nil }
+    if let event { reader.tapped = event.timestamp }
+    return nil
+  }
+
+  fileprivate func grab(_ touch: UITouch) {
+    if !desk.takesTouches { return }
+    awake()
+    let (x, y) = at(touch)
+    change { $0.down(x, y, touch.timestamp) }
+  }
+
+  fileprivate func move(_ touch: UITouch) {
+    let (x, y) = at(touch)
+    change { $0.move(x, y, touch.timestamp) }
+  }
+
+  fileprivate func release(_ touch: UITouch, lost: Bool) { change { lost ? $0.cancel(touch.timestamp) : $0.up(touch.timestamp) } }
+
+  private func at(_ touch: UITouch) -> (Double, Double) {
+    let at = touch.preciseLocation(in: self)
+    return (at.x * scale, at.y * scale)
+  }
+
+  private func change(_ change: (Book) -> Void) {
+    reader.touch(change)
+    loop.wake()
+  }
+
+  private static let disk = DispatchQueue(label: "book list", qos: .userInitiated)
+}
+
+/// Longer than anybody looks at two pages, in seconds.
+private let LONG = 600.0
+private let DOUBLE_TAP = 0.3
+private let READING = "a book is out"
+/// React Native keeps a view's nativeID in a property that Swift can't see.
+private let NATIVE_ID = NSSelectorFromString("nativeId")
+
+/// Takes the touches on the book and lets all others through. It lies in the window, above React Native's own view, because that hears of every
+/// touch on what is in it and would send them all to Blood.
+private final class Glass: UIView {
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    window?.rootViewController?.view.hitTest(point, with: event) is BookView ? self : nil
+  }
+}
+
+/// Hands every touch on the glass to the book. UIKit keeps those near the edges of the screen from views for a while, but not from this.
+private final class Touches: UIGestureRecognizer {
+  private weak var book: BookView?
+  /// The newest finger has the page.
+  private var finger: UITouch?
+
+  init(_ book: BookView) {
+    self.book = book
+    super.init(target: nil, action: nil)
+  }
+
+  /// Or UIKit would drop the finger without a word, in the middle of a page, as soon as any other recognizer in the window has seen its gesture.
+  override func canBePrevented(by other: UIGestureRecognizer) -> Bool { false }
+
+  override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+    for touch in touches {
+      finger = touch
+      book?.grab(touch)
+    }
+  }
+
+  override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+    guard let finger, touches.contains(finger) else { return }
+    for touch in event.coalescedTouches(for: finger) ?? [finger] { book?.move(touch) }
+  }
+
+  override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { release(touches, lost: false) }
+
+  override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { release(touches, lost: true) }
+
+  private func release(_ touches: Set<UITouch>, lost: Bool) {
+    guard let finger, touches.contains(finger) else { return }
+    self.finger = nil
+    book?.release(finger, lost: lost)
+  }
+}
+
+/// While the status bar is away for a book, so is the home indicator, and the first swipe from any edge belongs to the page.
+extension ExpoRootViewController {
+  open override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { prefersStatusBarHidden ? .all : [] }
+  open override var prefersHomeIndicatorAutoHidden: Bool { prefersStatusBarHidden }
 }
