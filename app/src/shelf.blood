@@ -68,8 +68,9 @@ pub fn Shelf.draw(shelf: Shelf, mut v: native.View<Msg>) {
     }
     shelf.rail(g, mut v)
     if count == 0 { shelf.nothing(g, mut v) }
-    // It lies over covers, so it is not there while a book needs its slot.
-    if shelf.refused.len() > 0 && shelf.stage is .Shelf { problem(std.text.join(shelf.refused, "\n"), "OK", .Dismiss, g.covers(), mut v) }
+    // It lies over covers, so it is not there while a book needs its slot. In a narrow window it reaches over the tools, to have room for words.
+    let left = std.num.clamp(v.env.width - g.side - 280.0, g.side, g.covers())
+    if shelf.refused.len() > 0 && shelf.stage is .Shelf { problem(std.text.join(shelf.refused, "\n"), "OK", .Dismiss, left, mut v) }
 }
 
 /// The tools stand beside the books, in a column as wide as a cover: always in sight, and never over one.

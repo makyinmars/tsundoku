@@ -447,6 +447,17 @@ test "a quick tap leaves no moment without a black row" {
     }
 }
 
+test "why a file was refused can be read in a narrow window too" {
+    let g = grid(DC1)
+    for (e, left) in [(DC1, g.side + g.slot + g.gap), (native.Env { width: 360.0, height: 780.0, scale: 3.0, ..DC1 }, 48.0)] {
+        let t = native.Test.open_in<State, Msg>(State {}, e, draw, on)
+        t.reply("Library", 200, disk(""))
+        t.tap("page/rail/more/add")
+        t.reply("Library", 500, "no picker")
+        assert t.prop("page/problem", "left") == "$left"
+    }
+}
+
 test "numbers are written the same way everywhere" {
     let t = native.Test.open_in<State, Msg>(State {}, DC1, draw, on)
     t.reply("Library", 200, disk("{\"books\":[{\"id\":\"a\",\"pages\":1},{\"id\":\"b\",\"pages\":2,\"page\":1},{\"id\":\"c\",\"pages\":1200,\"page\":1147},{\"id\":\"d\",\"pages\":10000}],\"past\":1234567}"))
