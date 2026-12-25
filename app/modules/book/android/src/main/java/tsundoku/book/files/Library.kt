@@ -103,7 +103,7 @@ class Library private constructor(private val context: Context) {
   private val shelf = AtomicFile(File(context.noBackupFilesDir, "library.json"))
   private val home = File(context.noBackupFilesDir, "books").apply {
     mkdirs()
-    listFiles { f -> f.name.startsWith(".") }?.forEach { it.deleteRecursively() } // imports and removals that never finished
+    tidy(this)
   }
 
   /** What the cover paths start from: "file:///…/books/". */
@@ -141,8 +141,7 @@ class Library private constructor(private val context: Context) {
       synchronized(this) {
         val place = folder(id)
         return summary(place)?.takeIf { whole(place) || !whole(work) } ?: run {
-          remove(id) // what is there can't be read, or not all of it
-          if (!work.renameTo(place)) throw IOException("Can't move ${work.name} to ${place.name}")
+          replace(place, work) // what is there can't be read, or not all of it
           settle(home)
           summary(place)!!
         }
@@ -315,4 +314,23 @@ class Library private constructor(private val context: Context) {
     @Synchronized
     fun of(context: Context): Library = only ?: Library(context.applicationContext).also { only = it }
   }
+}
+
+/** Clears away imports and removals that never finished. A copy that [replace] had put aside goes back, unless the new one has its place already. */
+fun tidy(home: File) {
+  for (left in home.listFiles { f -> f.name.startsWith(".") }.orEmpty()) {
+    val aside = left.name.length == 33 // a dot and an id: every other name here is longer
+    if (!aside || !left.renameTo(File(home, left.name.drop(1)))) left.deleteRecursively()
+  }
+}
+
+/** Puts [work] in the place of a copy that is worse. A kill halfway leaves one of the two. */
+fun replace(place: File, work: File) {
+  val old = File(place.parentFile, ".${place.name}")
+  place.renameTo(old)
+  if (!work.renameTo(place)) {
+    old.renameTo(place)
+    throw IOException("Can't move ${work.name} to ${place.name}")
+  }
+  old.deleteRecursively()
 }
