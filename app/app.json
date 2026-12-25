@@ -13,6 +13,7 @@
     "ios": {
       "bundleIdentifier": "local.tsundoku",
       "supportsTablet": true,
+      "requireFullScreen": true,
       "infoPlist": {
         "UISupportedInterfaceOrientations": [
           "UIInterfaceOrientationLandscapeLeft",

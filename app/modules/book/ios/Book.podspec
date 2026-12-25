@@ -12,5 +12,6 @@ Pod::Spec.new do |s|
   s.dependency 'ExpoModulesCore'
   s.source_files = '**/*.swift'
   s.exclude_files = 'Package.swift', 'tests/**/*'
-  s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES' }
+  # Optimized in debug builds too: without that a page takes seconds.
+  s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'SWIFT_OPTIMIZATION_LEVEL' => '-O' }
 end
