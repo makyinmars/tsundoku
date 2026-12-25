@@ -88,6 +88,22 @@ test "a finger that drags a list closes the keyboard, on Android too" {
     assert t.screen.commands.len() == 1
 }
 
+priv fn draw_kept(s: Form, mut v: View<FormMsg>) {
+    v.field("name", s.name, Field {}, Style {}) { move t => .Typed(move t) }
+    v.scroll_with("page", Style {}, ScrollOptions { dismiss_keyboard: false }) { v => v.text("text", s.body, Style {}) }
+}
+
+test "a drag leaves the keyboard to an iPhone, and to an app that wants to keep it" {
+    let t = Test.open<Form, FormMsg>(Form {}, draw_form, on_form)
+    t.focus("nav/form/name")
+    t.drag("nav/form/rows")
+    assert t.screen.commands.len() == 0
+    let u = Test.open_in<Form, FormMsg>(Form {}, Env { platform: .Android }, draw_kept, on_form)
+    u.focus("name")
+    u.drag("page")
+    assert u.screen.commands.len() == 0
+}
+
 priv fn draw_look(s: Form, mut v: View<FormMsg>) {
     let ink = if v.env.dark { WHITE } else { rgb(0x16090C) }
     v.field("name", s.name, Field { placeholder: "Name" }, Style { color: ink }) { move t => .Typed(move t) }
@@ -231,6 +247,13 @@ test "going up, the end of a row is there as soon as it is in sight" {
         t.scroll_to("rows", 9.0 + (row + 1).to_f32() * 50.0)
         assert t.has("rows/$row")
     }
+}
+
+test "a list is drawn again only when it has to show another row" {
+    let s = Scroll { id: Id.of("rows"), y: 10.0, height: 400.0, row: 50.0, count: 100, last: 16 }
+    assert !s.stale()
+    s.y = 350.0
+    assert s.stale()
 }
 
 test "a list starts no further down than its end" {
