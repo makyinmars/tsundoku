@@ -405,10 +405,9 @@ test "nothing lies under Android's bars, and the clock can be read" {
     for i in 0..20 { l.books.push(Book { id: "b$i", pages: 200 }) }
     t.reply("Library", 200, disk(std.json.encode(l)))
     assert t.called("statusbar", "style") == "[\"dark\"]"
-    // The lines under a cover end where the gap to the next row begins.
-    let g = grid(dark)
+    // What stands under a cover may reach down to the end of its row.
     let height = std.num.parse_f32(t.prop("page/shelf-0/~content", "height")) ?? 0.0
-    assert height - TOP - g.row * 5.0 + GAP >= dark.bottom
+    assert height - TOP - grid(dark).row * 5.0 >= dark.bottom
     assert t.prop("page/rail/~content", "paddingTop") == "$TOP"
     assert t.prop("page/rail/~content", "paddingBottom") == "$LOW"
     t.tap("page/shelf-0/0/covers/b0")

@@ -32,7 +32,7 @@ fn line(t: native.Test<State, Msg>) -> str { std.text.join(shelf_of(t).line, " "
 fn to_row(mut t: native.Test<State, Msg>, row: u64) {
     let g = grid(DC1)
     let rows = (shelf_of(t).line.len() + g.across - 1) / g.across
-    t.scroll_in(list(t), g.row * row.to_f32(), g.row * rows.to_f32() + TOP + LOW - GAP)
+    t.scroll_in(list(t), g.row * row.to_f32(), g.row * rows.to_f32() + TOP + LOW)
     // Something that draws the page and changes nothing.
     t.message("page/book", "{\"At\":{\"book\":\"nobody\",\"page\":1}}")
 }
