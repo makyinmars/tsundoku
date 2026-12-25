@@ -130,6 +130,7 @@ test "the space under the last row is the same on every phone" {
 test "a page under the bar may sit above zero only while it is near its top" {
     let page = "nav/top/page"
     let t = Test.open<Nav, NavMsg>(Nav { scrolls: true }, draw_nav, on_nav)
+    assert t.prop(page, "automaticallyAdjustKeyboardInsets") == "true"
     assert t.prop(page, "scrollToOverflowEnabled") == "true"
     t.scroll_to(page, -168.0)
     assert t.prop(page, "scrollToOverflowEnabled") == "true"

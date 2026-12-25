@@ -249,14 +249,15 @@ priv fn View.open_scroll<Msg>(mut v: View<Msg>, key: str, s: Style, o: ScrollOpt
     if o.snap > 0.0 { v.set_num(i, K_SNAP_TO_INTERVAL, o.snap) }
     v.set_num(i, K_DECELERATION_RATE, if o.fast { 0.99 } else { 0.998 })
     v.set_num(i, K_SCROLL_EVENT_THROTTLE, 16.0)
-    if o.dismiss_keyboard { v.set_name(i, K_KEYBOARD_DISMISS_MODE, if android { S_ON_DRAG } else { S_INTERACTIVE }) }
+    if o.dismiss_keyboard { v.set_name(i, K_KEYBOARD_DISMISS_MODE, S_ON_DRAG) }
     if !android {
         v.set_name(i, K_CONTENT_INSET_ADJUSTMENT_BEHAVIOR, if o.adjust_insets || under { S_AUTOMATIC } else { S_NEVER })
         if o.adjust_insets || under {
             let over = v.over_zero(i)
             v.set_bool(i, K_SCROLL_TO_OVERFLOW_ENABLED, over)
+            // For no other: a list would slide while the keyboard goes, and React Native takes a small floating one for one as high as the screen.
+            v.set_bool(i, K_AUTOMATICALLY_ADJUST_KEYBOARD_INSETS, true)
         }
-        v.set_bool(i, K_AUTOMATICALLY_ADJUST_KEYBOARD_INSETS, true)
     }
     if pull.msg != NONE {
         if android {

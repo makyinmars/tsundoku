@@ -86,6 +86,11 @@ test "a finger that drags a list closes the keyboard, on Android too" {
     t.blur("nav/form/name")
     t.drag("nav/form/rows")
     assert t.screen.commands.len() == 1
+    assert Test.open<Form, FormMsg>(Form {}, draw_form, on_form).prop("nav/form/rows", "keyboardDismissMode") == "on-drag"
+}
+
+test "a keyboard that comes or goes moves no list" {
+    assert Test.open<Form, FormMsg>(Form {}, draw_form, on_form).prop("nav/form/rows", "automaticallyAdjustKeyboardInsets") == ""
 }
 
 priv fn draw_kept(s: Form, mut v: View<FormMsg>) {

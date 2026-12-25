@@ -119,7 +119,7 @@ v.row("card", native.Style { gap: 12.0, padding: 16.0, radius: 16.0, background:
 }
 ```
 
-`v.env` holds the platform, the window size, dark mode, the font scale, the keyboard's height and the safe edges (`top`, `right`, `bottom`, `left`). Add `v.env.top` yourself on a page without a navigation bar.
+`v.env` holds the platform, the window size, dark mode, the font scale, the keyboard's height and the safe edges (`top`, `right`, `bottom`, `left`). Add `v.env.top` yourself on a page without a navigation bar. On iOS a page that scrolls under a navigation bar makes room for the keyboard by itself. Everything else stays where it is.
 
 ## Style
 
@@ -164,7 +164,7 @@ v.on_submit(.Save)
 v.switch("news", s.news, BLOOD) { on => .News(on) }
 ```
 
-A field shows what is in the state. To limit or change what people type, change it in `on`. The placeholder is a lighter shade of the text color, unless you set `placeholder_color`. `v.on_submit` belongs to the field right above it, and `v.focused("name")` says if the field has the keyboard. A finger that drags a scroll view or a list closes the keyboard: at once on Android, and on iOS when it reaches the keyboard. `v.scroll_with` and `v.strip` can turn that off with `native.ScrollOptions { dismiss_keyboard: false }`. Android's full-screen text box, which some keyboards open on a phone on its side, is off for every field.
+A field shows what is in the state. To limit or change what people type, change it in `on`. The placeholder is a lighter shade of the text color, unless you set `placeholder_color`. `v.on_submit` belongs to the field right above it, and `v.focused("name")` says if the field has the keyboard. A finger that drags a scroll view or a list closes the keyboard. `v.scroll_with` and `v.strip` can turn that off with `native.ScrollOptions { dismiss_keyboard: false }`. Android's full-screen text box, which some keyboards open on a phone on its side, is off for every field.
 
 ## Pictures
 
