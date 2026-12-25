@@ -24,10 +24,10 @@ test "a title as the search sees it" {
 }
 
 test "One Piece Volume 022 is found by its number, its words and parts of both" {
-    for typed in ["22", "022", "volume 22", "piece 22", "vol 22", "vol.22", "v22", "V 022", "22 one", "ONE", "one piece", "One Piece Volume 022", "o p v 22", "onepiece", "OnePiece 22", " 22 ", "2", "0", "02", "", " ", "!"] {
+    for typed in ["22", "022", "volume 22", "piece 22", "vol 22", "vol.22", "v22", "V 022", "22 one", "ONE", "one piece", "One Piece Volume 022", "o p v 22", "onepiece", "OnePiece 22", " 22 ", "2", "0", "00", "02", "vol 0", "one piece 000", "", " ", "!"] {
         assert finds(typed, "One Piece Volume 022")
     }
-    for typed in ["122", "220", "221", "23", "op", "iece", "ne", "volume 21", "two 22", "piecevolume", "onepiece 23"] {
+    for typed in ["122", "220", "221", "23", "op", "iece", "ne", "volume 21", "two 22", "two 0", "piecevolume", "onepiece 23"] {
         assert !finds(typed, "One Piece Volume 022")
     }
 }
@@ -61,11 +61,6 @@ test "accents, wide letters and Japanese" {
     assert finds("わんぴ", "ワンピース 22") && finds("ピース22", "ワンピース 22") && finds("進撃", "進撃の巨人 1") && finds("巨人", "進撃の巨人 1")
     for (typed, title) in [("yugioh", "Yu-Gi-Oh! v01"), ("yu gi", "Yu-Gi-Oh! v01"), ("dgrayman", "D.Gray-man 3"), ("drstone", "Dr. STONE 3"), ("20th", "20th Century Boys v01"), ("20", "20th Century Boys v01")] { assert finds(typed, title) }
     assert finds("jojos", "JoJo's Bizarre Adventure") && finds("jojo’s", "JoJo's Bizarre Adventure") && finds("jojo", "JoJo's Bizarre Adventure")
-}
-
-test "zeros on the way to a number fit every title that the other words fit" {
-    for typed in ["0", "00", "000", "one piece 0", "o p 00"] { assert finds(typed, "One Piece 022") && finds(typed, "One Piece Volume 022") }
-    assert finds("vol 0", "One Piece Volume 022") && !finds("vol 0", "One Piece 022")
 }
 
 /// Six volumes. 2 and 4 are finished, 1 and 5 are begun, 3 and 6 are new. 5 was read last, before it 1, 4 and 2.

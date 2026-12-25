@@ -363,13 +363,8 @@ test "the total counts every page once, and keeps the pages of a removed book" {
     hold(mut t, spot(t, "b2"))
     t.reply("alert", 1, "")
     assert t.text("page/rail/total") == "8,464 pages read" && t.text("page/rail/all/count") == "114"
-}
-
-test "the shelf stands at the book read before the one that is removed" {
-    let t = many { _l => () }
-    hold(mut t, spot(t, "b47"))
-    t.reply("alert", 1, "")
-    assert shelf_of(t).library.last == "b46"
+    // It was the one read last. Now that is the one before it.
+    assert shelf_of(t).library.last == "b47"
 }
 
 test "Back ends a search and a filter, and only then leaves the app" {

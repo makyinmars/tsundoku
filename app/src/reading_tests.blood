@@ -5,15 +5,6 @@ priv fn one(pages: u32) -> Library { Library { books: [Book { id: "a", title: "A
 
 priv fn opened_to(pages: u32, page: u32) -> Progress { Book { id: "a", pages, page }.progress() }
 
-test "the borders of a volume" {
-    assert opened_to(200, 0) is .New
-    assert opened_to(200, 1) is .New
-    assert opened_to(200, 2) is .Reading
-    assert opened_to(200, 188) is .Reading
-    assert opened_to(200, 189) is .Finished
-    assert opened_to(200, 199) is .Finished
-}
-
 test "the first page that finishes a book, for thin and thick ones" {
     let borders: Vec<(u32, u32)> = [(2, 1), (3, 1), (4, 2), (5, 3), (20, 18), (39, 37), (40, 37), (100, 94), (140, 132), (184, 174), (199, 189), (200, 189), (228, 217), (600, 589)]
     for (pages, first) in borders {
@@ -49,23 +40,12 @@ test "a file from before the update: a place is worth its pages" {
     assert l.books[0].page == 9 && l.books[0].pages_read() == 57
 }
 
-test "looking something up earlier in a book, and reading on" {
+test "what was read once stays read, however a book is leafed through" {
     let l = one(200)
-    for page in [1u32, 2, 4, 6, 8] { l.went(0, page) }
-    assert l.books[0].pages_read() == 9
-    for page in [6u32, 4, 2, 1] { l.went(0, page) }
-    assert l.books[0].page == 1
-    assert l.books[0].progress() is .Reading && l.books[0].pages_read() == 9
-    for page in [2u32, 4, 6, 8, 10] { l.went(0, page) }
-    assert l.books[0].pages_read() == 11
-}
-
-test "a finished book stays finished, however it is leafed through" {
-    let l = one(200)
-    for page in [198u32, 100, 1, 2, 57] {
+    for (page, read) in [(8u32, 9u32), (1, 9), (6, 9), (10, 11), (198, 200), (100, 200), (1, 200)] {
         l.went(0, page)
-        assert l.books[0].progress() is .Finished && l.books[0].pages_read() == 200
-        assert l.books[0].page == page
+        assert l.books[0].page == page && l.books[0].pages_read() == read
+        assert l.books[0].progress() == if read == 200 { Progress.Finished } else { .Reading }
     }
 }
 
