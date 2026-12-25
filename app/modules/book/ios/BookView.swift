@@ -171,9 +171,7 @@ final class BookView: ExpoView {
     didSet {
       if bare == oldValue { return }
       RCTStatusBarAppearance.setHidden(bare, with: .fade)
-      let root = window?.rootViewController
-      root?.setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
-      root?.setNeedsUpdateOfHomeIndicatorAutoHidden()
+      window?.rootViewController?.setNeedsUpdateOfScreenEdgesDeferringSystemGestures()
     }
   }
 
@@ -303,8 +301,8 @@ private final class Touches: UIGestureRecognizer {
   }
 }
 
-/// While the status bar is away for a book, so is the home indicator, and the first swipe from any edge belongs to the page.
+/// While the status bar is away for a book, the first swipe from any edge belongs to the page, and the home indicator is so faint that it can
+/// hardly be seen. prefersHomeIndicatorAutoHidden would undo both.
 extension ExpoRootViewController {
   open override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { prefersStatusBarHidden ? .all : [] }
-  open override var prefersHomeIndicatorAutoHidden: Bool { prefersStatusBarHidden }
 }
