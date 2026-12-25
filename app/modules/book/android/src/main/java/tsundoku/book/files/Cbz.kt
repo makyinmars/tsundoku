@@ -252,8 +252,14 @@ private fun ByteBuffer.u64(at: Int) = getLong(at).let { if (it < 0) Long.MAX_VAL
 private fun ByteBuffer.cut(from: Int, count: Int) = array().copyOfRange(from, from + count)
 private fun checksum(b: ByteArray) = CRC32().apply { update(b) }.value
 
-private fun text(raw: ByteArray, charset: String): String? =
-  try { Charset.forName(charset).newDecoder().decode(ByteBuffer.wrap(raw)).toString() } catch (_: CharacterCodingException) { null }
+/** Null if the bytes don't fit the character set, or if nobody knows it. */
+fun text(raw: ByteArray, charset: String): String? = try {
+  Charset.forName(charset).newDecoder().decode(ByteBuffer.wrap(raw)).toString()
+} catch (_: CharacterCodingException) {
+  null
+} catch (_: IllegalArgumentException) {
+  null
+}
 
 /** Old archives don't say how names are written. Japanese Windows used Shift-JIS, everybody else code page 437. */
 private fun nameOf(raw: ByteArray, unicode: String?): String {

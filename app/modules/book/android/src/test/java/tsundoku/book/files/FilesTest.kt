@@ -2,6 +2,7 @@ package tsundoku.book.files
 
 import java.io.File
 import java.nio.ByteBuffer
+import java.nio.charset.Charset
 import java.nio.file.Files
 import java.util.Random
 import java.util.concurrent.CountDownLatch
@@ -69,7 +70,10 @@ class FilesTest {
   @Test fun titles() = rows("titles.tsv").forEach { assertEquals(it[1], titleOf(it[0])) }
 
   @Test fun `ComicInfo is read`() {
-    for (row in rows("comicinfo.tsv")) assertEquals(row[0], row[1], comicInfo(row[0].toByteArray())?.let { "${it.title} ${it.rightToLeft} ${it.front}" } ?: "nothing")
+    for (row in rows("comicinfo.tsv")) {
+      val xml = row[0].toByteArray(Charset.forName(row.getOrElse(2) { "UTF-8" }))
+      assertEquals("$row", row[1], comicInfo(xml)?.let { "${it.title} ${it.rightToLeft} ${it.front}" } ?: "nothing")
+    }
     assertEquals("one that is too long", null, comicInfo(("<ComicInfo/>" + " ".repeat(1 shl 20)).toByteArray()))
   }
 

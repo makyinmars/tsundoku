@@ -1,6 +1,5 @@
 package tsundoku.book.files
 
-import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.io.StringReader
 import javax.xml.parsers.SAXParserFactory
@@ -12,9 +11,15 @@ import org.xml.sax.helpers.DefaultHandler
 /** What a ComicInfo.xml says that matters here. [front] is the place of the front cover among the pictures. */
 class ComicInfo(val title: String?, val rightToLeft: Boolean?, val front: Int?)
 
+private val ENCODING = Regex("""^<\?xml[^>]*encoding=["']([^"']+)""")
+
 /** Null if it can't be read. A book opens without it. */
 fun comicInfo(xml: ByteArray): ComicInfo? {
-  if (xml.size > 1 shl 20 || "<!DOCTYPE" in String(xml, Charsets.ISO_8859_1)) return null // no entity tricks
+  if (xml.size > 1 shl 20) return null
+  // What can be UTF-8 is UTF-8, whatever its first line says. Android's parser would take everything for that, so it gets text and not bytes.
+  val encoding = if (xml.getOrNull(1) == 0.toByte()) "UTF-16LE" else ENCODING.find(String(xml, Charsets.ISO_8859_1))?.groupValues?.get(1) ?: "UTF-16"
+  val source = text(xml, "UTF-8")?.takeIf { '\u0000' !in it } ?: text(xml, encoding) ?: return null // only UTF-16 has zeros in it
+  if ("<!DOCTYPE" in source) return null // no entity tricks
   val said = HashMap<String, String>()
   var front: Int? = null
   val handler = object : DefaultHandler() {
@@ -38,7 +43,7 @@ fun comicInfo(xml: ByteArray): ComicInfo? {
     override fun resolveEntity(id: String?, system: String?) = InputSource(StringReader(""))
   }
   try {
-    SAXParserFactory.newInstance().newSAXParser().parse(ByteArrayInputStream(xml), handler)
+    SAXParserFactory.newInstance().newSAXParser().parse(InputSource(StringReader(source.removePrefix("\uFEFF"))), handler)
   } catch (_: SAXException) {
     return null
   } catch (_: IOException) {
