@@ -171,6 +171,27 @@ test "a finger that lands elsewhere while another one rests presses nothing" {
     assert t.app.state.n == 2
 }
 
+/// A button that shows something else while it is busy.
+priv fn draw_busy(s: Count, mut v: View<CountMsg>) {
+    v.col("go", Style { press_opacity: 0.5 }) { v =>
+        v.on_press(.Add)
+        if s.ticking { v.space("wheel", Style {}) } else { v.text("word", "Go", Style {}) }
+    }
+}
+
+test "a button whose word goes away under a finger is no longer pressed" {
+    let t = Test.open<Count, CountMsg>(Count {}, draw_busy, on_count)
+    t.press("go/word")
+    assert t.prop("go", "opacity") == "0.5"
+    t.app.state.ticking = true
+    let w = Wire {}
+    w.word(EV_REDRAW)
+    t.feed(w)
+    assert t.prop("go", "opacity") == ""
+    t.tap("go/wheel")
+    assert t.app.state.n == 1
+}
+
 test "timers live while they are declared" {
     let t = Test.open<Count, CountMsg>(Count { ticking: true }, draw_count, on_count)
     t.wait(3500.0)

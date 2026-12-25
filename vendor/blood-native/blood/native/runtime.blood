@@ -18,6 +18,8 @@ priv const SETTLE: f32 = 60.0
 
 pub struct Press {
     id: Id = Id {}
+    /// The view under the finger, which may lie in the button.
+    slot: u32 = NONE
     /// The finger that began it, and where it came down. What another one does meanwhile is no part of it.
     finger: f32 = 0.0
     x: f32 = 0.0
@@ -358,6 +360,7 @@ priv fn Runtime.touch_start<S: std.Storable, Msg: std.Clone + std.Storable>(mut 
     }
     let id = r.view.tree.nodes[i].id
     r.press = Press { id, finger: e.n[1], live: true, inside: true }
+    r.press.slot = e.slot
     r.press.x = e.n[2]
     r.press.y = e.n[3]
     r.press.later = e.n[0] > 1.0
@@ -804,7 +807,7 @@ priv fn Runtime.render<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Ru
     r.sync_tasks()
     std.mem.swap(mut r.view, mut r.spare)
     // The end of a finger is told to the view under it, so for one that is gone it never comes.
-    if r.press.live && r.view.tree.find(r.press.id) == NONE { r.touch_cancel() }
+    if r.press.live && r.view.tree.find_slot(r.press.slot) == NONE { r.touch_cancel() }
     r.view.drop_springs()
     r.view.drop_scrolls()
     if r.listening & N_FIELD != 0 { r.sync_inputs() }
