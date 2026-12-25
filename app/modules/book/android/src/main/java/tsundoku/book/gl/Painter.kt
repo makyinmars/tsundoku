@@ -22,7 +22,7 @@ class Painter {
   private val shade = Program(SHADOW_VERTEX, SHADOW_FRAGMENT)
   /** The grid every sheet is drawn with, and the order of its corners. */
   private val grid = IntArray(2)
-  private val quads = ByteBuffer.allocateDirect(4 * 7 * 6 * 64).order(ByteOrder.nativeOrder()).asFloatBuffer()
+  private val quads = ByteBuffer.allocateDirect(4 * 4 * 6 * 64).order(ByteOrder.nativeOrder()).asFloatBuffer()
 
   init {
     val corners = ByteBuffer.allocateDirect(POINTS * (ROWS + 1) * 8).order(ByteOrder.nativeOrder()).asFloatBuffer()
@@ -77,16 +77,16 @@ class Painter {
   private fun drawSlabs(picture: Picture) {
     quads.clear()
     picture.slabs.forEach(::sides)
-    val corners = quads.position() / 7
+    val corners = quads.position() / 4
     if (corners == 0) return
     glUseProgram(solid.id)
     glUniformMatrix4fv(solid.place("camera"), 1, false, picture.camera, 0)
     glBindBuffer(GL_ARRAY_BUFFER, 0)
     glEnableVertexAttribArray(1)
     quads.position(0)
-    glVertexAttribPointer(0, 3, GL_FLOAT, false, 28, quads)
+    glVertexAttribPointer(0, 3, GL_FLOAT, false, 16, quads)
     quads.position(3)
-    glVertexAttribPointer(1, 4, GL_FLOAT, false, 28, quads)
+    glVertexAttribPointer(1, 1, GL_FLOAT, false, 16, quads)
     glDrawArrays(GL_TRIANGLES, 0, corners)
     glDisableVertexAttribArray(1)
   }
@@ -97,8 +97,7 @@ class Painter {
     val dz = sin(slab.angle)
     val h = slab.tall / 2
     fun corner(u: Float, v: Float, w: Float, light: Float) {
-      quads.put(slab.x + dx * u + dz * w).put(v).put(slab.z + dz * u - dx * w)
-      quads.put(light).put(light).put(light).put(if (slab.paper) w / (slab.to - slab.from + 1e-6f) else -1f)
+      quads.put(slab.x + dx * u + dz * w).put(v).put(slab.z + dz * u - dx * w).put(light)
     }
     fun quad(light: Float, a: FloatArray, b: FloatArray, c: FloatArray, d: FloatArray) {
       for (p in arrayOf(a, b, c, a, c, d)) corner(p[0], p[1], p[2], light)
@@ -249,21 +248,19 @@ void main() {
 private const val SOLID_VERTEX = """#version 300 es
 uniform mat4 camera;
 layout(location = 0) in vec3 at;
-layout(location = 1) in vec4 paint;
-out vec4 tone;
+layout(location = 1) in float light;
+out float tone;
 void main() {
   gl_Position = camera * vec4(at, 1.0);
-  tone = paint;
+  tone = light;
 }"""
 
-/** A stack of pages shows its layers as thin lines. */
 private const val SOLID_FRAGMENT = """#version 300 es
 precision mediump float;
-in vec4 tone;
+in float tone;
 out vec4 color;
 void main() {
-  float layer = tone.a < 0.0 ? 1.0 : 0.9 + 0.1 * sin(tone.a * 60.0);
-  color = vec4(tone.rgb * layer, 1.0);
+  color = vec4(vec3(tone), 1.0);
 }"""
 
 private const val SHADOW_VERTEX = """#version 300 es
