@@ -317,11 +317,13 @@ test "a book that was copied in just before a crash is found again" {
     assert t.called("Library", "save").contains("x2")
 }
 
-test "new books stand by title, whatever order they came in" {
-    let t = start()
-    t.reply("Library", 200, disk_with("", "{\"id\":\"c\",\"title\":\"Vol 10\"},{\"id\":\"a\",\"title\":\"Vol 2\"},{\"id\":\"b\",\"title\":\"Vol 1\"}"))
-    assert book(t, 0).id == "b"
-    assert book(t, 2).id == "c"
+test "books stand by title, whatever order they came in or the file has them in" {
+    let three = "{\"id\":\"c\",\"title\":\"Vol 10\"},{\"id\":\"a\",\"title\":\"Vol 2\"},{\"id\":\"b\",\"title\":\"Vol 1\"}"
+    for text in [disk_with("", three), disk("{\"books\":[$three]}")] {
+        let t = start()
+        t.reply("Library", 200, text)
+        assert shelf_of(t).library.books.map({ b => b.id.clone() }) == ["b", "a", "c"]
+    }
 }
 
 /// Keeps a finger on a cover until the app asks, then lets go.
