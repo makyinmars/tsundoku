@@ -107,17 +107,3 @@ test "search, filter and order together" {
     assert l.ids("2", .None) == "b2 b20"
     assert l.ids("piece", .None) == "b20 b5 b1 b4 b2 b3 b6"
 }
-
-test "the numbers beside the filters count what was found, whatever filter is on" {
-    let l = six()
-    assert l.tally("") == Tally { new: 2, reading: 2, finished: 2 }
-    assert l.tally("2") == Tally { finished: 1 }
-    assert l.tally("piece 5") == Tally { reading: 1 }
-    for find in ["", "0", "2", "piece", "nobody"] {
-        let t = l.tally(find)
-        assert l.line(find, .Some(.New)).len() == t.new.to_u64()
-        assert l.line(find, .Some(.Reading)).len() == t.reading.to_u64()
-        assert l.line(find, .Some(.Finished)).len() == t.finished.to_u64()
-        assert l.line(find, .None).len() == (t.new + t.reading + t.finished).to_u64()
-    }
-}

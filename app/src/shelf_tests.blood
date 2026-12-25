@@ -238,10 +238,11 @@ test "a search begins with all books, and a filter narrows what it found" {
     assert shelf_of(t).only == .Some(.New)
     t.type_text("page/rail/search/find", " 4")
     assert shelf_of(t).only is .None && line(t) == "b4 b40 b41 b42 b43 b44 b45 b46 b47 b48 b49"
-    assert t.text("page/rail/all/count") == "11" && t.text("page/rail/finished/count") == "1"
-    assert t.text("page/rail/reading/count") == "8" && t.text("page/rail/new/count") == "2"
     t.tap("page/rail/reading")
     assert shelf_of(t).line.len() == 8
+    // The numbers don't depend on the filter.
+    assert t.text("page/rail/all/count") == "11" && t.text("page/rail/finished/count") == "1"
+    assert t.text("page/rail/reading/count") == "8" && t.text("page/rail/new/count") == "2"
     // The next letter keeps it, and so does the end of the search.
     t.type_text("page/rail/search/find", "42")
     assert line(t) == "b42"

@@ -82,10 +82,9 @@ priv fn Shelf.rail(shelf: Shelf, g: Grid, mut v: native.View<Msg>) {
         if !empty {
             v.text("total", "${grouped(l.pages_read())} pages read", native.Style { margin_top: 4.0, font_size: 14.0, line_height: 18.0, weight: .Semibold, tabular: true, color: INK })
             shelf.search(mut v)
-            let t = l.tally(shelf.find)
-            choice("all", "All", .Some(t.new + t.reading + t.finished), shelf.only is .None, .Only(.None), mut v)
-            for (key, only, count) in [("reading", Progress.Reading, t.reading), ("new", .New, t.new), ("finished", .Finished, t.finished)] {
-                choice(key, only.name(), .Some(count), shelf.only == .Some(only), .Only(.Some(only)), mut v)
+            for (key, only) in [("all", Option<Progress>.None), ("reading", .Some(.Reading)), ("new", .Some(.New)), ("finished", .Some(.Finished))] {
+                let name = if only is .Some(p) { p.name() } else { "All" }
+                choice(key, name, .Some(l.line(shelf.find, only).len().to_u32()), shelf.only == only, .Only(only), mut v)
             }
             v.text("order", "Sort by", native.Style { margin_top: 16.0, margin_bottom: 4.0, font_size: 14.0, line_height: 18.0, color: SOFT })
             choice("title", "Title", .None, !l.recent_first, .Sort(false), mut v)
@@ -191,8 +190,7 @@ priv fn cover(b: Book, root: str, g: Grid, mut v: native.View<Msg>) {
 /// Why no cover is there, and the way on. A keyboard may lie over the lower half.
 priv fn Shelf.nothing(shelf: Shelf, g: Grid, mut v: native.View<Msg>) {
     v.col("nothing", native.Style { position: .Absolute, top: 196.0, left: g.covers(), right: g.side, align: .Center }) { v =>
-        let t = shelf.library.tally(shelf.find)
-        let others = t.new + t.reading + t.finished
+        let others = shelf.library.line(shelf.find, .None).len()
         let why = native.Style { font_size: 20.0, line_height: 26.0, weight: .Semibold, text_align: .Center, color: INK, margin_bottom: 14.0 }
         if shelf.library.books.is_empty() {
             v.text("why", "No books yet", why)

@@ -9,34 +9,13 @@ pub fn Library.line(l: Library, find: str, only: Option<Progress>) -> Vec<str> {
     let hits: Vec<(u32, u32, u64)> = []
     for at in 0..l.books.len() {
         let b = l.books[at]
-        let fit = fit(b.title, typed)
-        if fit > 0 && (only is .None || only == .Some(b.progress())) { hits.push((fit, if l.recent_first { b.recent } else { 0 }, at)) }
+        // The filter goes first, because it costs less.
+        let fit = if only is .None || only == .Some(b.progress()) { fit(b.title, typed) } else { 0 }
+        if fit > 0 { hits.push((fit, if l.recent_first { b.recent } else { 0 }, at)) }
     }
     // Whole numbers first. What is the same here stays as it was, and `books` stands by title.
     hits.sort_by { a, b => if a.0 != b.0 { b.0.cmp(a.0) } else { b.1.cmp(a.1) } }
     hits.map { h => l.books[h.2].id.clone() }
-}
-
-/// The numbers beside the filters: how many books have what was typed, whatever filter is on.
-@derive(Copy, Eq)
-pub struct Tally {
-    pub new: u32 = 0
-    pub reading: u32 = 0
-    pub finished: u32 = 0
-}
-
-pub fn Library.tally(l: Library, find: str) -> Tally {
-    let typed = words(find)
-    let t = Tally {}
-    for b in l.books {
-        if fit(b.title, typed) == 0 { continue }
-        match b.progress() {
-            .New => { t.new += 1 }
-            .Reading => { t.reading += 1 }
-            .Finished => { t.finished += 1 }
-        }
-    }
-    t
 }
 
 /// The words and numbers of a text: "One Piece v022" has "one", "piece", "v" and "22".
