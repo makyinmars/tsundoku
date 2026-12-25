@@ -133,7 +133,11 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             }
             shelf.save(mut cmds)
         }
-        .Dismiss => shelf.refused.clear()
+        .Dismiss => {
+            shelf.refused.clear()
+            // The file may still say that some are missing. The next start would say so again.
+            shelf.save(mut cmds)
+        }
         .Hold(id) => {
             let .Some(at) = shelf.library.at(id) else { return }
             cmds.ask("Remove ${shelf.library.books[at].title}?", "The app's own copy and your place in it are deleted. The file you added it from stays, and the pages you read stay in the total.", [

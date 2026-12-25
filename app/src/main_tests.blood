@@ -248,10 +248,9 @@ test "files that went missing are mentioned once" {
     let t = start()
     t.reply("Library", 200, disk("{\"books\":[{\"id\":\"b0\",\"pages\":200}],\"waiting\":2}"))
     t.tap("page/problem/again")
-    t.tap("page/shelf-0/0/covers/b0")
     let next = start()
     next.reply("Library", 200, disk(saved(t)))
-    assert !next.has("page/problem")
+    assert next.has("page/shelf-0/0/covers/b0") && !next.has("page/problem")
 }
 
 test "a call that fails altogether says so and holds nothing up" {
