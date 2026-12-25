@@ -16,9 +16,12 @@ bomb_97mb.cbz
   2.png | can't: too big
 bomb_lying_size.cbz
   1.png | 150 bytes c8774988
-  2.png | 4194304 bytes 1147406a damaged
+  2.png | 4194304 bytes 1147406a
 chance_marks.cbz
   1.png | 198 bytes 13bb6e8b
+  2.png | 158 bytes ea707665
+checksum_behind.cbz
+  1.png | 150 bytes c8774988
   2.png | 158 bytes ea707665
 comment_trap.cbz
   1.png | 150 bytes c8774988

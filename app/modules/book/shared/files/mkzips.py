@@ -83,6 +83,9 @@ def make():
     end=z.b.tell(); o['odd_descriptors.cbz']=z.done()[:end+50]
     # No list, and by chance the first page has the marks of a file and of a list in it.
     z=Zip(); z.add(b'1.png',P[0]+b'PK\3\4PK\1\2'+b'.'*40,desc=True); z.add(b'2.png',P[1],desc=True); o['chance_marks.cbz']=z.b.getvalue()
+    # No list either. In front of the first page only its checksum is missing, and behind the second the sizes are written long.
+    z=Zip(); d=P[0]; n=len(d); z.add(b'1.png',d,flags=8,raw=d+b'PK\7\x08'+struct.pack('<III',crc(d),n,n),lie={'crc':0,'csize':n})
+    d=P[1]; n=len(d); z.add(b'2.png',d,flags=8,raw=d+b'PK\7\x08'+struct.pack('<IQQ',crc(d),n,n),lie={'crc':0,'csize':0,'usize':0}); o['checksum_behind.cbz']=z.b.getvalue()
     # The last file breaks off, and something in it looks like the start of another one.
     z=Zip(); z.add(b'1.png',P[0]); z.add(b'2.png',P[1],method=8,desc=True,raw=b'\0'+struct.pack('<HH',200,0xffff-200)+P[1][:60]+b'PK\3\4'+b'.'*40)
     b=z.done(); o['cut_short.cbz']=b[:b.index(b'PK\7\x08')]

@@ -68,7 +68,7 @@ class Cbz(path: File) : Closeable {
     if (count == MOST) throw NotAPage("too big")
     val packed = bytes(from, count.toInt())
     val out = if (entry.method == 0) packed else inflate(packed, entry.size, atMost)
-    return Content(out, out.size.toLong() == entry.size && checksum(out) == entry.crc)
+    return Content(out, checksum(out) == entry.crc)
   }
 
   private fun refuse() {
@@ -127,9 +127,9 @@ class Cbz(path: File) : Closeable {
       if (p + named > length) break
       val e = entry(at(p, named), 6, 30, p, 0)
       val data = p + named
-      val unknown = e.packed == 0L && fixed.u16(6) and 8 != 0
-      val packed = if (unknown) measure(data, e.method) else minOf(e.packed, length - data)
-      val sizes = if (unknown && data + packed + 16 <= length) at(data + packed, 16) else null
+      val later = fixed.u16(6) and 8 != 0 && (e.packed == 0L || e.crc == 0L) // what is missing here follows the data
+      val packed = if (later && e.packed == 0L) measure(data, e.method) else minOf(e.packed, length - data)
+      val sizes = if (later && data + packed + 16 <= length) at(data + packed, 16) else null
       found += if (sizes?.getInt(0) == DESCRIPTOR) {
         Entry(e.name, e.raw, e.method, e.locked, sizes.u32(4), packed, sizes.u32(12), p)
       } else {
