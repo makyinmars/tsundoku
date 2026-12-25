@@ -458,6 +458,14 @@ test "why a file was refused can be read in a narrow window too" {
     }
 }
 
+test "every row begins on a whole pixel, so that its covers are shown dot for dot" {
+    let t = from_top()
+    for row in 0..3 {
+        let top = (std.num.parse_f32(t.prop("page/shelf-0/$row", "top")) ?? 0.5) * DC1.scale
+        assert (top - top.round()).abs() < 0.01
+    }
+}
+
 test "numbers are written the same way everywhere" {
     let t = native.Test.open_in<State, Msg>(State {}, DC1, draw, on)
     t.reply("Library", 200, disk("{\"books\":[{\"id\":\"a\",\"pages\":1},{\"id\":\"b\",\"pages\":2,\"page\":1},{\"id\":\"c\",\"pages\":1200,\"page\":1147},{\"id\":\"d\",\"pages\":10000}],\"past\":1234567}"))
