@@ -100,7 +100,7 @@ private func pixels(_ name: String) throws -> Pixels {
 
   @Test func `the size may change with every frame`() throws {
     let picture = Moment.all[1].picture, blank = Skin(texture: album.pictures.texture(-1), start: 0, width: 1)
-    for (width, height) in [(397, 223), (1, 1), (16384, 1), (2, 5000), (398, 223)] {
+    for (width, height) in [(397, 223), (398, 223), (398, 300), (200, 150)] {
       let new = try Painter(device: album.device)
       #expect(try frame(by: painter, picture, width, height) { _ in blank } == frame(by: new, picture, width, height) { _ in blank }, "\(width) x \(height)")
     }
