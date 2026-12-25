@@ -20,8 +20,16 @@ final class BookView: ExpoView {
 
   /// The shelf's own picture of the book that is out. It hides as soon as the book itself is on the screen.
   private var cover: UIView? {
-    didSet { if oldValue !== cover { oldValue?.isHidden = false } }
+    didSet {
+      if oldValue === cover { return }
+      oldValue?.isHidden = false
+      list?.scrollsToTop = true
+      list = cover.flatMap { sequence(first: $0, next: \.superview).first { $0 is UIScrollView } as? UIScrollView }
+      list?.scrollsToTop = false
+    }
   }
+  /// The list it is in. A tap near the upper edge of the screen is the book's now, but UIKit would roll this to its beginning as well.
+  private weak var list: UIScrollView?
   /// Where it was last.
   private var place = Slot(x: 0, y: 0, wide: 1, tall: 1.5)
 
