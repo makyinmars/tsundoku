@@ -13,8 +13,9 @@ import kotlin.math.abs
  *   tuning  the numbers of the paper
  *   calls   [function, [numbers in], [numbers out]], or null where there is no answer
  *   plays   whole gestures: what the finger does, by frame, and the leaves every few frames
- * They come from this code. After a change that is meant, this puts the new ones into the file, and leaves those that are still right:
- *   (cd android && WRITE_VECTORS=1 ./gradlew :book:testDebugUnitTest --tests '*VectorsTest')
+ * They come from this code. After a change that is meant, this puts the new ones into the file, and those of SessionsTest into sessions.txt.
+ * It leaves the ones that are still right:
+ *   (cd android && WRITE_VECTORS=1 ./gradlew :book:testDebugUnitTest --tests '*VectorsTest' --tests '*SessionsTest')
  */
 class VectorsTest {
   private val path = File("../shared/vectors.json")
