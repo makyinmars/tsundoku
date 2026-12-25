@@ -57,12 +57,11 @@ class Book(
     private set
 
   private var stage = Stage.Shelf
-  /** All leaves of the book, and the ones of the riffle: from [first] to [place]. */
+  /** All leaves of the book, and the ones of the riffle: from [first] to [place]. Those before stick to the cover until the book lies open. */
   private var total = 0
   private var first = 0
   private var wide = 1.0
   private var high = 1.0
-  private var tall = 1.5
   private var slot = { Slot(0.0, 0.0, 1.0, 1.5) }
   /** Seconds since this stage began. */
   private var clock = 0.0
@@ -78,7 +77,7 @@ class Book(
   private var turned = 0
   private var air = emptyList<Pose>()
   /** Nothing lies on the right yet, so the inside of the cover shows. */
-  private var bare = false
+  private val bare get() = turned == first
 
   /** The cover is about as big as it is on the shelf. */
   val small get() = stage != Stage.Open && stance.size * BOARD < slot().wide * 1.1
@@ -89,6 +88,7 @@ class Book(
     private set
   var pageTall = 1
     private set
+  private val tall get() = pageTall.toDouble() / pageWide
 
   fun room(width: Int, height: Int, tall: Double) {
     wide = width.toDouble()
@@ -96,7 +96,6 @@ class Book(
     pageWide = min(width / 2, (high / tall).roundToInt())
     // Whole pixels above and below as well, so that a page at rest is drawn one to one.
     pageTall = height - 2 * ((height - pageWide * tall) / 2).roundToInt()
-    this.tall = pageTall.toDouble() / pageWide
   }
 
   // ---------- opening and closing ----------
@@ -177,7 +176,6 @@ class Book(
         if (p >= 1) turned++ else if (p > 0) add(riffled(p))
       }
     }
-    bare = turned == first
   }
 
   private fun advanceOpening(dt: Double, ready: Boolean) {
@@ -199,6 +197,7 @@ class Book(
 
   /** The last leaf lies on the back cover and stays. */
   private fun lie(place: Int) {
+    first = 0
     leaves = Leaves(max(0, total - place - 1), place)
   }
 
@@ -321,7 +320,6 @@ class Book(
   private fun look() {
     turned = leaves.end
     air = leaves.air.map { it.pose }
-    bare = turned == 0
     stance = reading
   }
 
