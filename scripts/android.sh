@@ -25,7 +25,7 @@ fi
 case "$kind" in debug) task=assembleDebug ;; release) task=assembleRelease ;; *) echo "debug or release?" >&2; exit 2 ;; esac
 log=$(mktemp)
 if (cd android && ./gradlew ":app:$task" -PreactNativeArchitectures=arm64-v8a -PreactNativeDevServerPort=$port \
-  -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g" --console=plain >"$log" 2>&1); then ok=1; else ok=0; fi
+  -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1g" -Dorg.gradle.daemon.idletimeout=600000 --console=plain >"$log" 2>&1); then ok=1; else ok=0; fi
 grep -E "^e: |^w: .*app/modules/|error: |What went wrong|FAILURE" "$log" || true
 [ "$ok" = 1 ] || { echo "full log: $log" >&2; tail -30 "$log" >&2; exit 1; }
 grep "BUILD SUCCESSFUL" "$log"
