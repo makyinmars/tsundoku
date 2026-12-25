@@ -281,6 +281,7 @@ private final class Touches: UIGestureRecognizer {
   init(_ book: BookView) {
     self.book = book
     super.init(target: nil, action: nil)
+    requiresExclusiveTouchType = false  // or a Pencil would count for nothing while a finger rests on the page
   }
 
   /// Or UIKit would drop the finger without a word, in the middle of a page, as soon as any other recognizer in the window has seen its gesture.
