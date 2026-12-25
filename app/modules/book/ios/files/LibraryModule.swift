@@ -45,7 +45,8 @@ public final class LibraryModule: Module {
   }
 
   @MainActor private func add(_ address: String, _ coverWidth: Int, _ promise: Promise) {
-    guard let file = picked.removeValue(forKey: address) else { return promise.resolve(json(["error": "This file can't be opened."])) }
+    // It stays in there, because Blood asks again when the window gets another width.
+    guard let file = picked[address] else { return promise.resolve(json(["error": "This file can't be opened."])) }
     // A hundred books take minutes, and an iPad that falls asleep would stop halfway.
     Awake.reasons.insert(file)
     // If the app goes to the background, this gives the book at hand time to finish.
