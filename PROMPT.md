@@ -114,9 +114,16 @@ Load pages off the main thread, at screen size, and keep only the pages near the
 - Its interface follows Emil Kowalski's skills: look at how good apps solve it, build a few versions I can flip through, build the one I pick, then try to break it and review its motion.
 - None of it may disturb the opening and closing. It belongs to both milestones, because the shelf is the same on Android and iOS.
 
+## Added on 25 December
+
+"great make sure to create a github project for it!"
+
+- The project has a private repository on GitHub. Only `main` goes there, and only what is finished.
+- What the rules keep out of git stays out of it: real manga, the reference video, evidence, generated projects.
+
 ## Rules
 
-- Start a git repository here and make small local commits. Never add a remote, push, open an issue or pull request, or publish anything, including to blood-native.
+- Start a git repository here and make small commits. Push only to my own private repository (see "Added on 25 December"). Never open an issue or pull request, or publish anything, including to blood-native.
 - Put the blood-native copy in `vendor/blood-native`, without its own `.git` folder, and commit it unchanged first. Make each change to it in its own commit, so our changes are easy to see.
 - Keep `reference/`, generated native projects and any real manga out of git.
 - You may install packages inside this project, let Gradle and CocoaPods download what the build needs, and install and run this app on the DC1. Ask before you install anything system-wide.
