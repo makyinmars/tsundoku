@@ -98,7 +98,10 @@ final class Library {
     shelf = folder.appending(path: "library.json")
     home = folder.appending(path: "books", directoryHint: .isDirectory)
     try? files.createDirectory(at: home, withIntermediateDirectories: true)
-    for left in inside() where left.lastPathComponent.hasPrefix(".") { try? files.removeItem(at: left) }  // imports and removals that never finished
+    for left in inside() where left.lastPathComponent.hasPrefix(".") {  // imports and removals that never finished
+      unlock(left.appending(path: "book.cbz"))
+      try? files.removeItem(at: left)
+    }
     // Kept out of the iCloud backup, where a hundred books take 8 GB. library.json is small and stays in it.
     var books = home, values = URLResourceValues()
     values.isExcludedFromBackup = true
@@ -222,10 +225,12 @@ final class Library {
     // This also waits until a file that is only in the cloud has come.
     NSFileCoordinator().coordinate(readingItemAt: from, options: .resolvesSymbolicLink, error: &refused) { place in
       do {
-        guard let size = try place.resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw NotABook(message: "This file can't be opened.") }  // a folder
+        // Asked through a new URL, like the free space.
+        guard let size = try URL(filePath: place.path).resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw NotABook(message: "This file can't be opened.") }  // a folder
         if size + SPARE > free { throw NotABook(message: "There isn't enough free space for this book. It needs \((size >> 20) + 1) MB.") }
         try files.copyItem(at: place, to: to)
-        chflags(to.path, 0)  // the copy of a locked file is locked too, and nobody could ever remove it
+        unlock(to)
+        if try to.resourceValues(forKeys: [.fileSizeKey]).fileSize != size { throw NotABook(message: "This file changed while it was being copied. Add it again.") }
         try settle(to, F_BARRIERFSYNC)
       } catch { failed = error }
     }
@@ -301,6 +306,14 @@ func json(_ value: some Encodable) -> String { String(decoding: try! JSONEncoder
 /// A page that can't be read gives nothing. If it is the disk that can't, the import has to stop.
 private func unlessDamaged<T>(_ read: () throws -> T?) throws -> T? {
   do { return try read() } catch is NotAPage { return nil }
+}
+
+/// A copy is as locked as its original, and then nobody could ever remove it.
+private func unlock(_ copy: URL) {
+  try? FileManager.default.setAttributes([.immutable: false, .appendOnly: false], ofItemAtPath: copy.path)
+  let rules = acl_init(0)  // none
+  acl_set_file(copy.path, ACL_TYPE_EXTENDED, rules)
+  acl_free(UnsafeMutableRawPointer(rules))
 }
 
 private func write(_ data: Data, to: URL) throws {

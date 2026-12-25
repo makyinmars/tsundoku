@@ -140,7 +140,9 @@ final class LibraryTest {
 
   @Test func `what never got finished is cleared away at the start`() throws {
     let one = try library.add(book("One.cbz", archive(pages(3))), coverWidth: 40)
-    try files.copyItem(at: books.appending(path: one.id), to: books.appending(path: ".\(UUID().uuidString)"))  // killed just before it was moved
+    let left = books.appending(path: ".\(UUID().uuidString)")
+    try files.copyItem(at: books.appending(path: one.id), to: left)  // killed just before it was moved
+    chflags(left.appending(path: "book.cbz").path, UInt32(UF_IMMUTABLE))  // or while the copy was still locked like its original
     #expect(library.found("").map(\.id) == [one.id])
     let next = Library(place.appending(path: "app"))
     #expect(try names(books) == [one.id] && next.found("").map(\.id) == [one.id])
@@ -323,14 +325,42 @@ final class LibraryTest {
     #expect(try names(books) == [])
   }
 
-  @Test func `a file that is locked or only a link is copied like any other`() throws {
-    let from = try book("One.cbz", archive(pages(2))), link = place.appending(path: "Link.cbz")
-    try files.createSymbolicLink(at: link, withDestinationURL: from)
-    chflags(from.path, UInt32(UF_IMMUTABLE))
-    defer { chflags(from.path, 0) }
-    let new = try library.add(link, coverWidth: 40)
-    #expect(new.title == "Link")
+  @Test func `a file that changes while it is copied is refused`() throws {
+    let data = archive(pages(2)), from = try book("One.cbz", data), over = OSAllocatedUnfairLock(initialState: false), done = DispatchSemaphore(value: 0)
+    let file = try FileHandle(forWritingTo: from)
+    Thread.detachNewThread {
+      var more = UInt64(0)
+      while !over.withLock({ $0 }) { more += 1; try? file.truncate(atOffset: UInt64(data.count) + more % 1000) }
+      done.signal()
+    }
+    let why = (0..<50).lazy.map { _ in self.refusal(from) }.first { !$0.hasPrefix("none") }
+    over.withLock { $0 = true }
+    done.wait()
+    #expect(why == "One.cbz: This file changed while it was being copied. Add it again.")
+    #expect(try library.add(from, coverWidth: 40).pages == 2)
+  }
+
+  private func run(_ command: String, _ file: URL) throws {
+    let shell = Process()
+    shell.executableURL = URL(filePath: "/bin/sh")
+    shell.arguments = ["-ec", command, "", file.path]
+    try shell.run()
+    shell.waitUntilExit()
+    #expect(shell.terminationStatus == 0, "\(command)")
+  }
+
+  /// The copy takes over what the original has.
+  @Test(arguments: [
+    #"mv "$1" "$1.x"; ln -s "$1.x" "$1""#, #"chflags uchg "$1""#, #"chflags uappnd "$1""#, #"chmod +a "everyone deny delete" "$1""#,
+    #"ditto --hfsCompression "$1" "$1.x"; mv "$1.x" "$1"; stat -f %Sf "$1" | grep -q compressed"#,
+  ])
+  func `a file that is locked, compressed or only a link is copied like any other`(how: String) throws {
+    let from = try book("One.cbz", archive(pages(2) + [("notes.txt", Data(count: 100_000))]))
+    try run(how, from)
+    let new = try library.add(from, coverWidth: 40)
+    try run(#"chflags nouchg,nouappnd "$1"; chmod -N "$1""#, from)
     #expect(try files.attributesOfItem(atPath: books.appending(path: "\(new.id)/book.cbz").path)[.type] as? FileAttributeType == .typeRegular)
+    #expect(new.title == "One" && new.pages == 2)
     try library.remove(new.id)
     #expect(try names(books) == [])
   }
