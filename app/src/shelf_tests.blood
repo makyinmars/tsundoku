@@ -94,7 +94,7 @@ test "a choice on a book's way home waits for it, and shows at once that it was 
     says(mut t, "Back", "b2")
     t.wait(350.0)
     t.tap("page/rail/new")
-    assert t.prop("page/rail/new", "accessibilityState") == "{\"selected\":true}"
+    assert t.prop("page/rail/new", "accessibilityState") == "{\"selected\":true,\"disabled\":false}"
     t.wait(349.0)
     assert covers(t) == before
     t.wait(2.0)
@@ -245,6 +245,8 @@ test "a filter that would show nothing can't be pressed" {
     t.tap("page/rail/finished")
     assert shelf_of(t).only is .None && line(t) == "b42"
     assert t.prop("page/rail/finished/label", "color") == "#${FAINT.argb}"
+    // A screen reader still says its name and its number together.
+    assert t.prop("page/rail/finished", "accessible") == "true" && t.prop("page/rail/finished", "accessibilityState") == "{\"selected\":false,\"disabled\":true}"
     assert t.prop("page/rail/reading/label", "color") == "#${INK.argb}"
 }
 
@@ -417,7 +419,7 @@ test "black is what holds, and what is under a finger" {
         let path = "page/rail/$key"
         assert t.prop(path, "backgroundColor") == if on { black } else { white }
         assert t.prop("$path/label", "color") == if on { white } else { black }
-        if key != "more/add" { assert t.prop(path, "accessibilityState") == "{\"selected\":$on}" }
+        if key != "more/add" { assert t.prop(path, "accessibilityState") == "{\"selected\":$on,\"disabled\":false}" }
         t.press(path)
         t.wait(100.0)
         assert t.prop(path, "backgroundColor") == black && t.prop("$path/label", "color") == white

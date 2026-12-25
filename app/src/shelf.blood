@@ -137,9 +137,10 @@ priv fn frame(e: native.Env) -> f32 { (1.6 * e.scale).round() / e.scale }
 priv fn choice(key: str, label: str, count: Option<u32>, on: bool, move msg: Msg, mut v: native.View<Msg>) {
     let dead = !on && count == .Some(0)
     v.row(key, native.Style { height: 44.0, margin_left: -12.0, margin_right: -8.0, padding_left: 12.0, padding_right: 8.0, gap: 8.0, radius: 12.0, background: if on { INK } else { PAPER }, press_background: INK }) { v =>
-        if !dead { v.on_press(msg.clone()) }
+        // To a screen reader the row is one thing. What can be pressed is that by itself.
+        if dead { v.set_bool(v.parent(), native.K_ACCESSIBLE, true) } else { v.on_press(msg.clone()) }
         // Said either way: Android keeps the last one when nothing is said.
-        v.set_json(v.parent(), native.K_ACCESSIBILITY_STATE, "{\"selected\":$on}")
+        v.set_json(v.parent(), native.K_ACCESSIBILITY_STATE, "{\"selected\":$on,\"disabled\":$dead}")
         let black = on || v.pressed()
         v.lines("label", label, 1, native.Style { flex: 1.0, font_size: 16.0, weight: .Medium, color: if black { PAPER } else if dead { FAINT } else { INK } })
         if count is .Some(n) { v.text("count", grouped(n), native.Style { font_size: 14.0, weight: .Medium, tabular: true, color: if black { PAPER } else if dead { FAINT } else { SOFT } }) }
