@@ -164,7 +164,7 @@ v.on_submit(.Save)
 v.switch("news", s.news, BLOOD) { on => .News(on) }
 ```
 
-A field shows what is in the state. To limit or change what people type, change it in `on`. The placeholder is a lighter shade of the text color, unless you set `placeholder_color`. `v.on_submit` belongs to the field right above it, and `v.focused("name")` says if the field has the keyboard. A finger that drags a scroll view or a list closes the keyboard, unless its `native.ScrollOptions` have `dismiss_keyboard: false`.
+A field shows what is in the state. To limit or change what people type, change it in `on`. The placeholder is a lighter shade of the text color, unless you set `placeholder_color`. `v.on_submit` belongs to the field right above it, and `v.focused("name")` says if the field has the keyboard. A finger that drags a scroll view or a list closes the keyboard: at once on Android, and on iOS when it reaches the keyboard. `v.scroll_with` and `v.strip` can turn that off with `native.ScrollOptions { dismiss_keyboard: false }`. Android's full-screen text box, which some keyboards open on a phone on its side, is off for every field.
 
 ## Pictures
 
@@ -223,7 +223,7 @@ v.stack("nav") { v =>
 }
 ```
 
-`on_back` is sent for the back button, the swipe, Android's back gesture and a sheet that is pulled down. Your `on` then changes the state so the screen is not drawn any more. Outside a screen it belongs to the whole app, for something you draw over the page yourself. `presentation` is `.Push`, `.Modal`, `.Sheet` or `.FullScreen`.
+`on_back` is sent for the back button, the swipe, Android's back gesture and a sheet that is pulled down. Your `on` then changes the state so the screen is not drawn any more. Outside a screen it belongs to the whole app, for something you draw over the page yourself, and only Android sends it there. `presentation` is `.Push`, `.Modal`, `.Sheet` or `.FullScreen`.
 
 The bar has the color of the page, or the one you give as `bar`. If the first thing in a screen is a scroll view or a list, the page slides under the bar on iOS, and from iOS 26 the bar is glass. `cmds.scroll_to` with `0.0` goes to the top of the page, just below the bar.
 
@@ -339,11 +339,12 @@ test "adding a person" {
 | --- | --- |
 | `tap`, `press`, `release` | Touch the view at a path |
 | `type_text`, `submit`, `flip`, `focus`, `blur` | Use a field or a switch |
-| `back`, `swipe_back`, `pull`, `scroll_to` | Move around |
+| `back`, `swipe_back`, `pull`, `scroll_to`, `drag` | Move around |
 | `wait(ms)`, `settle()` | Let timers and springs run |
 | `reply(module, status, body)` | Answer a call or a request (`"http"`, `"storage"`) |
 | `called(module, method)` | The arguments of the last call |
-| `has`, `text`, `prop`, `sketch` | Look at the screen |
+| `commands()` | What views were told since the last question, like `12 blur []` |
+| `has`, `text`, `prop`, `sketch`, `hears_back` | Look at the screen |
 
 `Test.open_in` takes an `Env`, for dark mode, Android or a small phone.
 
