@@ -71,8 +71,6 @@ class Book(
   private var stance = Stance()
   /** Where the book was when it began to close. */
   private var from = stance
-  private var coverFrom = 0.0
-  private var cover = 0.0
   private var leaves = Leaves(0, 0)
   private var finger: Finger? = null
 
@@ -138,7 +136,6 @@ class Book(
     this.slot = slot
     // Flat paper looks the same from everywhere, so the perspective can go before the cover folds over.
     from = if (stage == Stage.Open && air.isEmpty()) stance.copy(near = 0.0, eyeX = 0.0, eyeY = 0.0, shade = 0.0) else stance
-    coverFrom = cover
     stage = Stage.Closing
     clock = 0.0
   }
@@ -162,6 +159,7 @@ class Book(
   /** The eye stays over the finger while a page is held. */
   private val reading get() = Stance(
     size = pageWide.toDouble(),
+    cover = PI,
     near = high / pageWide / Paper.EYE,
     eyeX = -mirror * pageWide * leaves.eye.x,
     eyeY = pageWide * leaves.eye.y,
@@ -169,10 +167,9 @@ class Book(
     alone = 1.0,
   )
 
-  /** The cover and the leaves of the opening, for the moment the clock shows. */
+  /** The leaves of the opening, for the moment the clock shows. */
   private fun riffle() {
     val t = clock - due
-    cover = Pace.cover(t)
     turned = first
     air = buildList {
       for (k in 0 until place - first) {
@@ -194,7 +191,6 @@ class Book(
 
   private fun landed() {
     stage = Stage.Open
-    cover = PI
     lie(place)
     finger?.let(::pull) // it may have come down while there was no page to pull yet
     look()
@@ -210,8 +206,7 @@ class Book(
     clock += dt
     val left = if (home) 0.0 else Pace.left(clock)
     stance = mix(shelf, from, left)
-    cover = coverFrom * left
-    air = air.map { Pose(min(it.root, cover), min(it.top, cover), min(it.bottom, cover)) }
+    air = air.map { Pose(min(it.root, stance.cover), min(it.top, stance.cover), min(it.bottom, stance.cover)) }
     if (home) {
       air = emptyList()
       news.add(News.Home)
@@ -391,7 +386,7 @@ class Book(
     val stack = PAGES.toFloat() * thick
     val right = if (bare) 0f else stack * turned / total
     val left = stack - right
-    val swing = cover.toFloat()
+    val swing = s.cover.toFloat()
     // Paper lies a hair above what is under it. Two flat pages have nothing under them, and lie where they are drawn one to one.
     val lift = if (thick > 0f) 0.0008f else 0f
     // The spine turns half as far as the cover. So the cover's hinge starts on top of the pages and ends beside them, on the table.
@@ -417,7 +412,7 @@ class Book(
     }
 
     // From the left to the right, because each sheet shades the ones beside it.
-    val open = stiff(cover)
+    val open = stiff(s.cover)
     val unread = turned + air.size
     picture.addSheet().run {
       set(LEFT, 1f, 0f, board + left, half)

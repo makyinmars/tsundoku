@@ -52,6 +52,8 @@ data class Stance(
   val size: Double = 1.0,
   /** How far the book leans back, in radians. */
   val tilt: Double = 0.0,
+  /** How far the cover has swung, in radians. PI is all the way over. */
+  val cover: Double = 0.0,
   /** One divided by the distance of the eye, in screen heights. 0 is a drawing without perspective. */
   val near: Double = 0.0,
   /** How far the eye is from the middle of the screen, in pixels. y points up. Flat paper looks the same from everywhere. */
@@ -77,6 +79,7 @@ fun mix(a: Stance, b: Stance, t: Double) = Stance(
   y = mix(a.y, b.y, t),
   size = grow(a.size, b.size, t),
   tilt = mix(a.tilt, b.tilt, t),
+  cover = mix(a.cover, b.cover, t),
   near = mix(a.near, b.near, t),
   eyeX = mix(a.eyeX, b.eyeX, t),
   eyeY = mix(a.eyeY, b.eyeY, t),
@@ -136,15 +139,13 @@ fun Pace.stance(t: Double, s: Double, shelf: Stance, page: Double, high: Double,
     y = mix(y * bigger - held * thick * sin(TILT * lean), -OPEN_LOW * high, aside) * (1 - near),
     size = grow(held, page, near),
     tilt = TILT * lean * level,
+    cover = PI * aside,
     near = NEAR * level,
     thick = lean * level,
     dim = DIM * dusk,
     alone = near,
   )
 }
-
-/** How far the cover has swung, [s] seconds after it began. */
-fun Pace.cover(s: Double) = PI * glide(s / SWING)
 
 /** A leaf of the riffle at [p] of its way over. The spine leads and the free edge trails. */
 fun riffled(p: Double): Pose {
