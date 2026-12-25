@@ -38,7 +38,7 @@ final class PageLoader<T> {
   /// Loads until nothing on the list is left.
   private func work() {
     while let next = lock.withLock({ wanted.first { !busy.contains($0) && !done.contains($0) }.map { busy.insert($0).memberAfterInsert } }) {
-      let page = autoreleasepool { load(next) }  // or what it was decoded from stays until the list is done
+      let page = load(next)
       lock.withLock {
         busy.remove(next)
         guard wanted.contains(next) else { return }

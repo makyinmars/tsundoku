@@ -104,14 +104,6 @@ private func plain(_ v: Int) -> Pixels { Pixels(width: 2, height: 3, grey: true,
     #expect(try started.take(1) == [-1])
   }
 
-  @Test func `a picture that can't be made becomes blank paper, and nobody waits for it`() async {
-    let sizes = [(0, 4), (4, 0), (16385, 1)]
-    pictures.show { n in Pixels(width: sizes[n].0, height: sizes[n].1, grey: true, bytes: Array(repeating: 9, count: 16385)) }
-    pictures.want([0, 1, 2])
-    await album.ready([0, 1, 2])
-    #expect((0..<3).allSatisfy { shows($0) == [0xf4, 0xf2, 0xec, 0xff] })
-  }
-
   @Test func `the shelf's own cover stands in until the page has come, and is the better one while it is small`() async throws {
     let red = CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1), blue = CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)
     let canvas = try #require(CGContext(

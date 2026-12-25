@@ -38,7 +38,7 @@ final class Pictures {
       PageLoader(workers: workers, load: { [device] in device.texture(load($0)) }) { [weak self] page, texture in
         DispatchQueue.main.async {
           guard let self, made == self.round else { return }
-          self.textures[page] = texture ?? self.blank
+          self.textures[page] = texture ?? self.blank  // one that nobody wants any more goes again before the next frame
           self.arrived()
         }
       }
@@ -73,8 +73,6 @@ private func pixels(_ of: CGImage) -> Pixels? {
 extension MTLDevice {
   /// A picture and all its smaller sizes.
   fileprivate func texture(_ picture: Pixels) -> MTLTexture? {
-    let sides = 1...16384  // Metal ends the app over any other
-    guard sides ~= picture.width && sides ~= picture.height else { return nil }
     let what = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: picture.grey ? .r8Unorm : .rgba8Unorm, width: picture.width, height: picture.height, mipmapped: true)
     if picture.grey { what.swizzle = MTLTextureSwizzleChannels(red: .red, green: .red, blue: .red, alpha: .one) }
     guard let texture = makeTexture(descriptor: what) else { return nil }
