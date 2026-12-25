@@ -224,6 +224,15 @@ class BookView(context: Context, appContext: AppContext) :
     if (bare) edges() // the bars can come back while another window is in front
   }
 
+  /**
+   * When a window goes out of sight, Android drops the picture of a TextureView, and fetches it again only once the view itself is shown anew.
+   * That comes with stopping the app, which takes a moment. Whoever was back before that saw the shelf in place of the open book.
+   */
+  override fun onWindowVisibilityChanged(visibility: Int) {
+    super.onWindowVisibilityChanged(visibility)
+    texture.visibility = if (visibility == VISIBLE) VISIBLE else INVISIBLE
+  }
+
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     activity = appContext.currentActivity as? ComponentActivity
