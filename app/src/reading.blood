@@ -65,7 +65,7 @@ pub fn Library.remove(mut l: Library, id: str) {
 pub fn Library.remember(mut l: Library) {
     if l.books.any({ b => b.recent > 0 }) { return }
     for at in 0..l.books.len() {
-        if l.books[at].id == l.last { l.books[at].recent = 2 } else if l.books[at].page > 1 { l.books[at].recent = 1 }
+        if l.books[at].page > 1 { l.books[at].recent = if l.books[at].id == l.last { 2 } else { 1 } }
     }
 }
 

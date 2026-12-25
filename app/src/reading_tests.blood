@@ -132,6 +132,10 @@ test "the tablet's file says which book was read last, and which ones before it"
     let before = l.clone()
     l.remember()
     assert l == before
+    // The old app also named a book that was only looked at. The shelf still starts there, but nobody read it.
+    let looked = std.json.decode<Library>("{\"books\":[{\"id\":\"a\",\"pages\":200,\"page\":56},{\"id\":\"b\",\"pages\":200,\"page\":1}],\"last\":\"b\"}")?
+    looked.remember()
+    assert looked.books.map { b => b.recent } == [1, 0] && looked.last == "b"
 }
 
 test "a number as people read it" {
