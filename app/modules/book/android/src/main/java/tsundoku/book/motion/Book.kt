@@ -37,10 +37,11 @@ class Book(
     var reach = 0.0
     /** The way it pulls a page off its stack: 1 onwards, -1 back, 0 not yet. */
     var way = 0.0
-    /** It decides where its page goes: it caught it in the air, or went far enough to the side. */
-    var sure = false
-    /** It keeps its page, wherever it goes: it caught it in the air, or pulled it further than a slip. */
-    var keeps = false
+    /**
+     * How far to the side it has pulled its page at most, in pixels. More than [slop], and it decides where the page goes. More than a slip,
+     * and it keeps that page wherever it goes. One that it caught in the air is its own from the start.
+     */
+    var pulled = 0.0
   }
 
   /** -1 for a book that reads from left to right. */
@@ -242,8 +243,7 @@ class Book(
     // Quick taps and flicks at the edge each want a page of their own, not the one just sent off.
     if (leaves.air[i].flight.to == side(x)) return
     leaves.hold(i, leafX(x), leafY(y), tall)
-    f.sure = true
-    f.keeps = true
+    f.pulled = Double.POSITIVE_INFINITY
   }
 
   fun move(x: Double, y: Double, time: Double) {
@@ -259,15 +259,13 @@ class Book(
     val dx = f.path.last - f.x0
     val way = if (dx * mirror > 0) 1.0 else -1.0
     // A finger often slips or rolls a little the wrong way as it lands. Back past that spot it takes the page of the other stack.
-    if (!f.keeps && way != f.way && abs(dx) > slop / 4) {
+    if (f.pulled <= SLIP * slop && way != f.way && abs(dx) > slop / 4) {
       f.way = way
-      f.sure = false
+      f.pulled = 0.0
       leaves.drop()
       leaves.meant(way)?.let { leaves.hold(it, leafX(f.x0), leafY(f.y0), tall) }
     }
-    if (leaves.held == null) return
-    if (abs(dx) > slop) f.sure = true
-    if (abs(dx) > SLIP * slop) f.keeps = true
+    if (leaves.held != null) f.pulled = max(f.pulled, abs(dx))
   }
 
   fun up(time: Double) = letGo(time, false)
@@ -296,7 +294,7 @@ class Book(
       if (!lost && across && abs(dx) > slop) turn(if (dx > 0) 1 else -1)
       return
     }
-    if (f.sure && !tap) {
+    if (f.pulled > slop && !tap) {
       // A quick stroke down the page means nothing to the page it began to lift. One it caught in the air is let go where it is.
       if (brief && !across && f.way != 0.0) return leaves.drop()
       val speed = if (lost) 0.0 else mirror * f.path.speed(time)
