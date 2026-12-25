@@ -160,7 +160,8 @@ pub fn Runtime.step<S: std.Storable, Msg: std.Clone + std.Storable>(
             break
         }
     }
-    if r.dirty && r.started { r.render(draw) }
+    // Again if a view under a finger was gone in that picture, because then nothing is pressed any more.
+    while r.dirty && r.started { r.render(draw) }
 }
 
 priv fn Runtime.start<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>) {

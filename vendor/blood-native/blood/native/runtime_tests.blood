@@ -119,6 +119,20 @@ test "a button does not show a press that the finger has left by then" {
     assert t.app.state.n == 0 && t.prop(add, "opacity") == ""
 }
 
+test "a quick tap stops to show although the view under the next finger goes away" {
+    let t = Test.open<Count, CountMsg>(Count {}, draw_page, on_count)
+    t.tap("page/card/add")
+    t.wait(50.0)
+    t.press("page/card/clear")
+    t.wait(50.0)
+    t.app.state.n = 0
+    let w = Wire {}
+    w.word(EV_REDRAW)
+    t.feed(w)
+    t.wait(1000.0)
+    assert !t.has("page/card/clear") && t.prop("page/card/add", "opacity") == ""
+}
+
 test "timers live while they are declared" {
     let t = Test.open<Count, CountMsg>(Count { ticking: true }, draw_count, on_count)
     t.wait(3500.0)
