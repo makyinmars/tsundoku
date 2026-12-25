@@ -1,0 +1,267 @@
+# Whole conversations with the desk. The tests of Desk.kt and of Desk.swift both run them, so neither can change alone.
+#
+# A line at the margin is the name of a scene, and each scene has a new desk. The lines below it are its steps, in four columns with two or
+# more spaces between them. A dot is nothing.
+#
+# 1. What the desk hears:
+#      show b2 56     Blood's wish: a book and its page, and go, ltr, shift or menus if they are not 0, rtl, off and off. A dot is the shelf
+#      read b2 200    the book's list of pages: how many there are, and which are wide. A book that can't be read is lost
+#      went 29        a finger let go, and so many leaves will have turned
+#      middle         a tap in the middle
+#      back           Android's Back
+#      home           the folded book lies over its slot
+#      still true     nobody is to see a motion. A new view has no surface yet, so every desk begins like that
+# 2. What is to be done now, in this order.
+# 3. What is out then. An open book comes with the page it remembers, the two sides on show, its direction, and how many leaves have turned.
+# 4. What the desk takes: the touches, Back, and the bars off the screen while somebody reads.
+
+# ---------- opening ----------
+
+A book opens at its saved place
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  read b2 200                      lift, say at b2 56   open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+
+A book without a place opens at its first page and says which one that is
+  still false                      .                    .                                            .
+  show b2 0                        read b2              fetching b2                                  touches, back, no bars
+  read b2 200                      lift, say at b2 1    open b2 at 1: .,1 rtl, leaf 0 of 100         touches, back, no bars
+
+A book whose cover takes the first spread opens at the cover
+  still false                      .                    .                                            .
+  show b2 0                        read b2              fetching b2                                  touches, back, no bars
+  read b2 3 wide 0                 lift, say at b2 0    open b2 at 0: 0,0 rtl, leaf 0 of 2           touches, back, no bars
+
+So does a book with nothing but a cover
+  still false                      .                    .                                            .
+  show b2 0                        read b2              fetching b2                                  touches, back, no bars
+  read b2 1                        lift, say at b2 0    open b2 at 0: .,. rtl, leaf 0 of 0           touches, back, no bars
+
+A page that the book doesn't have is its start
+  still false                      .                    .                                            .
+  show b2 999                      read b2              fetching b2                                  touches, back, no bars
+  read b2 200                      lift, say at b2 1    open b2 at 1: .,1 rtl, leaf 0 of 100         touches, back, no bars
+
+A page beside the first one is its start too
+  still false                      .                    .                                            .
+  show b2 2 shift                  read b2              fetching b2                                  touches, back, no bars
+  read b2 200                      lift, say at b2 1    open b2 at 1: 1,2 rtl, leaf 0 of 100         touches, back, no bars
+
+Closed while its pages are read, it never moves
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  show .                           .                    .                                            .
+  read b2 200                      .                    .                                            .
+
+Another cover while pages are read
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  show c3 198                      read c3              fetching c3                                  touches, back, no bars
+  read b2 200                      .                    fetching c3                                  touches, back, no bars
+  read c3 200                      lift, say at c3 198  open c3 at 198: 198,199 rtl, leaf 99 of 100  touches, back, no bars
+
+The same cover again while pages are read
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  show .                           .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  read b2 200                      lift, say at b2 56   open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+  # The second list finds nobody waiting.
+  read b2 200                      .                    open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+
+A book opens as Blood has it by then
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  show b2 40 go 1 ltr shift menus  .                    fetching b2                                  touches, back
+  read b2 200                      lift, say at b2 40   open b2 at 40: 39,40 ltr, leaf 19 of 100     touches, back
+
+There is nothing to leaf through before the pages are there
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  went 1                           .                    fetching b2                                  touches, back, no bars
+  middle                           .                    fetching b2                                  touches, back, no bars
+  home                             .                    fetching b2                                  touches, back, no bars
+
+A book that can't be read is a book too
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  # It says no place, so the one Blood has stays. On show is the page that says why, and it lies on the back cover.
+  read b2 lost                     lift                 open b2 at 1: .,1 rtl, leaf 0 of 1, lost     touches, back, no bars
+  middle                           say middle b2        open b2 at 1: .,1 rtl, leaf 0 of 1, lost     touches, back, no bars
+  show b2 56 menus                 .                    open b2 at 1: .,1 rtl, leaf 0 of 1, lost     touches, back
+  # It is at its start already.
+  show b2 0 go 1 menus             .                    open b2 at 1: .,1 rtl, leaf 0 of 1, lost     touches, back
+  show b2 0 go 1 ltr menus         lie                  open b2 at 1: .,1 ltr, leaf 0 of 1, lost     touches, back
+  show .                           fold                 folding b2                                   back
+  show c3 198                      .                    folding b2                                   back, no bars
+  home                             away, read c3        fetching c3                                  touches, back, no bars
+
+# ---------- reading ----------
+
+Echoes of older turns move nothing
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  read b2 200                      lift, say at b2 56   open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+  went 29                          say at b2 58         open b2 at 58: 58,59 rtl, leaf 29 of 100     touches, back, no bars
+  went 30                          say at b2 60         open b2 at 60: 60,61 rtl, leaf 30 of 100     touches, back, no bars
+  went 31                          say at b2 62         open b2 at 62: 62,63 rtl, leaf 31 of 100     touches, back, no bars
+  show b2 58                       .                    open b2 at 62: 62,63 rtl, leaf 31 of 100     touches, back, no bars
+  went 32                          say at b2 64         open b2 at 64: 64,65 rtl, leaf 32 of 100     touches, back, no bars
+  show b2 60                       .                    open b2 at 64: 64,65 rtl, leaf 32 of 100     touches, back, no bars
+  went 33                          say at b2 66         open b2 at 66: 66,67 rtl, leaf 33 of 100     touches, back, no bars
+  show b2 62                       .                    open b2 at 66: 66,67 rtl, leaf 33 of 100     touches, back, no bars
+
+Turned, caught and turned back
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  read b2 200                      lift, say at b2 56   open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+  went 29                          say at b2 58         open b2 at 58: 58,59 rtl, leaf 29 of 100     touches, back, no bars
+  went 28                          say at b2 56         open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+  went 28                          .                    open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+
+Direction and pairs change around the page on show
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  read b2 200                      lift, say at b2 56   open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+  went 29                          say at b2 58         open b2 at 58: 58,59 rtl, leaf 29 of 100     touches, back, no bars
+  # Blood has not heard of 58 yet.
+  show b2 56 ltr menus             lie                  open b2 at 58: 58,59 ltr, leaf 29 of 100     touches, back
+  # However often the pairs are switched, it is the same page.
+  show b2 58 ltr shift menus       lie                  open b2 at 58: 57,58 ltr, leaf 28 of 100     touches, back
+  show b2 58 ltr menus             lie                  open b2 at 58: 58,59 ltr, leaf 29 of 100     touches, back
+  show b2 58 ltr shift menus       lie                  open b2 at 58: 57,58 ltr, leaf 28 of 100     touches, back
+  # Once a finger turns a leaf, it is the first page of the spread again.
+  went 29                          say at b2 59         open b2 at 59: 59,60 ltr, leaf 29 of 100     touches, back
+  went 28                          say at b2 57         open b2 at 57: 57,58 ltr, leaf 28 of 100     touches, back
+
+A wide page has a spread of its own
+  still false                      .                    .                                            .
+  show b2 4                        read b2              fetching b2                                  touches, back, no bars
+  read b2 15 wide 6 10             lift, say at b2 4    open b2 at 4: 4,5 rtl, leaf 2 of 9           touches, back, no bars
+  went 3                           say at b2 6          open b2 at 6: 6,6 rtl, leaf 3 of 9           touches, back, no bars
+  went 5                           say at b2 9          open b2 at 9: 9,. rtl, leaf 5 of 9           touches, back, no bars
+
+Blood moves the page each time it wants to
+  still false                      .                    .                                            .
+  show c3 198                      read c3              fetching c3                                  touches, back, no bars
+  read c3 200                      lift, say at c3 198  open c3 at 198: 198,199 rtl, leaf 99 of 100  touches, back, no bars
+  show c3 0 go 1 menus             lie, say at c3 1     open c3 at 1: .,1 rtl, leaf 0 of 100         touches, back
+  # The menus went, before Blood heard of page 1.
+  show c3 0 go 1                   .                    open c3 at 1: .,1 rtl, leaf 0 of 100         touches, back, no bars
+  went 3                           say at c3 6          open c3 at 6: 6,7 rtl, leaf 3 of 100         touches, back, no bars
+  show c3 1 go 1                   .                    open c3 at 6: 6,7 rtl, leaf 3 of 100         touches, back, no bars
+  show c3 6 go 1                   .                    open c3 at 6: 6,7 rtl, leaf 3 of 100         touches, back, no bars
+  show c3 0 go 2 menus             lie, say at c3 1     open c3 at 1: .,1 rtl, leaf 0 of 100         touches, back
+  show c3 40 go 3                  lie, say at c3 40    open c3 at 40: 40,41 rtl, leaf 20 of 100     touches, back, no bars
+  # It lies there already, but Blood has to hear it again.
+  show c3 40 go 4                  say at c3 40         open c3 at 40: 40,41 rtl, leaf 20 of 100     touches, back, no bars
+  # Any other number will do, and not only a greater one.
+  show c3 12 go 1                  lie, say at c3 12    open c3 at 12: 12,13 rtl, leaf 6 of 100      touches, back, no bars
+  # Only the newest wish leaves Blood, so one can bring another direction, other pairs and a page, which counts in the new pairs.
+  show c3 2 go 2 ltr shift menus   lie, say at c3 1     open c3 at 1: 1,2 ltr, leaf 0 of 100         touches, back
+
+The bars are away only while somebody reads
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  show b2 56 menus                 .                    fetching b2                                  touches, back
+  show .                           .                    .                                            .
+
+# ---------- closing ----------
+
+A finger comes too late for a book that goes home
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  read b2 200                      lift, say at b2 56   open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+  # Its page is still in the air, and its place is said already.
+  went 29                          say at b2 58         open b2 at 58: 58,59 rtl, leaf 29 of 100     touches, back, no bars
+  # The touches are the shelf's again already.
+  show .                           fold                 folding b2                                   back
+  went 30                          .                    folding b2                                   back
+  middle                           .                    folding b2                                   back
+  home                             away                 .                                            .
+
+Back is for the book that Blood has open
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  back                             say back b2          fetching b2                                  touches, back, no bars
+  read b2 200                      lift, say at b2 56   open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+  back                             say back b2          open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+  # The second one comes before Blood has heard of the first.
+  back                             say back b2          open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+  show .                           fold                 folding b2                                   back
+  back                             .                    folding b2                                   back
+  # It waits for its turn.
+  show c3 198                      .                    folding b2                                   back, no bars
+  back                             say back c3          folding b2                                   back, no bars
+  show .                           .                    folding b2                                   back
+  # On the shelf Back leaves the app.
+  home                             away                 .                                            .
+
+Another cover waits until the book is home
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  read b2 200                      lift, say at b2 56   open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+  show .                           fold                 folding b2                                   back
+  show c3 198                      .                    folding b2                                   back, no bars
+  show a1 0                        .                    folding b2                                   back, no bars
+  home                             away, read a1        fetching a1                                  touches, back, no bars
+
+The same cover waits too
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  read b2 200                      lift, say at b2 56   open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+  show .                           fold                 folding b2                                   back
+  show b2 56                       .                    folding b2                                   back, no bars
+  home                             away, read b2        fetching b2                                  touches, back, no bars
+
+A screen reader reaches covers under an open book
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  read b2 200                      lift, say at b2 56   open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+  show c3 198                      fold                 folding b2                                   back, no bars
+  home                             away, read c3        fetching c3                                  touches, back, no bars
+
+# ---------- without a motion ----------
+
+A new view lays the open book down
+  show .                           .                    .                                            .
+  show b2 58                       read b2              fetching b2                                  touches, back, no bars
+  read b2 200                      lie, say at b2 58    open b2 at 58: 58,59 rtl, leaf 29 of 100     touches, back, no bars
+  still false                      .                    open b2 at 58: 58,59 rtl, leaf 29 of 100     touches, back, no bars
+  show .                           fold                 folding b2                                   back
+
+When nobody sees it every motion is over at once
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  read b2 200                      lift, say at b2 56   open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+  went 29                          say at b2 58         open b2 at 58: 58,59 rtl, leaf 29 of 100     touches, back, no bars
+  still true                       lie                  open b2 at 58: 58,59 rtl, leaf 29 of 100     touches, back, no bars
+  # Reduce motion is on, and now the surface goes too.
+  still true                       .                    open b2 at 58: 58,59 rtl, leaf 29 of 100     touches, back, no bars
+  # And as long as it stays so.
+  went 30                          say at b2 60         open b2 at 60: 60,61 rtl, leaf 30 of 100     touches, back, no bars
+  show .                           away                 .                                            .
+  still false                      .                    .                                            .
+  still true                       .                    .                                            .
+
+When nobody sees it a book is home at once
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  read b2 200                      lift, say at b2 56   open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+  show .                           fold                 folding b2                                   back
+  still true                       away                 .                                            .
+  # The fold that was cut short, if it still says so.
+  home                             .                    .                                            .
+
+When nobody sees it the next book comes at once
+  still false                      .                    .                                            .
+  show b2 56                       read b2              fetching b2                                  touches, back, no bars
+  read b2 200                      lift, say at b2 56   open b2 at 56: 56,57 rtl, leaf 28 of 100     touches, back, no bars
+  show c3 198                      fold                 folding b2                                   back, no bars
+  still true                       away, read c3        fetching c3                                  touches, back, no bars
+  # A surface comes and goes while its pages are read.
+  still false                      .                    fetching c3                                  touches, back, no bars
+  still true                       .                    fetching c3                                  touches, back, no bars
+  read c3 200                      lie, say at c3 198   open c3 at 198: 198,199 rtl, leaf 99 of 100  touches, back, no bars
+  # The fold that was cut short, if it still says so.
+  home                             .                    open c3 at 198: 198,199 rtl, leaf 99 of 100  touches, back, no bars
+  show a1 0                        away, read a1        fetching a1                                  touches, back, no bars
