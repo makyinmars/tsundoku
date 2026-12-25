@@ -61,12 +61,18 @@ pub fn Library.remove(mut l: Library, id: str) {
     }
 }
 
-/// A file from before `recent` says which book was opened last and which ones were begun. More is not known of their order.
+/// A file from before `recent` says which book was opened last and which ones were begun, but not in which order. A series is read from its
+/// front, so the later a book stands on the shelf, the later it was read.
 pub fn Library.remember(mut l: Library) {
     if l.books.any({ b => b.recent > 0 }) { return }
+    let n: u32 = 0
     for at in 0..l.books.len() {
-        if l.books[at].page > 1 { l.books[at].recent = if l.books[at].id == l.last { 2 } else { 1 } }
+        if l.books[at].page > 1 && l.books[at].id != l.last {
+            n += 1
+            l.books[at].recent = n
+        }
     }
+    if l.at(l.last) is .Some(at) { if l.books[at].page > 1 { l.books[at].recent = n + 1 } }
 }
 
 /// "4,913": in groups of three, as people read a number.

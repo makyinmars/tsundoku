@@ -218,10 +218,12 @@ test "with the last ones first a list starts at its top, also when the old app n
     let t = many { l =>
         l.last = "b90"
         for i in 0..l.books.len() { l.books[i].recent = 0 }
+        // It kept them in the order they came in.
+        l.books.reverse()
     }
     assert t.has(spot(t, "b90")) && t.prop(list(t), "contentOffset") != ""
     t.tap("page/rail/recent")
-    assert shelf_of(t).line[0] == "b0" && t.has("${list(t)}/0/covers/b0") && t.prop(list(t), "contentOffset") == ""
+    assert line(t).starts_with("b47 b46 b45") && t.has("${list(t)}/0/covers/b47") && t.prop(list(t), "contentOffset") == ""
 }
 
 test "a search begins with all books, and a filter narrows what it found" {

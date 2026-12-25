@@ -91,10 +91,10 @@ priv fn State.load(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
         .Load => { s.problem = "" }
         .Loaded(.Ok((shelf, found))) => {
-            shelf.library.remember()
             let more = found.len() > 0
             // Also when there are none: an older file may have the books in another order.
             shelf.keep(move found)
+            shelf.library.remember()
             if more { shelf.save(mut cmds) }
             shelf.arrange(false)
             s.shelf = .Some(move shelf)
