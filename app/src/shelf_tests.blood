@@ -329,7 +329,7 @@ test "a keyboard over the lower half leaves the answer to a search in sight" {
         t.reply("Library", 200, disk("{\"books\":[{\"id\":\"a\",\"title\":\"A\",\"pages\":200}]}"))
         t.type_text("page/rail/search/find", "x")
         // A line of 26, 14 below it, and the button.
-        let button = std.num.parse_f32(t.prop("page/nothing/way", "height")) ?? 999.0
+        let button = std.num.parse_f32(t.prop("page/nothing/way", "minHeight")) ?? 999.0
         assert (std.num.parse_f32(t.prop("page/nothing", "top")) ?? 999.0) + 40.0 + button <= e.height / 2.0
     }
 }
@@ -475,7 +475,7 @@ test "black is what holds, and what is under a finger" {
     for (key, on) in [("all", true), ("reading", false), ("new", false), ("finished", false), ("title", true), ("recent", false), ("more/add", false)] {
         let path = "page/rail/$key"
         // High enough for a finger.
-        assert t.prop(path, "height") == "44.0"
+        assert t.prop(path, "minHeight") == "44.0"
         assert t.prop(path, "backgroundColor") == if on { black } else { white }
         assert t.prop("$path/label", "color") == if on { white } else { black }
         if key != "more/add" { assert t.prop(path, "accessibilityState") == "{\"selected\":$on,\"disabled\":false}" }

@@ -139,7 +139,7 @@ priv fn frame(e: native.Env) -> f32 { (1.6 * e.scale).round() / e.scale }
 /// One of several to choose from. Black means chosen, or under a finger. A filter that nothing would pass can't be pressed.
 priv fn choice(key: str, label: str, count: Option<u32>, on: bool, move msg: Msg, mut v: native.View<Msg>) {
     let dead = !on && count == .Some(0)
-    v.row(key, native.Style { height: 44.0, margin_left: -12.0, margin_right: -8.0, padding_left: 12.0, padding_right: 8.0, gap: 8.0, radius: 12.0, background: if on { INK } else { PAPER }, press_background: INK }) { v =>
+    v.row(key, native.Style { min_height: 44.0, margin_left: -12.0, margin_right: -8.0, padding_left: 12.0, padding_right: 8.0, gap: 8.0, radius: 12.0, background: if on { INK } else { PAPER }, press_background: INK }) { v =>
         // To a screen reader the row is one thing. What can be pressed is that by itself.
         if dead { v.set_bool(v.parent(), native.K_ACCESSIBLE, true) } else { v.on_press(msg.clone()) }
         // Said either way: Android keeps the last one when nothing is said.
@@ -152,7 +152,7 @@ priv fn choice(key: str, label: str, count: Option<u32>, on: bool, move msg: Msg
 
 /// Under a finger black and white change places.
 priv fn button(key: str, label: str, on: bool, move msg: Msg, mut v: native.View<Msg>) {
-    v.col(key, native.Style { height: 44.0, padding_x: 16.0, radius: 22.0, justify: .Center, border_width: frame(v.env), border_color: INK, background: if on { INK } else { PAPER }, press_background: if on { PAPER } else { INK } }) { v =>
+    v.col(key, native.Style { min_height: 44.0, padding_x: 16.0, radius: 22.0, justify: .Center, border_width: frame(v.env), border_color: INK, background: if on { INK } else { PAPER }, press_background: if on { PAPER } else { INK } }) { v =>
         v.on_press(msg.clone())
         v.lines("label", label, 1, native.Style { font_size: 15.0, weight: .Semibold, color: if on != v.pressed() { PAPER } else { INK } })
     }
@@ -230,7 +230,7 @@ pub fn Shelf.bars(shelf: Shelf, mut v: native.View<Msg>) {
         v.lines("title", b.title, 1, native.Style { flex: 1.0, margin_left: 8.0, font_size: 17.0, weight: .Semibold, color: INK })
         v.text("place", "Page ${grouped(b.page + 1)} of ${grouped(b.pages)}", native.Style { font_size: 15.0, tabular: true, color: INK })
     }
-    v.row("bottom", native.Style { bottom: 0.0, padding_top: 12.0, padding_bottom: LOW, border_top: frame(v.env), ..bar }) { v =>
+    v.row("bottom", native.Style { bottom: 0.0, padding_top: 12.0, padding_bottom: LOW, border_top: frame(v.env), wrap: true, ..bar }) { v =>
         button("rtl", "Right to left", b.rtl, .Direction(true), mut v)
         button("ltr", "Left to right", !b.rtl, .Direction(false), mut v)
         v.space("between", native.Style { flex: 1.0 })
