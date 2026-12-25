@@ -75,10 +75,6 @@ test "a second finger does not end the press of the first" {
     assert t.app.state.n == 1 && t.prop("card/add", "opacity") == "0.5"
     finger(mut t, E_TOUCH_END, "card/add", 0.0, 0.0, 10.0)
     assert t.app.state.n == 2 && t.prop("card/add", "opacity") == ""
-    // An iPhone names all that were lifted at once, in any order.
-    finger(mut t, E_TOUCH_START, "card/add", 0.0, 1.0, 10.0)
-    finger(mut t, E_TOUCH_END, "card/add", 1.0, 0.0, 10.0)
-    assert t.app.state.n == 3
 }
 
 test "a view that goes away under a finger does not hold up the next tap" {

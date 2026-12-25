@@ -397,8 +397,7 @@ priv fn Runtime.touch_move<S: std.Storable, Msg: std.Clone + std.Storable>(mut r
 }
 
 priv fn Runtime.touch_end<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, e: Native, on: fn(mut S, move Msg, mut Cmds<Msg>) -> ()) {
-    // Fingers that leave at the same time may come in one event, and only the first of them is named here. With none left it is over.
-    if !r.press.live || e.n[1] != r.press.finger && e.n[0] > 0.0 { return }
+    if !r.press.live || e.n[1] != r.press.finger { return }
     r.touch_move(e) // a quick stroke may come as its two ends, with no move between them
     let fire = r.press.inside && !r.press.fired
     let quick = r.press.show != 0

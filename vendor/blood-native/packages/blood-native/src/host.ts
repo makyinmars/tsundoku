@@ -74,6 +74,9 @@ export interface Root {
   handle: Handle
 }
 
+type Listener = { name: number; fields: string[][] }
+type Touch = { identifier: number }
+
 export class Host {
   readonly stats: Stats = { steps: 0, operations: 0, commits: 0, engineMs: 0, hostMs: 0 }
   private readonly fabric: Fabric = openFabric()
@@ -82,7 +85,7 @@ export class Host {
   private names: string[] = []
   private nodes: (FabricNode | undefined)[] = []
   private handles: (Handle | undefined)[] = []
-  private listening = new Map<string, { name: number; fields: string[][] }>()
+  private listening = new Map<string, Listener>()
   private timers = new Map<number, ReturnType<typeof setTimeout>>()
   private calls = new Map<number, Stop | null>()
   private queued = false
@@ -167,6 +170,18 @@ export class Host {
     if (type === 'topInsetsChange') this.device.measured(event as never)
     const listener = this.listening.get(type)
     if (!listener) return
+    // iOS tells of all fingers that changed at the same moment in one event, and sends it to every view that has one of them.
+    // The library hears of one finger at a time, and a view only of its own.
+    const own = this.device.android ? undefined : (event.targetTouches as Touch[] | undefined)
+    if (own) {
+      for (const finger of event.changedTouches as Touch[]) {
+        if (own.some((one) => one.identifier === finger.identifier)) this.tell(slot, listener, { ...event, changedTouches: [finger] })
+      }
+    } else this.tell(slot, listener, event)
+    this.flush()
+  }
+
+  private tell(slot: number, listener: Listener, event: Record<string, unknown>): void {
     const input = this.input
     input.word(Ev.Native)
     input.word(listener.name)
@@ -188,7 +203,6 @@ export class Host {
         input.word(0)
       }
     }
-    this.flush()
   }
 
   private readonly frame = (): void => {

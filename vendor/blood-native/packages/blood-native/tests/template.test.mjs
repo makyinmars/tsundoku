@@ -61,6 +61,17 @@ test('dark mode is followed', async () => {
   assert.notEqual(page(), light)
 })
 
+test('of several fingers lifted at once a button hears of its own', async () => {
+  const button = app.node((node) => node.children.some((child) => child.children[0]?.props.text === 'Tap'))
+  const own = { identifier: 1, pageX: 10, pageY: 10 }
+  const other = { identifier: 0, pageX: 10, pageY: 10 }
+  const rests = { identifier: 2, pageX: 10, pageY: 10 }
+  app.fabric.send(button, 'topTouchStart', { touches: [rests, other, own], targetTouches: [own], changedTouches: [own] })
+  app.fabric.send(button, 'topTouchEnd', { touches: [rests], targetTouches: [own], changedTouches: [other, own] })
+  await wait(20)
+  assert.ok(app.says('5'))
+})
+
 test('with letters of another size every picture is laid out anew', async () => {
   const lowest = async () => {
     const from = app.fabric.commits.length
