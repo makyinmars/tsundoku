@@ -59,7 +59,7 @@ final class Cbz: Sendable {
     if count == MOST { throw NotAPage(message: "too big") }
     let packed = try bytes(from, count)
     let out = entry.method == 0 ? packed : try inflate(packed, claimed: entry.size, atMost: atMost)
-    return Content(bytes: out, whole: out.count == entry.size && checksum(out) == entry.crc)
+    return Content(bytes: out, whole: checksum(out) == entry.crc)
   }
 
   private func refuse() throws {
@@ -103,9 +103,9 @@ final class Cbz: Sendable {
       let named = 30 + fixed.u16(26) + fixed.u16(28), data = p + named
       if data > length { break }
       let e = try entry(bytes(p, named), fields: 6, name: 30, header: p, shift: 0)
-      let unknown = e.packed == 0 && fixed.u16(6) & 8 != 0
-      let packed = unknown ? try measure(data, e.method) : min(e.packed, length - data)
-      let after = unknown && data + packed + 16 <= length ? try bytes(data + packed, 16) : nil
+      let later = fixed.u16(6) & 8 != 0 && (e.packed == 0 || e.crc == 0)  // what is missing here follows the data
+      let packed = later && e.packed == 0 ? try measure(data, e.method) : min(e.packed, length - data)
+      let after = later && data + packed + 16 <= length ? try bytes(data + packed, 16) : nil
       let sizes = after?.u32(0) == DESCRIPTOR ? after : nil
       found.append(Entry(name: e.name, raw: e.raw, method: e.method, locked: e.locked, crc: sizes?.u32(4) ?? e.crc, packed: packed, size: sizes?.u32(12) ?? e.size, header: p))
       next = try find(data + packed, LOCAL)
@@ -134,8 +134,17 @@ final class Cbz: Sendable {
       // damaged: take everything up to the next file
     }
     var next = try find(data, DESCRIPTOR, LOCAL, CENTRAL)
-    while let p = next, try isThere(DESCRIPTOR, at: p, room: 16), try bytes(p, 16).u32(8) != p - data { next = try find(p + 4, DESCRIPTOR, LOCAL, CENTRAL) }
+    while let p = next, p <= length - 16, try !ends(bytes(p, 16), p - data) { next = try find(p + 4, DESCRIPTOR, LOCAL, CENTRAL) }
     return (next ?? length) - data
+  }
+
+  /// Whether a mark ends the data before it. Its four bytes also turn up in a picture by chance.
+  private func ends(_ mark: Data, _ count: Int) -> Bool {
+    switch mark.u32(0) {
+    case DESCRIPTOR: mark.u32(8) == count
+    case LOCAL: mark.u16(8) < 100  // how the next file is packed: no such number is higher
+    default: mark.u16(10) < 100
+    }
   }
 
   /// Reads the part of a header that both kinds share: flags, method, time, checksum, sizes, name, extras.

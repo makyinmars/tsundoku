@@ -103,8 +103,10 @@ struct FilesTest {
   @Test func `ComicInfo is read`() throws {
     func say(_ x: Any?) -> String { x.map { "\($0)" } ?? "null" }
     for row in try rows("comicinfo.tsv") {
-      let got = comicInfo(Data(row[0].utf8)).map { "\(say($0.title)) \(say($0.rightToLeft)) \(say($0.front))" } ?? "nothing"
-      #expect(same(got, row[1]), "\(row[0]) gave \(got)")
+      let kind = CFStringConvertIANACharSetNameToEncoding((row.count > 2 ? row[2] : "UTF-8") as CFString)
+      let xml = try #require(row[0].data(using: String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(kind))))
+      let got = comicInfo(xml).map { "\(say($0.title)) \(say($0.rightToLeft)) \(say($0.front))" } ?? "nothing"
+      #expect(same(got, row[1]), "\(row) gave \(got)")
     }
     #expect(comicInfo(Data(("<ComicInfo/>" + String(repeating: " ", count: 1 << 20)).utf8)) == nil, "one that is too long")
   }
