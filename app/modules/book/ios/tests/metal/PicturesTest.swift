@@ -41,12 +41,15 @@ private func plain(_ v: Int) -> Pixels { Pixels(width: 2, height: 3, grey: true,
   @Test func `a page is blank paper until its picture has come`() async {
     let gate = DispatchSemaphore(value: 0)
     pictures.show { gate.wait(); return plain($0) }
-    pictures.want([3, 4])
+    pictures.want([3])
     #expect(shows(3) == [0xf4, 0xf2, 0xec, 0xff] && !pictures.ready([3]))
     gate.signal()
+    await album.ready([3])
+    pictures.want([3, 4])
+    #expect(shows(3) == [3, 3, 3, 3] && shows(4) == [0xf4, 0xf2, 0xec, 0xff])
     gate.signal()
-    await album.ready([3, 4])
-    #expect(shows(3) == [3, 3, 3, 3] && shows(4) == [4, 4, 4, 4])
+    await album.ready([4])
+    #expect(shows(4) == [4, 4, 4, 4])
   }
 
   @Test func `a page that nobody wants is let go, and is loaded again when it comes back`() async {

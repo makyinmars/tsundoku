@@ -37,11 +37,12 @@ struct PageLoaderTest {
     loader.want([1, 2, 3])
     #expect(try started.take(1) == [1])
     loader.want([7, 8])  // page 1 is on its way, but nobody waits for it now
+    loader.want([8, 7])
     open(3)
-    #expect(try got.take(2) == [7, 8])
-    loader.want([8, 9])  // only page 9 is new
+    #expect(try got.take(2) == [8, 7])
+    loader.want([7, 1])  // page 7 is there, and page 1 was dropped
     open(1)
-    #expect(try got.take(1) == [9])
+    #expect(try got.take(1) == [1])
   }
 
   @Test func `two pages at once, and none twice`() throws {
