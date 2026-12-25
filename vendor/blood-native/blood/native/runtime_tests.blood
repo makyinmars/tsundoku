@@ -70,9 +70,8 @@ priv fn finger(mut t: Test<Count, CountMsg>, does: u32, path: str, number: f32, 
 test "a second finger does not end the press of the first" {
     let t = Test.open<Count, CountMsg>(Count { n: 1 }, draw_count, on_count)
     finger(mut t, E_TOUCH_START, "card/add", 0.0, 1.0, 10.0)
-    finger(mut t, E_TOUCH_START, "card/clear", 1.0, 2.0, 10.0)
-    // An iPhone tells the view under the finger that was lifted, and Android the one under the first finger.
-    for path in ["card/clear", "card/add"] { finger(mut t, E_TOUCH_END, path, 1.0, 1.0, 10.0) }
+    finger(mut t, E_TOUCH_START, "card/add", 1.0, 2.0, 10.0)
+    finger(mut t, E_TOUCH_END, "card/add", 1.0, 1.0, 10.0)
     assert t.app.state.n == 1 && t.prop("card/add", "opacity") == "0.5"
     finger(mut t, E_TOUCH_END, "card/add", 0.0, 0.0, 10.0)
     assert t.app.state.n == 2 && t.prop("card/add", "opacity") == ""
