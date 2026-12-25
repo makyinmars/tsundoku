@@ -100,8 +100,8 @@ private final class Picking: NSObject, UIDocumentPickerDelegate, UIAdaptivePrese
     picker.allowsMultipleSelection = true
     picker.delegate = self
     picker.presentationController?.delegate = self
-    over?.present(picker, animated: true)
-    if picker.presentingViewController == nil { finish([]) }
+    // Asked before: another process draws the picker, so it isn't there yet when `present` returns.
+    if let over, over.presentedViewController == nil { over.present(picker, animated: true) } else { finish([]) }
   }
 
   func documentPicker(_ picker: UIDocumentPickerViewController, didPickDocumentsAt files: [URL]) { finish(files) }
