@@ -16,17 +16,16 @@ private let MOST_BYTES = 96 << 20
 
 /// A picture's upright size, read from its first bytes without decoding it. Nil if this device can't read it.
 func sizeOf(_ data: Data) -> Size? {
-  autoreleasepool { CGImageSourceCreateWithData(filled(data) as CFData, nil).flatMap(sizeOf) }
+  autoreleasepool { CGImageSourceCreateWithData(filled(data) as CFData, nil).flatMap(header)?.size }
 }
 
-private func sizeOf(_ source: CGImageSource) -> Size? {
-  let width = number(source, kCGImagePropertyPixelWidth), height = number(source, kCGImagePropertyPixelHeight)
-  if width <= 0 || height <= 0 { return nil }
-  return number(source, kCGImagePropertyOrientation) > 4 ? Size(width: height, height: width) : Size(width: width, height: height)  // on its side
-}
-
-private func number(_ source: CGImageSource, _ key: CFString) -> Int {
-  (CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])?[key] as? Int ?? 0
+private func header(_ source: CGImageSource) -> (size: Size, turned: Bool)? {
+  guard let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+    let width = info[kCGImagePropertyPixelWidth] as? Int, let height = info[kCGImagePropertyPixelHeight] as? Int,
+    width > 0, height > 0
+  else { return nil }
+  let turn = info[kCGImagePropertyOrientation] as? Int ?? 0
+  return (turn > 4 ? Size(width: height, height: width) : Size(width: width, height: height), turn > 1)  // on its side above 4
 }
 
 /// ImageIO opens no WebP whose end is missing, unless it is filled up to the length that its first bytes name.
@@ -40,7 +39,7 @@ private func filled(_ data: Data) -> Data {
 func decodePage(_ page: Content, width: Int, height: Int, cover: Bool) throws -> Pixels {
   try autoreleasepool {
     let data = filled(page.bytes)
-    guard let source = CGImageSourceCreateWithData(data as CFData, nil), let from = sizeOf(source) else { throw CocoaError(.fileReadCorruptFile) }
+    guard let source = CGImageSourceCreateWithData(data as CFData, nil), let (from, turned) = header(source) else { throw CocoaError(.fileReadCorruptFile) }
     if max(from.width, from.height) > LONGEST || from.width * from.height > MOST_PIXELS { throw NotAPage(message: "too big") }
     let fit = fitted(from, width, height), kind = CGImageSourceGetType(source).flatMap { UTType($0 as String) }
     // Only JPEG halves cleanly while decoding, and only with room to spare for the real scaling after it. ImageIO stops at an eighth.
@@ -51,7 +50,6 @@ func decodePage(_ page: Content, width: Int, height: Int, cover: Bool) throws ->
       kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
     ] as CFDictionary
     // Only a thumbnail comes upright. Without a limit it is as large as the picture.
-    let turned = number(source, kCGImagePropertyOrientation) > 1
     guard let image = turned ? CGImageSourceCreateThumbnailAtIndex(source, 0, options) : CGImageSourceCreateImageAtIndex(source, 0, options)
     else { throw CocoaError(.fileReadCorruptFile) }
     let drawn = try draw(image)
