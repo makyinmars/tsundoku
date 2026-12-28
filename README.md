@@ -3,14 +3,14 @@
 A manga reader for one person, made for a [Daylight DC1](https://daylightcomputer.com). Tap a cover and the book lifts off the shelf, swings open, riffles to the page where you stopped and fills the screen. Close it and it folds back into its place.
 
 - **Pages follow your finger.** They bend while you drag them, can be caught in the air, and a few quick flicks put several in the air at once. A tap near an edge turns one page.
-- **A shelf with search, filters and an order**, and how many pages you have read so far, per book and in total.
+- **A shelf with search, filters, order and saved settings**, and how many pages you have read so far, per book and in total.
 - **CBZ files that are on the device, and nothing else.** No accounts and no network: on Android the release build isn't even allowed to use one.
-- Right to left or left to right, set per book. With "Reduce motion" on, nothing flies.
+- **Saved reading defaults and page-flip controls:** right to left or left to right and page pairing (default for every book, with per-book overrides), 3D bend or instant turn, straight opening or cover lift, edge taps on or off, and swapped tap direction. With "Reduce motion" on, nothing flies.
 
 | | |
 | --- | --- |
-| Android | Reading works on a real DC1 (Android 13, 90 Hz). Search, filters and pages read have only been tried on an emulator so far |
-| iPad | Works on a simulator (iPad Air, iPadOS 18.5 and 27). It has never run on a real iPad |
+| Android | Verified on a real DC1 (Android 13, 90 Hz): reading, search, filters, pages read, saved settings, and the new icon |
+| iPad | Works on a simulator (iPad Air, iPadOS 18.5 and 27), including saved settings and the new icon. It has never run on a real iPad |
 
 ## Build it
 
