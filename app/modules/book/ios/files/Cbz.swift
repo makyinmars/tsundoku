@@ -171,7 +171,7 @@ final class Cbz: Sendable {
   }
 
   private func inflate(_ packed: Data, claimed: Int, atMost: Int) throws -> Data {
-    var z = z_stream(), out = Data(count: min(max(claimed, 1024), MOST, packed.count * 1040 + 1024)), n = 0
+    var z = z_stream(), out = Data(count: min(max(claimed, 1024), MOST, packed.count * 1040 + 1024, max(atMost, 1024))), n = 0
     inflateInit2_(&z, -MAX_WBITS, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
     defer { inflateEnd(&z) }
     try packed.withUnsafeBytes { input in

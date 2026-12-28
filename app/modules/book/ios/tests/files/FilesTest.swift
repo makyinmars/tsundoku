@@ -160,6 +160,16 @@ struct FilesTest {
     }
   }
 
+  @Test func `a partial read of a large packed entry stops at what was asked`() throws {
+    for name in ["bomb_40mb.cbz", "bomb_97mb.cbz", "bomb_lying_size.cbz"] {
+      let cbz = try Cbz(#require(zips.first { $0.lastPathComponent == name })), big = try #require(cbz.entries().first { $0.name == "2.png" })
+      for limit in [32, 1 << 16] {
+        let c = try cbz.read(big, atMost: limit)
+        #expect(c.bytes.count == max(limit, 1024) && !c.whole, "\(name) atMost \(limit) gave \(c.bytes.count)")
+      }
+    }
+  }
+
   @Test func `several threads read at once`() async throws {
     let cbz = try plain(), entries = try cbz.entries()
     let wrong = await withTaskGroup(of: Int.self) { group in
