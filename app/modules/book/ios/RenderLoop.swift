@@ -50,13 +50,13 @@ final class RenderLoop: NSObject {
 
   @objc func draw() {
     guard let link else { return wake() }
-    draw(at: link.timestamp)
+    step(at: link.timestamp)
   }
 
   /// Draws outside a display-link tick (such as on a resize), where `link.timestamp` is stale or zero.
-  func drawNow() { draw(at: CACurrentMediaTime()) }
+  func drawNow() { step(at: CACurrentMediaTime()) }
 
-  private func draw(at now: Double) {
+  private func step(at now: Double) {
     guard let link, let drawable = layer.nextDrawable(), let commands = queue?.makeCommandBuffer() else { return wake() }
     link.isPaused = !reader.draw(now, into: drawable.texture, with: commands) && now > sure
     // The GPU may refuse a frame, for one when it had to be reset. A book that lies still would get no other.
