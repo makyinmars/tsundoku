@@ -47,11 +47,18 @@ public final class LibraryModule: Module {
   @MainActor private func add(_ address: String, _ coverWidth: Int, _ promise: Promise) {
     // It stays in there, because Blood asks again when the window gets another width.
     guard let file = picked[address] else { return promise.resolve(json(["error": "This file can't be opened."])) }
-    // A hundred books take minutes, and an iPad that falls asleep would stop halfway.
-    Awake.reasons.insert(file)
+    // A hundred books take minutes, and an iPad that falls asleep would stop halfway. Each call has its own token in case a resize overlaps two.
+    let token = UUID()
+    Awake.reasons.insert(token)
     // If the app goes to the background, this gives the book at hand time to finish.
     var time = UIBackgroundTaskIdentifier.invalid
-    time = UIApplication.shared.beginBackgroundTask { UIApplication.shared.endBackgroundTask(time) }
+    let finish: @MainActor () -> Void = {
+      guard time != .invalid else { return }
+      let id = time
+      time = .invalid
+      UIApplication.shared.endBackgroundTask(id)
+    }
+    time = UIApplication.shared.beginBackgroundTask { MainActor.assumeIsolated(finish) }
     DispatchQueue.global(qos: .userInitiated).async {
       do {
         promise.resolve(json(try Library.shared.add(file, coverWidth: coverWidth)))
@@ -62,8 +69,8 @@ public final class LibraryModule: Module {
       }
       // Not between two books, and Blood still has to save this one.
       DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-        Awake.reasons.remove(file)
-        UIApplication.shared.endBackgroundTask(time)
+        Awake.reasons.remove(token)
+        finish()
       }
     }
   }

@@ -142,6 +142,7 @@ class Book(
   /** Back to the shelf at once. */
   fun putAway() {
     stage = Stage.Shelf
+    news.clear()
   }
 
   private fun prepare(leaves: Int, place: Int, riffled: Int) {

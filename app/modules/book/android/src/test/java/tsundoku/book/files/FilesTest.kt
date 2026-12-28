@@ -133,6 +133,19 @@ class FilesTest {
     }
   }
 
+  @Test fun `a partial read of a large packed entry stops at what was asked`() {
+    val dir = fixtures()
+    for (name in listOf("bomb_40mb.cbz", "bomb_97mb.cbz", "bomb_lying_size.cbz")) {
+      Cbz(File(dir, name)).use { cbz ->
+        val e = cbz.entries().first()
+        for (limit in listOf(32L, 1L shl 16)) {
+          val c = cbz.read(e, limit)
+          assertTrue("$name ($limit): ${c.bytes.size}", c.bytes.size in 1..maxOf(limit, 1024L).toInt() && !c.whole)
+        }
+      }
+    }
+  }
+
   @Test fun `several threads read at once`() = Cbz(File(fixtures(), "plain.cbz")).use { cbz ->
     val entries = cbz.entries()
     val wrong = AtomicInteger()

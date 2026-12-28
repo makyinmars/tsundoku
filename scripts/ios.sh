@@ -15,10 +15,10 @@ quiet() { "$@" >"$log" 2>&1 || { grep -E "error:|\[!\]" "$log" | sort -u | head 
 # app/ios is generated, and anew whenever something that goes into it has changed. The folder of our Swift changes when a file comes or goes.
 cd "$root/app"
 module=modules/book
-if [ ! -f ios/Podfile.lock ] || [ -n "$(find app.json assets ../vendor/blood-native/packages/blood-native/app.plugin.js $module/expo-module.config.json $module/ios/Book.podspec -newer ios/Podfile.lock)" ]; then
+if [ ! -f ios/Podfile.lock ] || [ -n "$(find app.json package.json assets ../vendor/blood-native/packages/blood-native/app.plugin.js ../vendor/blood-native/packages/blood-native/ios/BloodNative.podspec $module/expo-module.config.json $module/ios/Book.podspec -newer ios/Podfile.lock)" ]; then
   quiet env EXPO_NO_GIT_STATUS=1 npx expo prebuild --platform ios --no-install --clean
 fi
-if [ ! -f ios/Podfile.lock ] || [ -n "$(find $module/ios -type d -newer ios/Podfile.lock)" ]; then
+if [ ! -f ios/Podfile.lock ] || [ -n "$(find $module/ios -name .build -prune -o -type d -newer ios/Podfile.lock -print)" ]; then
   (cd ios && quiet pod install)
   touch ios/Podfile.lock
 fi

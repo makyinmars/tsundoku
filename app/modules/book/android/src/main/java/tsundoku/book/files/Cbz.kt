@@ -206,7 +206,7 @@ class Cbz(path: File) : Closeable {
     val z = Inflater(true)
     try {
       z.setInput(packed)
-      var out = ByteArray(claimed.coerceIn(1024, minOf(MOST, packed.size * 1040L + 1024)).toInt())
+      var out = ByteArray(claimed.coerceIn(1024, minOf(MOST, maxOf(atMost, 1024L), packed.size * 1040L + 1024)).toInt())
       var n = 0
       while (true) {
         if (n == out.size) {

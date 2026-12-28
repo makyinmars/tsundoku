@@ -213,12 +213,13 @@ final class BookView: ExpoView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
+    reader.scale(scale)
     let surface = layer as! CAMetalLayer
     let size = CGSize(width: (bounds.width * scale).rounded(), height: (bounds.height * scale).rounded())
     if size == surface.drawableSize || size.width == 0 || size.height == 0 { return }
     surface.drawableSize = size
     reader.resized(Int(size.width), Int(size.height))
-    loop.draw()  // at once, or the old picture would be seen stretched to the new size
+    loop.drawNow()  // at once, or the old picture would be seen stretched to the new size
   }
 
   // ---------- touches ----------

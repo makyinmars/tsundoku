@@ -3,8 +3,8 @@ import Foundation
 /// Where a closed book lies on the shelf, in pixels from the top left.
 struct Slot { let x, y, wide, tall: Double }
 
-/// The opening, in seconds, as pure functions of time. The numbers were measured from the reference video frame by frame and
-/// redraw it to within a few pixels. Only the pause before the cover opens is gone: it felt better without.
+/// The opening, in seconds, as pure functions of time. The numbers were measured from the reference video frame by frame.
+/// Only the pause before the cover opens is gone: it felt better without.
 enum Pace {
   /// The cover flies to the middle. It has leaned back after `LEAN`, and the shelf is dark after `DUSK`.
   static let LIFT = 0.46

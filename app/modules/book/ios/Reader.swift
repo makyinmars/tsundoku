@@ -102,6 +102,8 @@ final class Reader {
 
   // ---------- what the loop calls ----------
 
+  func scale(_ scale: Double) { book.scale(scale) }
+
   func resized(_ width: Int, _ height: Int) {
     (wide, high) = (width, height)
     fit()

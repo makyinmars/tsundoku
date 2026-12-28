@@ -34,9 +34,9 @@ final class Book {
   }
 
   /// Pixels per point.
-  private let dp: Double
+  private var dp: Double
   /// How far a finger may wander and still tap, in pixels.
-  private let slop: Double
+  private var slop: Double
 
   /// -1 for a book that reads from left to right.
   var mirror = 1.0
@@ -88,6 +88,11 @@ final class Book {
     self.slop = slop
   }
 
+  func scale(_ scale: Double) {
+    dp = scale
+    slop = 8 * scale
+  }
+
   func room(_ width: Int, _ height: Int, tall: Double) {
     wide = Double(width)
     high = Double(height)
@@ -137,7 +142,10 @@ final class Book {
   }
 
   /// Back to the shelf at once.
-  func putAway() { stage = .shelf }
+  func putAway() {
+    stage = .shelf
+    news.removeAll()
+  }
 
   private func prepare(_ leaves: Int, _ place: Int, _ riffled: Int) {
     finger = nil
