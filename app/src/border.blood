@@ -1,7 +1,7 @@
 namespace app
 
 // Everything that crosses between Blood and native code. What comes back is read here and nowhere else. Two things are made elsewhere: the calls
-// `load`, `pick` and `add` in main.blood, where their answers are awaited, and the name `cover-ID` in shelf.blood, by which BookView.kt finds a cover.
+// `load`, `pick` and `add` in main.blood, where their answers are awaited, and the name `cover-ID` in shelf.blood, by which BookView finds a cover.
 
 // ---------- the book view ----------
 //
@@ -18,6 +18,14 @@ struct Shown {
     rtl: bool
     shift: bool
     menus: bool
+    /// Page flip motion: "system", "bend", or "instant".
+    flip: str
+    /// Open straight to the page without the lift and riffle.
+    straight: bool
+    /// Taps near the edges turn pages.
+    taps: bool
+    /// Swap which edge tap turns forward and which turns back.
+    swap: bool
 }
 
 /// What the view says. Every message names its book, so it is right whenever it arrives. Only after a new `go` something older may still be on
@@ -37,8 +45,9 @@ pub fn State.shown(s: State) -> str {
     let .Some(shelf) = s.shelf else { return "{}" }
     let .Open { book, menus } = shelf.stage else { return "{}" }
     let .Some(at) = shelf.library.at(book) else { return "{}" }
-    let b = shelf.library.books[at]
-    std.json.encode(Shown { book: b.id, page: b.page, go: shelf.go, rtl: b.rtl, shift: b.shift, menus })
+    let l = shelf.library
+    let b = l.books[at]
+    std.json.encode(Shown { book: b.id, page: b.page, go: shelf.go, rtl: b.rtl, shift: b.shift, menus, flip: l.flip_mode(), straight: l.open_straight, taps: l.edge_taps, swap: l.swap_taps })
 }
 
 pub fn heard(text: str) -> Msg { .Said(std.json.decode<Said>(text) catch { e => return .Strange("$text, $e") }) }

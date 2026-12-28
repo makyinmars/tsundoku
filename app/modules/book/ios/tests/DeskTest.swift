@@ -8,8 +8,11 @@ private func lines(_ name: String) throws -> [String] {
   return try String(contentsOf: file, encoding: .utf8).split(separator: "\n").map(String.init)
 }
 
-private func wish(_ book: String, _ page: Int, go: Int = 0, rtl: Bool = true, shift: Bool = false, menus: Bool = false) -> Wish {
-  Wish(book: book, page: page, go: go, rtl: rtl, shift: shift, menus: menus)
+private func wish(
+  _ book: String, _ page: Int, go: Int = 0, rtl: Bool = true, shift: Bool = false, menus: Bool = false,
+  flip: String = "system", straight: Bool = false, taps: Bool = true, swap: Bool = false
+) -> Wish {
+  Wish(book: book, page: page, go: go, rtl: rtl, shift: shift, menus: menus, flip: flip, straight: straight, taps: taps, swap: swap)
 }
 
 /// What the desk does about a step of desk.txt, what is out then, and what it takes, in the words of that file.
@@ -97,6 +100,14 @@ struct DeskTest {
       _ = desk.show(wish("b2", page))
       #expect(desk.read("b2", wide: Array(repeating: false, count: 199)) == [.lie, .say(.at(book: "b2", page: 1))], "\(page)")
     }
+  }
+
+  @Test func `opening straight skips lift but still folds on close`() {
+    let desk = Desk()
+    _ = desk.still(false)
+    #expect(desk.show(wish("b2", 10, straight: true)) == [.read(book: "b2")])
+    #expect(desk.read("b2", wide: Array(repeating: false, count: 20)) == [.lie, .say(.at(book: "b2", page: 10))])
+    #expect(desk.show(nil) == [.fold])
   }
 
   // ---------- whole conversations. DeskTest.kt runs the same file ----------

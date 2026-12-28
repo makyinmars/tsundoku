@@ -240,6 +240,43 @@ class BookTest {
     assertEquals(9, desk.place)
   }
 
+  @Test fun edgeTapsCanBeTurnedOffOrSwapped() {
+    val off = Desk(place = 9)
+    off.book.edgeTaps = false
+    off.tap(540.0)
+    off.tap(1880.0)
+    off.run(0.5)
+    assertEquals(9, off.book.place)
+    assertEquals(emptyList<News>(), off.news)
+    // Middle tap still toggles menus, and dragging still turns pages.
+    off.tap(1300.0)
+    off.frame()
+    assertEquals(listOf<News>(News.Middle), off.news)
+    off.drag(600.0, 1400.0, 0.15)
+    off.book.up(off.now)
+    off.run(1.0)
+    assertEquals(10, off.book.place)
+
+    val swapped = Desk(place = 9)
+    swapped.book.swapTaps = true
+    swapped.tap(1880.0) // right edge turns forward in RTL when swapped
+    swapped.run(1.0)
+    assertEquals(10, swapped.book.place)
+    swapped.tap(540.0) // left edge turns back in RTL when swapped
+    swapped.run(1.0)
+    assertEquals(9, swapped.book.place)
+  }
+
+  @Test fun putAwayClearsUnreadNews() {
+    val book = Book(2.0, 16.0)
+    book.room(1000, 600, 1.5)
+    book.lay(10, 3)
+    book.close { Slot(0.0, 0.0, 100.0, 150.0) }
+    assertEquals(listOf<News>(News.Home), book.news.toList())
+    book.putAway()
+    assertEquals(emptyList<News>(), book.news.toList())
+  }
+
   /** The finger does anything at all. Nothing may break, and the book must come to rest on a page that exists. */
   @Test fun wildFingers() {
     (1..1000).toList().parallelStream().forEach { seed ->

@@ -207,4 +207,42 @@ private let THERE = Out.Open(book: "a", layout: Layout(wide: Array(repeating: fa
     try await frames { !heard.news.isEmpty }
     #expect(heard.news == [.opened] && spread == [165, 160])
   }
+
+  @Test func `edge taps can be disabled or swapped, and putAway clears stale news`() async throws {
+    let pages = Plain()
+    pages.open()
+    try created()
+    reader.take(pages)
+    reader.lie(THERE)
+    try await frames { !heard.news.isEmpty }
+    heard.news.removeAll()
+
+    // With edge taps off, edge taps do nothing while middle tap still asks for menus.
+    reader.edgeTaps = false
+    reader.touch { $0.down(10, 150, now); $0.up(now + 0.01) }
+    reader.touch { $0.down(390, 150, now + 0.1); $0.up(now + 0.11) }
+    #expect(heard.news.isEmpty)
+    reader.touch { $0.down(200, 150, now + 0.2); $0.up(now + 0.21) }
+    #expect(heard.news == [.middle])
+    heard.news.removeAll()
+
+    // With edge taps on and swapped, right edge (390) turns forward (leaf 1 -> 2) and left edge (10) turns back (2 -> 1) in RTL.
+    reader.edgeTaps = true
+    reader.swapTaps = true
+    reader.touch { $0.down(390, 150, now + 0.3); $0.up(now + 0.31) }
+    #expect(heard.news == [.place(2)])
+    heard.news.removeAll()
+    reader.touch { $0.down(10, 150, now + 0.4); $0.up(now + 0.41) }
+    #expect(heard.news == [.place(1)])
+    heard.news.removeAll()
+
+    // Stale .home from closing before drawing is cleared by away().
+    let book = Book(dp: 2, slop: 16)
+    book.room(400, 300, tall: 1.5)
+    book.lay(leaves: 10, place: 3)
+    book.close { SLOT }
+    #expect(book.news == [.home])
+    book.putAway()
+    #expect(book.news.isEmpty)
+  }
 }

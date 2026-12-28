@@ -14,6 +14,18 @@ pub struct Library {
     pub recent_first: bool = false
     /// The pages read in books that were begun again or removed.
     pub past: u32 = 0
+    /// Default reading direction for books not changed individually.
+    pub default_rtl: bool = true
+    /// Default spread pairing for books not changed individually.
+    pub default_shift: bool = false
+    /// Page flip motion: "system" (follow Reduce Motion), "bend" (3D page bend), or "instant" (instant cut).
+    pub flip: str = "system"
+    /// Open straight to the page without the lift and riffle.
+    pub open_straight: bool = false
+    /// Taps near the left and right edges turn pages.
+    pub edge_taps: bool = true
+    /// Swap which edge tap turns forward and which turns back.
+    pub swap_taps: bool = false
 }
 
 @derive(Eq, std.Json)
@@ -35,9 +47,18 @@ pub struct Book {
     pub rtl: bool = true
     /// The pages up to the next wide one lie one side further on.
     pub shift: bool = false
+    /// The reader chose a direction for this book individually, so changing the default keeps it.
+    pub custom_rtl: bool = false
+    /// The reader chose a spread pairing for this book individually, so changing the default keeps it.
+    pub custom_shift: bool = false
 }
 
 pub fn Library.at(l: Library, id: str) -> Option<u64> { l.books.find_index { b => b.id == id } }
+
+/// Canonical page-flip mode, falling back safely if a newer app wrote something unknown.
+pub fn Library.flip_mode(l: Library) -> str {
+    if l.flip == "bend" || l.flip == "instant" { l.flip.clone() } else { "system" }
+}
 
 /// What titles are sorted by: their words, as the search sees them, and the way people count. "Volume 2" comes before "Volume 10".
 pub fn by_name(title: str) -> (Vec<(u64, str)>, str) {

@@ -23,6 +23,14 @@ data class Wish(
   val shift: Boolean,
   /** Blood's menus lie over the book. */
   val menus: Boolean,
+  /** Page flip motion: "system", "bend", or "instant". */
+  val flip: String = "system",
+  /** Open straight to the page without the lift and riffle. */
+  val straight: Boolean = false,
+  /** Taps near the edges turn pages. */
+  val taps: Boolean = true,
+  /** Swap which edge tap turns forward and which turns back. */
+  val swap: Boolean = false,
 ) {
   companion object {
     /** Null is the shelf, and `{}` in Blood's text. Anything odd throws, and then the old wish stays. */
@@ -33,6 +41,10 @@ data class Wish(
       rtl = value["rtl"] as Boolean,
       shift = value["shift"] as Boolean,
       menus = value["menus"] as Boolean,
+      flip = value["flip"] as String,
+      straight = value["straight"] as Boolean,
+      taps = value["taps"] as Boolean,
+      swap = value["swap"] as Boolean,
     )
   }
 }
@@ -148,7 +160,7 @@ class Desk {
     val wish = wish?.takeIf { out == Out.Fetching(book) } ?: return@acts
     val new = Out.Open(book, Layout(wide ?: NOTICE, wish.rtl, wish.shift), 0, lost = wide == null).at(wish.page)
     out = new
-    add(if (still) Act.Lie else Act.Lift)
+    add(if (still || wish.straight) Act.Lie else Act.Lift)
     say(new)
   }
 

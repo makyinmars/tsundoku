@@ -11,8 +11,10 @@ import kotlin.random.Random
 
 private val PLAIN = List(200) { false }
 
-private fun wish(book: String, page: Int, go: Int = 0, rtl: Boolean = true, shift: Boolean = false, menus: Boolean = false) =
-  Wish(book, page, go, rtl, shift, menus)
+private fun wish(
+  book: String, page: Int, go: Int = 0, rtl: Boolean = true, shift: Boolean = false, menus: Boolean = false,
+  flip: String = "system", straight: Boolean = false, taps: Boolean = true, swap: Boolean = false,
+) = Wish(book, page, go, rtl, shift, menus, flip, straight, taps, swap)
 
 private val Desk.open get() = out as Out.Open
 
@@ -77,6 +79,14 @@ class DeskTest {
 
   @Test fun aWishThatIsNotWholeIsRefused() {
     for (text in texts.drop(6)) parsed(text).let { assertThrows(text, Exception::class.java) { Wish.of(it) } }
+  }
+
+  @Test fun openingStraightSkipsLiftButStillFoldsOnClose() {
+    val desk = Desk()
+    desk.still(false)
+    assertEquals(listOf(Act.Read("b2")), desk.show(wish("b2", 10, straight = true)))
+    assertEquals(listOf(Act.Lie, Act.Say(Word.At("b2", 10))), desk.read("b2", PLAIN))
+    assertEquals(listOf(Act.Fold), desk.show(null))
   }
 
   // ---------- whole conversations. DeskTest.swift runs the same file ----------

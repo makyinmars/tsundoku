@@ -35,6 +35,8 @@ pub struct Shelf {
     pub list: u32 = 0
     /// The `begin` of an `arrange` that waits until the book is back. None while nothing waits.
     pub late: Option<bool> = .None
+    /// The settings panel is open over the shelf. Never saved.
+    pub settings: bool = false
 }
 
 /// Where the one book is that may be out of its slot. The covers stay where they are until it is back.
@@ -65,6 +67,14 @@ pub enum Msg {
     Only(Option<Progress>)
     Sort(bool)
     Reset
+
+    Settings(bool)
+    DefaultDirection(bool)
+    DefaultShift(bool)
+    FlipMode(str)
+    OpenStraight(bool)
+    EdgeTaps(bool)
+    SwapTaps(bool)
 
     Open(str)
     Close
@@ -179,8 +189,50 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         }
         .Reset => shelf.reset()
 
+        .Settings(open) => {
+            shelf.settings = open
+            if open { cmds.blur() }
+        }
+        .DefaultDirection(rtl) => {
+            let was = shelf.library.default_rtl
+            shelf.library.default_rtl = rtl
+            for i in 0..shelf.library.books.len() {
+                if !shelf.library.books[i].custom_rtl {
+                    if shelf.library.books[i].rtl != was { shelf.library.books[i].custom_rtl = true } else { shelf.library.books[i].rtl = rtl }
+                }
+            }
+            shelf.save(mut cmds)
+        }
+        .DefaultShift(shift) => {
+            let was = shelf.library.default_shift
+            shelf.library.default_shift = shift
+            for i in 0..shelf.library.books.len() {
+                if !shelf.library.books[i].custom_shift {
+                    if shelf.library.books[i].shift != was { shelf.library.books[i].custom_shift = true } else { shelf.library.books[i].shift = shift }
+                }
+            }
+            shelf.save(mut cmds)
+        }
+        .FlipMode(mode) => {
+            shelf.library.flip = if mode == "bend" || mode == "instant" { move mode } else { "system" }
+            shelf.save(mut cmds)
+        }
+        .OpenStraight(on) => {
+            shelf.library.open_straight = on
+            shelf.save(mut cmds)
+        }
+        .EdgeTaps(on) => {
+            shelf.library.edge_taps = on
+            shelf.save(mut cmds)
+        }
+        .SwapTaps(on) => {
+            shelf.library.swap_taps = on
+            shelf.save(mut cmds)
+        }
+
         .Open(book) => {
             if shelf.library.at(book) is .None { return }
+            shelf.settings = false
             shelf.stage = .Open { book, menus: false }
             // The keyboard would lie over the book.
             cmds.blur()
@@ -207,11 +259,13 @@ priv fn Shelf.on(mut shelf: Shelf, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Direction(rtl) => {
             let .Some(at) = shelf.open() else { return }
             shelf.library.books[at].rtl = rtl
+            shelf.library.books[at].custom_rtl = true
             shelf.save(mut cmds)
         }
         .Shift(shift) => {
             let .Some(at) = shelf.open() else { return }
             shelf.library.books[at].shift = shift
+            shelf.library.books[at].custom_shift = true
             shelf.save(mut cmds)
         }
         .Said(.At { book, page }) => {
@@ -245,7 +299,13 @@ priv fn Shelf.keep(mut shelf: Shelf, move books: Vec<Book>) {
     for b in move books {
         match shelf.library.at(b.id) {
             .Some(at) => { shelf.library.books[at] = Book { cover: b.cover.clone(), cover_width: b.cover_width, cover_height: b.cover_height, ..shelf.library.books[at] } }
-            .None => shelf.library.books.push(move b)
+            .None => {
+                let added = move b
+                // A file whose ComicInfo explicitly asked for left-to-right keeps it; otherwise new books inherit the reader's saved defaults.
+                if added.rtl { added.rtl = shelf.library.default_rtl } else { added.custom_rtl = true }
+                added.shift = shelf.library.default_shift
+                shelf.library.books.push(move added)
+            }
         }
     }
     shelf.library.books.sort_by_key { b => by_name(b.title) }
@@ -308,7 +368,7 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
 /// What Android's Back does. An open keyboard takes it first. An open book hears it through its own view, but only while nobody listens here.
 priv fn Shelf.back(shelf: Shelf, mut v: native.View<Msg>) {
     match shelf.stage {
-        .Shelf => { if shelf.asks() { v.on_back(.Reset) } }
+        .Shelf => { if shelf.settings { v.on_back(.Settings(false)) } else if shelf.asks() { v.on_back(.Reset) } }
         .Open { .. } => ()
         .Landing => {
             // The way home takes 0.53 s at most. A second Back meanwhile does not leave the app.

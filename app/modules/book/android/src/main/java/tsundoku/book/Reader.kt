@@ -47,6 +47,8 @@ class Reader(
   var tapped = 0L
 
   var calm by book::calm
+  var edgeTaps by book::edgeTaps
+  var swapTaps by book::swapTaps
 
   /** The [pages] are this reader's from here on, and are closed when the book is back on the shelf. */
   fun take(pages: Pages) {

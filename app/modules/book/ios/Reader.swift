@@ -35,6 +35,14 @@ final class Reader {
     get { book.calm }
     set { book.calm = newValue }
   }
+  var edgeTaps: Bool {
+    get { book.edgeTaps }
+    set { book.edgeTaps = newValue }
+  }
+  var swapTaps: Bool {
+    get { book.swapTaps }
+    set { book.swapTaps = newValue }
+  }
 
   init(_ book: Book, rate: @escaping () -> Double, wake: @escaping () -> Void, tell: @escaping (News) -> Void) {
     self.book = book

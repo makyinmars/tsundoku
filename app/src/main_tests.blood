@@ -187,14 +187,14 @@ test "direction and pairs belong to one book" {
     assert saved(t) == std.json.encode(shelf_of(t).library)
     t.tap("page/bottom/shift")
     assert saved(t) == std.json.encode(shelf_of(t).library)
-    assert shown(t).ends_with("\"rtl\":false,\"shift\":true,\"menus\":true}")
+    assert shown(t).contains("\"rtl\":false,\"shift\":true,\"menus\":true,")
     // Only what holds is dark, with light words.
     for name in ["bottom/ltr", "bottom/shift"] { assert t.prop("page/$name", "backgroundColor") == t.prop("page/top/title", "color") }
     for name in ["bottom/rtl", "bottom/start", "top/close"] { assert t.prop("page/$name", "backgroundColor") == t.prop("page/top", "backgroundColor") }
     assert book(t, 0) == Book { id: "b0", title: "Book 0", cover: "b0/cover.jpg", pages: 200 }
     t.tap("page/bottom/rtl")
     t.tap("page/bottom/shift")
-    assert shown(t).ends_with("\"rtl\":true,\"shift\":false,\"menus\":true}")
+    assert shown(t).contains("\"rtl\":true,\"shift\":false,\"menus\":true,")
 }
 
 test "how far a book is read" {

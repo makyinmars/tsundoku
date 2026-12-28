@@ -44,6 +44,10 @@ final class Book {
   var printed = false
   /// Reduce motion: no page follows the finger, and a tap or a swipe changes it at once.
   var calm = false
+  /// Taps near the left and right edges turn pages.
+  var edgeTaps = true
+  /// Swaps which edge tap turns forward and which turns back.
+  var swapTaps = false
   var news: [News] = []
 
   /// This many leaves will have turned once every page in the air is down. The outside has set it, or has heard of it.
@@ -223,10 +227,11 @@ final class Book {
   private func leafX(_ x: Double) -> Double { -mirror * (x - wide / 2) / Double(pageWide) }
   private func leafY(_ y: Double) -> Double { (high / 2 - y) / Double(pageWide) }
 
-  /// Where a tap at `x` sends a page, or nil in the middle.
+  /// Where a tap at `x` sends a page, or nil in the middle or when edge taps are off.
   private func side(_ x: Double) -> Double? {
     let at = leafX(x)
-    return at > TURN_ZONE ? .pi : at < -TURN_ZONE ? 0 : nil
+    if abs(at) <= TURN_ZONE || !edgeTaps { return nil }
+    return (at > 0) != swapTaps ? .pi : 0
   }
 
   func down(_ x: Double, _ y: Double, _ time: Double) {
@@ -308,7 +313,7 @@ final class Book {
     switch side(f.x0) {
     case .pi: turn(1)
     case 0: turn(-1)
-    default: news.append(.middle)
+    default: if abs(leafX(f.x0)) <= TURN_ZONE { news.append(.middle) }
     }
   }
 

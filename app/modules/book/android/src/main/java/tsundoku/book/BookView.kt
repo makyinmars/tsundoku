@@ -77,13 +77,25 @@ class BookView(context: Context, appContext: AppContext) :
     addView(texture, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
   }
 
+  /** Page flip motion preference from Blood: "system", "bend", or "instant". Kept during close so a fold honors it. */
+  private var flip = "system"
+
   // ---------- what the desk hears ----------
 
-  fun show(wish: Wish?) = go(desk.show(wish))
+  fun show(wish: Wish?) {
+    if (wish != null) {
+      flip = wish.flip
+      reader.edgeTaps = wish.taps
+      reader.swapTaps = wish.swap
+      look()
+    }
+    go(desk.show(wish))
+  }
 
   /** Whether anybody is to see a motion now. The setting is the one that "Remove animations" changes, which takes the focus from this window. */
   private fun look() {
-    val calm = Settings.Global.getFloat(context.contentResolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f) == 0f
+    val systemCalm = Settings.Global.getFloat(context.contentResolver, Settings.Global.TRANSITION_ANIMATION_SCALE, 1f) == 0f
+    val calm = when (flip) { "bend" -> false; "instant" -> true; else -> systemCalm }
     reader.calm = calm
     go(desk.still(calm || !loop.runs))
   }

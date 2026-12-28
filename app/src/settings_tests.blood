@@ -1,0 +1,111 @@
+namespace app
+
+test "settings opens from the rail and closes with Done, backdrop, or Back without moving covers" {
+    let t = from_top()
+    let before = covers(t)
+    assert !t.has("page/settings")
+    t.tap("page/rail/more/settings")
+    assert t.has("page/settings/card/head/done")
+    assert covers(t) == before
+    t.tap("page/settings/card/head/done")
+    assert !t.has("page/settings")
+
+    t.tap("page/rail/more/settings")
+    t.tap("page/settings/backdrop")
+    assert !t.has("page/settings")
+
+    // With a search active, Back closes Settings first and leaves the search intact.
+    t.type_text("page/rail/search/find", "vol 1")
+    t.tap("page/rail/more/settings")
+    assert t.has("page/settings")
+    t.back()
+    assert !t.has("page/settings") && shelf_of(t).find == "vol 1"
+    t.back()
+    assert shelf_of(t).find == ""
+}
+
+test "default direction and pairing update uncustomized books while keeping per-book overrides" {
+    // Simulate an upgraded old library where b1 already had shift=true and b2 already had rtl=false without custom_* flags.
+    let old = "{\"books\":[{\"id\":\"b0\",\"title\":\"Vol 0\",\"pages\":200,\"rtl\":true,\"shift\":false},{\"id\":\"b1\",\"title\":\"Vol 1\",\"pages\":200,\"rtl\":true,\"shift\":true},{\"id\":\"b2\",\"title\":\"Vol 2\",\"pages\":200,\"rtl\":false,\"shift\":false}]}"
+    let t = start()
+    t.reply("Library", 200, disk(old))
+    assert book(t, 0).rtl && !book(t, 0).shift
+    assert book(t, 1).rtl && book(t, 1).shift
+    assert !book(t, 2).rtl && !book(t, 2).shift
+
+    // Customize b0 direction individually from the open book's bottom bar.
+    t.tap("page/shelf-0-4-2.625/0/covers/b0")
+    t.message("page/book", "{\"Middle\":{\"book\":\"b0\"}}")
+    t.tap("page/bottom/ltr")
+    t.tap("page/top/close")
+    t.wait(800.0)
+    assert !book(t, 0).rtl && book(t, 0).custom_rtl
+
+    // Change global defaults: LTR + shift on.
+    t.tap("page/rail/more/settings")
+    t.tap("page/settings/card/body/direction/choices/ltr")
+    t.tap("page/settings/card/body/pairing/choices/shift")
+    // b0 and b2 stay LTR (custom), b1 flips to LTR; b0 and b2 flip to shift=true, b1 stays shift=true and is now marked custom_shift.
+    assert !book(t, 0).rtl && book(t, 0).shift
+    assert !book(t, 1).rtl && book(t, 1).shift && book(t, 1).custom_shift
+    assert !book(t, 2).rtl && book(t, 2).custom_rtl && book(t, 2).shift
+
+    // Change global defaults back: RTL + cover alone. Legacy custom books (b1 shift, b2 rtl) and b0 (rtl) stay customized!
+    t.tap("page/settings/card/body/direction/choices/rtl")
+    t.tap("page/settings/card/body/pairing/choices/cover")
+    assert !book(t, 0).rtl && !book(t, 0).shift
+    assert book(t, 1).rtl && book(t, 1).shift
+    assert !book(t, 2).rtl && !book(t, 2).shift
+}
+
+test "newly imported books inherit saved defaults, while ComicInfo LTR and re-added books keep theirs" {
+    let t = start()
+    t.reply("Library", 200, disk(""))
+    t.tap("page/rail/more/settings")
+    t.tap("page/settings/card/body/direction/choices/ltr")
+    t.tap("page/settings/card/body/pairing/choices/shift")
+    t.tap("page/settings/card/head/done")
+
+    t.tap("page/rail/more/add")
+    t.reply("Library", 200, "[\"content://a/1\",\"content://a/2\"]")
+    // Default rtl=true from archive inherits default_rtl=false and default_shift=true.
+    t.reply("Library", 200, "{\"id\":\"n1\",\"title\":\"New 1\",\"pages\":100,\"rtl\":true}")
+    // Explicit rtl=false from ComicInfo is marked custom_rtl=true and inherits shift=true.
+    t.reply("Library", 200, "{\"id\":\"n2\",\"title\":\"New 2\",\"pages\":100,\"rtl\":false}")
+    assert !book(t, 0).rtl && !book(t, 0).custom_rtl && book(t, 0).shift
+    assert !book(t, 1).rtl && book(t, 1).custom_rtl && book(t, 1).shift
+
+    // Flip default direction back to RTL: n1 follows, n2 stays LTR.
+    t.tap("page/rail/more/settings")
+    t.tap("page/settings/card/body/direction/choices/rtl")
+    assert book(t, 0).rtl && !book(t, 1).rtl
+}
+
+test "page flip settings persist across restarts and flow into the book view" {
+    let t = shelved(2)
+    t.tap("page/rail/more/settings")
+    assert t.has("page/settings/card/body/swap")
+    t.tap("page/settings/card/body/flip/choices/instant")
+    t.tap("page/settings/card/body/opening/choices/straight")
+    t.tap("page/settings/card/body/swap/choices/swapped")
+    t.tap("page/settings/card/body/taps/choices/off")
+    // Tap direction is hidden when edge taps are off.
+    assert !t.has("page/settings/card/body/swap")
+    t.tap("page/settings/card/head/done")
+
+    let saved_json = saved(t)
+    let again = start()
+    again.reply("Library", 200, disk(saved_json))
+    let l = shelf_of(again).library
+    assert l.flip == "instant" && l.open_straight && !l.edge_taps && l.swap_taps
+
+    again.tap("page/shelf-0-4-2.625/0/covers/b1")
+    assert shown(again) == "{\"book\":\"b1\",\"page\":28,\"go\":0,\"rtl\":true,\"shift\":false,\"menus\":false,\"flip\":\"instant\",\"straight\":true,\"taps\":false,\"swap\":true}"
+
+    // Unknown flip value from a newer app falls back safely to "system".
+    let future = start()
+    future.reply("Library", 200, disk("{\"books\":[{\"id\":\"b0\",\"pages\":20}],\"flip\":\"spring\"}"))
+    assert shelf_of(future).library.flip_mode() == "system"
+    future.tap("page/shelf-0-4-2.625/0/covers/b0")
+    assert shown(future).contains("\"flip\":\"system\"")
+}

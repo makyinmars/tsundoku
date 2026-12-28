@@ -67,17 +67,30 @@ final class BookView: ExpoView {
     look()
   }
 
+  /// Page flip motion preference from Blood: "system", "bend", or "instant". Kept during close so a fold honors it.
+  private var flip = "system"
+
   // ---------- what the desk hears ----------
 
   /// Anything odd leaves the old wish as it is.
   func show(_ value: [String: Any]) {
-    do { go(desk.show(try Wish.of(value))) } catch { log.error("Not a wish: \(error, privacy: .public)") }
+    do {
+      let wish = try Wish.of(value)
+      if let wish {
+        flip = wish.flip
+        reader.edgeTaps = wish.taps
+        reader.swapTaps = wish.swap
+        look()
+      }
+      go(desk.show(wish))
+    } catch { log.error("Not a wish: \(error, privacy: .public)") }
   }
 
   /// Whether anybody is to see a motion now. In the background iPadOS lets nobody draw.
   @objc private func look() {
     if window != nil && UIApplication.shared.applicationState != .background { loop.start() } else { loop.stop() }
-    let calm = UIAccessibility.isReduceMotionEnabled
+    let systemCalm = UIAccessibility.isReduceMotionEnabled
+    let calm = flip == "bend" ? false : flip == "instant" ? true : systemCalm
     reader.calm = calm
     go(desk.still(calm || !loop.runs))
   }

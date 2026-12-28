@@ -50,6 +50,10 @@ class Book(
   var printed = false
   /** Reduce motion: no page follows the finger, and a tap or a swipe changes it at once. */
   var calm = false
+  /** Taps near the left and right edges turn pages. */
+  var edgeTaps = true
+  /** Swaps which edge tap turns forward and which turns back. */
+  var swapTaps = false
   val news = ArrayDeque<News>()
 
   /** This many leaves will have turned once every page in the air is down. The outside has set it, or has heard of it. */
@@ -219,10 +223,11 @@ class Book(
   private fun leafX(x: Double) = -mirror * (x - wide / 2) / pageWide
   private fun leafY(y: Double) = (high / 2 - y) / pageWide
 
-  /** Where a tap at [x] sends a page, or null in the middle. */
+  /** Where a tap at [x] sends a page, or null in the middle or when edge taps are off. */
   private fun side(x: Double): Double? {
     val at = leafX(x)
-    return if (at > TURN_ZONE) PI else if (at < -TURN_ZONE) 0.0 else null
+    if (abs(at) <= TURN_ZONE || !edgeTaps) return null
+    return if ((at > 0) != swapTaps) PI else 0.0
   }
 
   fun down(x: Double, y: Double, time: Double) {
@@ -303,7 +308,7 @@ class Book(
     if (tap) when (side(f.x0)) {
       PI -> turn(1)
       0.0 -> turn(-1)
-      else -> news.add(News.Middle)
+      else -> if (abs(leafX(f.x0)) <= TURN_ZONE) news.add(News.Middle)
     }
   }
 

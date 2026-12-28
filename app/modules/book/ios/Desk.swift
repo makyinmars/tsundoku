@@ -21,6 +21,22 @@ struct Wish: Equatable {
   let shift: Bool
   /// Blood's menus lie over the book.
   let menus: Bool
+  /// Page flip motion: "system", "bend", or "instant".
+  let flip: String
+  /// Open straight to the page without the lift and riffle.
+  let straight: Bool
+  /// Taps near the edges turn pages.
+  let taps: Bool
+  /// Swap which edge tap turns forward and which turns back.
+  let swap: Bool
+
+  init(
+    book: String, page: Int, go: Int, rtl: Bool, shift: Bool, menus: Bool,
+    flip: String = "system", straight: Bool = false, taps: Bool = true, swap: Bool = false
+  ) {
+    self.book = book; self.page = page; self.go = go; self.rtl = rtl; self.shift = shift; self.menus = menus
+    self.flip = flip; self.straight = straight; self.taps = taps; self.swap = swap
+  }
 
   /// Nil is the shelf, and `{}` in Blood's text. Anything odd throws, and then the old wish stays: `try? desk.show(Wish.of(value))`. With a
   /// `try?` around this alone nobody could tell the two apart.
@@ -33,7 +49,8 @@ struct Wish: Equatable {
     }
     if value.isEmpty { return nil }
     return try Wish(
-      book: field("book"), page: field("page"), go: field("go"), rtl: field("rtl"), shift: field("shift"), menus: field("menus")
+      book: field("book"), page: field("page"), go: field("go"), rtl: field("rtl"), shift: field("shift"), menus: field("menus"),
+      flip: field("flip"), straight: field("straight"), taps: field("taps"), swap: field("swap")
     )
   }
 }
@@ -160,7 +177,7 @@ final class Desk {
     let layout = Layout(wide: wide ?? NOTICE, rightToLeft: wish.rtl, shift: wish.shift)
     let new = Out.Open(book: book, layout: layout, page: 0, lost: wide == nil).at(wish.page)
     out = .open(new)
-    return [still ? .lie : .lift] + say(new)
+    return [still || wish.straight ? .lie : .lift] + say(new)
   }
 
   /// A finger let go, or tapped a side: once every page in the air is down, this many leaves will have turned.
