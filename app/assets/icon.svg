@@ -1,6 +1,25 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="#141414">
-  <path d="M308 262H658A34 34 0 0 1 692 296V328A34 34 0 0 1 658 362H308a6 6 0 0 1 -6 -6V342H646V282H302V268a6 6 0 0 1 6 -6Z"/><path d="M324 312H620" fill="none" stroke="#141414" stroke-width="10" stroke-linecap="round"/>
-  <path d="M746 378H273A41 41 0 0 0 232 419V457A41 41 0 0 0 273 498H746a6 6 0 0 0 6 -6V478H278V398H752V384a6 6 0 0 0 -6 -6Z"/><path d="M304 425H730M304 451H730" fill="none" stroke="#141414" stroke-width="10" stroke-linecap="round"/>
-  <path d="M298 514H754A34 34 0 0 1 788 548V580A34 34 0 0 1 754 614H298a6 6 0 0 1 -6 -6V594H742V534H292V520a6 6 0 0 1 6 -6Z"/><path d="M314 564H716" fill="none" stroke="#141414" stroke-width="10" stroke-linecap="round"/>
-  <path d="M804 630H259A45 45 0 0 0 214 675V717A45 45 0 0 0 259 762H804a6 6 0 0 0 6 -6V742H260V650H810V636a6 6 0 0 0 -6 -6Z"/><path d="M286 681H788M286 711H788" fill="none" stroke="#141414" stroke-width="10" stroke-linecap="round"/>
+  <title>Tsundoku — Turning the page</title>
+  <!-- Transparent master. Center scales: iOS 1 on white, Android 2/3, splash 6/5. -->
+  <path d="M147 326
+           C325 301 462 368 451 544
+           C445.5 632 435 676 459 737
+           C365 672 260 649 147 672Z"/>
+  <path d="M265 262
+           C449 270 543 397 511 561
+           C495 643 494 701 515 765
+           C529 643 590 556 695 496
+           C740 359 706 230 621 142
+           C476 150 357 189 265 262Z"/>
+  <path d="M883 326V672
+           C770 649 665 672 571 737
+           C607 642 667 577 740 535
+           C765 461 773 389 761 326
+           C801 321 843 320 883 326Z"/>
+  <path d="M147 726
+           C284 701 408 743 515 828
+           C622 743 746 701 883 726
+           V791
+           C752 766 625 805 515 893
+           C405 805 278 766 147 791Z"/>
 </svg>
