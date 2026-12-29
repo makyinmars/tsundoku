@@ -12,6 +12,14 @@ A manga reader for one person, made for a [Daylight DC1](https://daylightcompute
 | Android | Verified on a real DC1 (Android 13, 90 Hz): reading, search, filters, pages read, saved settings, and the new icon |
 | iPad | Works on a simulator (iPad Air, iPadOS 18.5 and 27), including saved settings and the new icon. It has never run on a real iPad |
 
+## Watch the film
+
+[![Tsundoku launch film — a 32.5 second monochrome film](film/poster.png)](film/tsundoku.mp4)
+
+A 32.5-second monochrome launch film, made in [Bloodshot](https://github.com/anomalyco/bloodshot). It opens on 積読, shows the shelf of eleven books with ten still unread, then follows one book as it lifts, riffles, bends, gets caught mid-air, flicked through, and folds back into its slot.
+
+[Watch the film](film/tsundoku.mp4) · [Storyboard](film/storyboard.png) · [How it was made, the score and the QA](film/README.md)
+
 ## Build it
 
 You need Node 22.13 or newer, JDK 17, the Android SDK with NDK 27.1, and [Blood](https://blood-lang.org) 0.0.22 in `~/.blood`. The two scripts for books also need Python 3 and `brew install librsvg imagemagick webp poppler`, and the second one `adb` on the `PATH`.
@@ -34,6 +42,7 @@ With several devices connected, always name the one you mean. The iPad app needs
 | `app/src/` | The shelf, the menus and everything that is saved, in Blood |
 | `app/modules/book/` | The book itself: a native view, in Kotlin and OpenGL ES for Android, and in Swift and Metal for the iPad |
 | `vendor/blood-native/` | Our copy of blood-native. The first commit has it unchanged, and each of our changes is a commit of its own |
+| [`film/`](film/README.md) | The launch film, its storyboard and poster, the score, the Bloodshot source and the QA |
 | [`PROMPT.md`](PROMPT.md) | The brief: what it must do, what is decided, and the rules |
 
 ## Thanks
