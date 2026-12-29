@@ -1,0 +1,119 @@
+/// Tsundoku launch film (32.50 s, 1920x1080 @ 60 fps): scene construction and CLI entry.
+namespace bloodshot.tsundoku
+
+pub const IPAD_VIDEO: str = "/Users/franklin/Development/blood/tsundoku/evidence/milestone-b/ipad-open-turn-close.mp4"
+pub const TURN_VIDEO: str = "/Users/franklin/Development/blood/tsundoku/evidence/milestone-b/3-turn.mp4"
+pub const ICON_PNG: str = "/Users/franklin/Development/blood/tsundoku/film/assets/icon.png"
+pub const KANJI_TTC: str = "/System/Library/Fonts/ヒラギノ明朝 ProN.ttc"
+pub const ITALIC_TTF: str = "/System/Library/Fonts/Supplemental/Georgia Italic.ttf"
+pub const KANJI_BOLD_PS: str = "HiraMinProN-W6"
+pub const KANJI_LIGHT_PS: str = "HiraMinProN-W3"
+priv const AUDIO_WAV: str = "target/tsundoku_score.wav"
+
+priv fn build_scene(
+    plate_ipad: bloodshot.VideoPlate,
+    plate_turn: bloodshot.VideoPlate,
+    audio_path: Option<str>,
+) -> bloodshot.Scene<Rig> fails { bloodshot.Error } {
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("ColdOpen")
+    seq.seek(CUT_SHELF_NS)
+    let _ = seq.beat("Shelf")
+    seq.seek(CUT_LIFT_NS)
+    let _ = seq.beat("Lift")
+    seq.seek(CUT_INK_NS)
+    let _ = seq.beat("Intertitle")
+    seq.seek(CUT_TURN_NS)
+    let _ = seq.beat("Turn")
+    seq.seek(CUT_FLICK_NS)
+    let _ = seq.beat("Flick")
+    seq.seek(CUT_RETURN_NS)
+    let _ = seq.beat("Return")
+    seq.seek(CUT_COLOPHON_NS)
+    let _ = seq.beat("Colophon")
+    seq.seek(CUT_END_NS)
+    let _ = seq.beat("EndCard")
+    seq.seek(TOTAL_NS)
+    let _ = seq.beat("End")
+
+    let clips: Vec<bloodshot.AudioClip> = match audio_path {
+        .Some(wav) => [bloodshot.AudioClip.single(wav)]
+        .None => []
+    }
+    let rig = Rig { plate_ipad: plate_ipad, plate_turn: plate_turn }
+    bloodshot.Scene<Rig> {
+        title: "Tsundoku"
+        spec: bloodshot.CanvasSpec { deep: true, ..bloodshot.CanvasSpec.hd1080p60() }
+        duration_ns: TOTAL_NS
+        rig: rig
+        tl: seq.compile_timeline()?
+        audio: clips
+        auto_glide: true
+        fonts: [
+            bloodshot.FontSpec { slot: SLOT_KANJI_BOLD, spec: KANJI_BOLD_PS }
+            bloodshot.FontSpec { slot: SLOT_KANJI_LIGHT, spec: KANJI_LIGHT_PS }
+            bloodshot.FontSpec { slot: SLOT_ITALIC, spec: ITALIC_TTF }
+        ]
+        images: [bloodshot.ImageSpec { slot: ICON_SLOT, path: ICON_PNG }]
+        cuts: [CUT_SHELF_NS, CUT_INK_NS, CUT_TURN_NS, CUT_FLICK_NS, CUT_RETURN_NS, CUT_RETURN_RAIL_NS, CUT_COLOPHON_NS, CUT_END_NS]
+        // Intentional reading / flipbook-hold spans (QA exempts these from frozen-frame checks).
+        holds: [
+            bloodshot.Span.new(1_300_000_000, CUT_SHELF_NS)
+            bloodshot.Span.new(4_250_000_000, CUT_LIFT_NS)
+            bloodshot.Span.new(7_950_000_000, 8_350_000_000)
+            bloodshot.Span.new(8_350_000_000, 8_750_000_000)
+            bloodshot.Span.new(8_750_000_000, 9_100_000_000)
+            bloodshot.Span.new(9_100_000_000, 9_500_000_000)
+            bloodshot.Span.new(9_500_000_000, CUT_INK_NS)
+            bloodshot.Span.new(10_300_000_000, CUT_TURN_NS)
+            bloodshot.Span.new(15_000_000_000, CUT_FLICK_NS)
+            bloodshot.Span.new(18_880_000_000, CUT_RETURN_NS)
+            bloodshot.Span.new(CUT_RETURN_NS, 20_720_000_000)
+            bloodshot.Span.new(21_740_000_000, CUT_COLOPHON_NS)
+            bloodshot.Span.new(24_200_000_000, CUT_END_NS)
+            bloodshot.Span.new(29_180_000_000, TOTAL_NS)
+        ]
+    }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        if !bloodshot.register_font_face(KANJI_TTC, KANJI_BOLD_PS, SLOT_KANJI_BOLD) {
+            fail bloodshot.err(bloodshot.ErrorKind.Io, "failed to register font ${KANJI_BOLD_PS}")
+        }
+        if !bloodshot.register_font_face(KANJI_TTC, KANJI_LIGHT_PS, SLOT_KANJI_LIGHT) {
+            fail bloodshot.err(bloodshot.ErrorKind.Io, "failed to register font ${KANJI_LIGHT_PS}")
+        }
+        if !bloodshot.register_font_file(ITALIC_TTF, SLOT_ITALIC) {
+            fail bloodshot.err(bloodshot.ErrorKind.Io, "failed to register font ${ITALIC_TTF}")
+        }
+        let src_ipad = bloodshot.VideoSource.open(IPAD_VIDEO)?
+        defer src_ipad.close()
+        let src_turn = bloodshot.VideoSource.open(TURN_VIDEO)?
+        defer src_turn.close()
+        let plate_ipad = src_ipad.oriented_plate()?
+        let plate_turn = src_turn.oriented_plate()?
+        let audio_path: Option<str> = if opts.uses_audio() {
+            let _ = write_soundtrack(AUDIO_WAV)?
+            .Some(AUDIO_WAV)
+        } else {
+            .None
+        }
+        let scene = build_scene(plate_ipad, plate_turn, audio_path)?
+        return bloodshot.run_scene_cli(scene, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("tsundoku: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}

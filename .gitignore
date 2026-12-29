@@ -38,3 +38,6 @@ __pycache__/
 # Recordings, which the device tool sometimes leaves here
 *.mp4
 recording-*.json
+
+# The one recording we keep: the finished launch film
+!/film/tsundoku.mp4

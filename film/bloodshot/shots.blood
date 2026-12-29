@@ -1,0 +1,577 @@
+/// Tsundoku launch film: monochrome paper/ink shots, framed footage plates and typography.
+namespace bloodshot.tsundoku
+
+// ── Palette (strict monochrome + warm paper mat) ────────────────────────────────────────────────
+pub const PAPER: ui.Color = ui.Color.srgb(244u8, 242u8, 236u8, 1.0)
+pub const INK: ui.Color = ui.Color.srgb(20u8, 20u8, 20u8, 1.0)
+pub const INK2: ui.Color = ui.Color.srgb(64u8, 64u8, 64u8, 1.0)
+pub const MUTED: ui.Color = ui.Color.srgb(196u8, 196u8, 194u8, 1.0)
+pub const TICK_IDLE: ui.Color = ui.Color.srgb(201u8, 198u8, 189u8, 1.0)
+pub const ICON_EDGE: ui.Color = ui.Color.srgb(214u8, 211u8, 202u8, 1.0)
+
+// ── Faces / slots ───────────────────────────────────────────────────────────────────────────────
+pub const SLOT_KANJI_BOLD: u8 = 16u8
+pub const SLOT_KANJI_LIGHT: u8 = 17u8
+pub const SLOT_ITALIC: u8 = 18u8
+pub const ICON_SLOT: u32 = 1u32
+
+// ── Timing (ns) ─────────────────────────────────────────────────────────────────────────────────
+pub const TOTAL_NS: u64 = 32_500_000_000
+pub const CUT_SHELF_NS: u64 = 3_750_000_000
+pub const CUT_LIFT_NS: u64 = 7_500_000_000
+pub const CUT_INK_NS: u64 = 10_000_000_000
+pub const CUT_TURN_NS: u64 = 12_500_000_000
+pub const CUT_FLICK_NS: u64 = 17_500_000_000
+pub const CUT_RETURN_NS: u64 = 20_000_000_000
+pub const CUT_RETURN_RAIL_NS: u64 = 21_150_000_000
+pub const CUT_COLOPHON_NS: u64 = 23_750_000_000
+pub const CUT_END_NS: u64 = 28_750_000_000
+
+// ── Footage geometry ────────────────────────────────────────────────────────────────────────────
+// ipad-open-turn-close.mp4 (1180x820): chrome crop removes the 3.6% status bar and 2.8% home bar.
+pub const IPAD_CY0: f32 = 0.036
+pub const IPAD_CY1: f32 = 0.972
+pub const IPAD_H_PER_W: f32 = 0.6504407
+// 3-turn.mp4 (2360x1640): crop to the clean page spread (x 88..2273, y 84..1556), aspect 95:64.
+pub const TURN_CX0: f32 = 0.037288136
+pub const TURN_CX1: f32 = 0.963135593
+pub const TURN_CY0: f32 = 0.051219512
+pub const TURN_CY1: f32 = 0.948780488
+pub const TURN_H_PER_W: f32 = 0.67368421
+
+pub const PLATE_RADIUS_PT: f32 = 12.0
+pub const PLATE_BORDER_PT: f32 = 1.0
+pub const PLATE_SHADOW_ALPHA: f32 = 0.14
+pub const PLATE_SHADOW_DY_PT: f32 = 7.0
+pub const PLATE_SHADOW_SOFT_PT: f32 = 16.0
+
+// Layout metrics measured once from the macOS system faces (exact_advance / TypeBox.measure)
+// and kept as constants so the Copy rig stays two video plates (48 bytes).
+pub const W_KANJI88: f32 = 176.0
+pub const W_TSUN42: f32 = 183.70898
+pub const W_N30: f32 = 48.28125
+pub const W_GLOSS23: f32 = 394.86426
+pub const W_WORDMARK: f32 = 216.52734
+pub const W_KANJI20: f32 = 40.0
+pub const W_TAGLINE17: f32 = 182.26
+pub const BASE_ITALIC30: f32 = 28.927849
+pub const BASE_BOLD42: f32 = 41.7192
+pub const BASE_BOLD48: f32 = 47.67909
+pub const BASE_KANJI20: f32 = 19.90771
+pub const TB_BOLD44: bloodshot.TypeBox = bloodshot.TypeBox {
+    pt: 44.0, face: ui.FACE_BOLD, lh: 54.153847, cap: 31.001953,
+    cap_mid_rel: 28.204853, base_rel: 43.70583, ink_dy: 1.1279297, pill_h: 50.361954,
+}
+pub const TB_BOLD56: bloodshot.TypeBox = bloodshot.TypeBox {
+    pt: 56.0, face: ui.FACE_BOLD, lh: 68.92308, cap: 39.45703,
+    cap_mid_rel: 35.897995, base_rel: 55.6256, ink_dy: 1.4355473, pill_h: 64.09794,
+}
+pub const TB_MED18: bloodshot.TypeBox = bloodshot.TypeBox {
+    pt: 18.0, face: ui.FACE_MEDIUM, lh: 22.153847, cap: 12.682617,
+    cap_mid_rel: 11.538349, base_rel: 17.879658, ink_dy: 0.46142578, pill_h: 20.602617,
+}
+pub const TB_BOLD34: bloodshot.TypeBox = bloodshot.TypeBox {
+    pt: 34.0, face: ui.FACE_BOLD, lh: 41.846154, cap: 23.956055,
+    cap_mid_rel: 21.794659, base_rel: 33.772687, ink_dy: 0.871582, pill_h: 38.916055,
+}
+pub const TB_SEMI20: bloodshot.TypeBox = bloodshot.TypeBox {
+    pt: 20.0, face: ui.FACE_SEMIBOLD, lh: 24.615385, cap: 14.091797,
+    cap_mid_rel: 12.820388, base_rel: 19.866286, ink_dy: 0.512695, pill_h: 22.891797,
+}
+pub const TB_REG19: bloodshot.TypeBox = bloodshot.TypeBox {
+    pt: 19.0, face: ui.FACE_REGULAR, lh: 23.384616, cap: 13.387207,
+    cap_mid_rel: 12.179368, base_rel: 18.872972, ink_dy: 0.487061, pill_h: 21.747207,
+}
+
+@derive(Copy)
+pub struct Rig {
+    pub plate_ipad: bloodshot.VideoPlate
+    pub plate_turn: bloodshot.VideoPlate
+}
+
+// ── Helpers ─────────────────────────────────────────────────────────────────────────────────────
+
+@inline
+priv fn snap_p(t: u64, at_ns: u64, dur_ns: u64) -> f32 {
+    bloodshot.ease_at(bloodshot.Ease.snap(), bloodshot.ramp(t, at_ns, dur_ns))
+}
+
+priv fn clip_rect(mut v: ui.View<bloodshot.PreviewMsg>, key: str, r: ui.Rect) -> u64 {
+    let nw = ui.nonneg_f32(r.w)
+    let nh = ui.nonneg_f32(r.h)
+    let g = bloodshot.place(mut v, key, r.x, r.y, nw, nh)
+    let mb = v.open_col("m", ui.Box { w: ui.Sizing.Fixed { pt: nw }, h: ui.Sizing.Fixed { pt: nh }, gap: 0.0 })
+    let bits = bloodshot.last_node_bits(v)
+    v.end(move mb)
+    v.end(move g)
+    bits
+}
+
+priv fn bar_a(mut v: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, w: f32, h: f32, ink: ui.Color, a: f32) {
+    if w <= 0.01 || h <= 0.01 || a <= 0.004 { return }
+    let _ = bloodshot.draw_panel(mut v, key, ui.Rect.new(x, y, w, h), bloodshot.PanelSpec { fill: bloodshot.with_alpha(ink, ui.clamp01(a)) })
+}
+
+priv fn bar(mut v: ui.View<bloodshot.PreviewMsg>, key: str, x: f32, y: f32, w: f32, h: f32, ink: ui.Color) {
+    bar_a(mut v, key, x, y, w, h, ink, 1.0)
+}
+
+priv fn video_plate(
+    mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage,
+    plate: bloodshot.VideoPlate, src_ns: u64, dest: ui.Rect,
+    cx0: f32, cx1: f32, cy0: f32, cy1: f32,
+) {
+    let fw = std.num.max<f32>(cx1 - cx0, 0.0001)
+    let fh = std.num.max<f32>(cy1 - cy0, 0.0001)
+    let full_w = dest.w / fw
+    let full_h = dest.h / fh
+    let full = ui.Rect.new(dest.x - cx0 * full_w, dest.y - cy0 * full_h, full_w, full_h)
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform.identity())
+    stage.video_clipped(plate, src_ns, full, dest, 1.0, false)
+    stage.layer_effect(bloodshot.gpu.LayerEffect.frame(bloodshot.gpu.LayerFrame {
+        rect_px: ui.Rect.new(dest.x * 2.0, dest.y * 2.0, dest.w * 2.0, dest.h * 2.0)
+        radius_px: PLATE_RADIUS_PT * 2.0
+        border_width_px: PLATE_BORDER_PT * 2.0
+        border: INK
+        shadow_alpha: PLATE_SHADOW_ALPHA
+        shadow_dx_px: 0.0
+        shadow_dy_px: PLATE_SHADOW_DY_PT * 2.0
+        shadow_softness_px: PLATE_SHADOW_SOFT_PT * 2.0
+    }))
+    stage.layer_effect(bloodshot.gpu.LayerEffect.grade(bloodshot.gpu.LayerGrade {
+        saturation: 0.0, contrast: 1.03, ..bloodshot.gpu.LayerGrade {}
+    }))
+    stage.layer_end(v)
+}
+
+// Clip-masked vertical slide for built-in faces. The node is drawn on every frame of its shot
+// (hidden inside the mask at |dy| >= lift) so no tracked node pops in or out mid-shot.
+priv fn sf_slide(
+    mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage,
+    key: str, text: str, x: f32, y: f32, pt: f32, face: u8, ink: ui.Color,
+    clip_w: f32, lift: f32, dy: f32,
+) {
+    let lh = bloodshot.line_height(pt)
+    let d = std.num.clamp<f32>(dy, 0.0 - lift, lift)
+    if d == 0.0 {
+        bloodshot.draw_text(mut v, mut stage, key, text, bloodshot.TextSpec { x, y, size_pt: pt, face, ink })
+        return
+    }
+    let mask = clip_rect(mut v, "${key}_c", ui.Rect.new(x - 6.0, y - 2.0, clip_w + 12.0, lh + 4.0))
+    bloodshot.draw_text(mut v, mut stage, key, text, bloodshot.TextSpec { x, y: y + d, size_pt: pt, face, ink, mask_bits: mask })
+}
+
+// Clip-masked vertical slide for registered faces (Hiragino Mincho, Georgia Italic).
+priv fn type_slide(
+    mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage,
+    key: str, text: str, x: f32, y: f32, style: bloodshot.TypeStyle,
+    mx: f32, my: f32, mw: f32, mh: f32, lift: f32, dy: f32,
+) {
+    let d = std.num.clamp<f32>(dy, 0.0 - lift, lift)
+    if d == 0.0 {
+        stage.type_line(mut v, key, text, bloodshot.StyledTextSpec { x, y, style })
+        return
+    }
+    let mask = clip_rect(mut v, "${key}_c", ui.Rect.new(mx, my, mw, mh))
+    stage.type_line(mut v, key, text, bloodshot.StyledTextSpec { x, y: y + d, style, mask_bits: mask })
+}
+
+priv fn mono_tag(
+    mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage,
+    key: str, text: str, x: f32, y: f32, ink: ui.Color, dy: f32,
+) {
+    let pt: f32 = 12.5
+    let lh = bloodshot.line_height(pt)
+    let lift = lh + 12.0
+    let d = std.num.clamp<f32>(dy, 0.0 - lift, lift)
+    let style = bloodshot.TypeStyle.new(pt, ui.FACE_TABULAR_MONO, ink).tracking(0.08)
+    if d == 0.0 {
+        stage.type_line(mut v, key, text, bloodshot.StyledTextSpec { x, y, style })
+        return
+    }
+    let mask = clip_rect(mut v, "${key}_c", ui.Rect.new(x - 6.0, y - 2.0, 220.0, lh + 4.0))
+    stage.type_line(mut v, key, text, bloodshot.StyledTextSpec { x, y: y + d, style, mask_bits: mask })
+}
+
+@inline
+priv fn rail_dy(p_in: f32, e_out: f32, lift: f32) -> f32 {
+    if e_out > 0.0 { 0.0 - e_out * lift } else { (1.0 - p_in) * lift }
+}
+
+// ── Shot 1: Cold open on paper (0.00-3.75 s) ────────────────────────────────────────────────────
+
+priv fn draw_lexicon(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, r: Rig, t: u64) {
+    let kr = snap_p(t, 50_000_000, 400_000_000)
+    let ka = ui.clamp01(kr * 2.5)
+    bar_a(mut v, "spine_top", 480.0, 36.0, 1.0, 78.0 * kr, INK, ka)
+    bar_a(mut v, "spine_bot", 480.0, 366.0, 1.0, 132.0 * kr, INK, ka)
+
+    let p_k = snap_p(t, 250_000_000, 550_000_000)
+    let lh88 = bloodshot.line_height(88.0)
+    let lift88 = lh88 + 16.0
+    let kx = 480.0 - W_KANJI88 * 0.5
+    let ky: f32 = 132.0
+    type_slide(mut v, mut stage, "kanji_hero", "積読", kx, ky,
+        bloodshot.TypeStyle.new(88.0, SLOT_KANJI_BOLD, INK),
+        kx - 10.0, ky - 6.0, W_KANJI88 + 20.0, lh88 + 12.0, lift88, (1.0 - p_k) * lift88)
+
+    let total = W_TSUN42 + 10.0 + W_N30
+    let x0 = 480.0 - total * 0.5
+    let base_y: f32 = 308.0
+    let y_tsun = base_y - BASE_BOLD42
+    let lh42 = bloodshot.line_height(42.0)
+    let lift42 = lh42 + 12.0
+    let p_tsun = snap_p(t, 800_000_000, 300_000_000)
+    type_slide(mut v, mut stage, "tsundoku", "tsundoku", x0, y_tsun,
+        bloodshot.TypeStyle.new(42.0, ui.FACE_BOLD, INK),
+        x0 - 8.0, y_tsun - 6.0, W_TSUN42 + 16.0, lh42 + 12.0, lift42, (1.0 - p_tsun) * lift42)
+
+    let xn = x0 + W_TSUN42 + 10.0
+    let y_n = base_y - BASE_ITALIC30
+    let lh30 = bloodshot.line_height(30.0)
+    let lift30 = lh30 + 12.0
+    let p_n = snap_p(t, 880_000_000, 300_000_000)
+    type_slide(mut v, mut stage, "pos_n", "(n.)", xn, y_n,
+        bloodshot.TypeStyle.new(30.0, SLOT_ITALIC, INK2),
+        xn - 8.0, y_n - 6.0, W_N30 + 16.0, lh30 + 12.0, lift30, (1.0 - p_n) * lift30)
+
+    // Gloss enters on the 0.90 s beat, +15% larger and in full ink, tightening the cold open.
+    let xg = 480.0 - W_GLOSS23 * 0.5
+    let yg: f32 = 329.0
+    let lift23 = bloodshot.line_height(23.0) + 12.0
+    let p_g = snap_p(t, 900_000_000, 300_000_000)
+    sf_slide(mut v, mut stage, "gloss", "Buying books and leaving them unread.", xg, yg, 23.0, ui.FACE_REGULAR, INK, W_GLOSS23, lift23, (1.0 - p_g) * lift23)
+}
+
+// ── Shots 2-3: Shelf confession and lift (3.75-10.00 s, no cut at 7.50) ─────────────────────────
+
+priv fn draw_shelf_open(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, r: Rig, t: u64) {
+    let s0: f32 = 1.02
+    let base_w: f32 = 632.0
+    let base_h = base_w * IPAD_H_PER_W
+    let base_cx: f32 = 596.0
+    let base_cy = 64.0 + base_h * 0.5
+    let hero = ui.Rect.new(90.0, 16.329, 780.0, 780.0 * IPAD_H_PER_W)
+    let geo: (ui.Rect, u64) = if t < CUT_LIFT_NS {
+        let k = bloodshot.ramp(t, CUT_SHELF_NS, CUT_LIFT_NS - CUT_SHELF_NS)
+        let s = 1.0 + 0.02 * k
+        (ui.Rect.new(base_cx - base_w * s * 0.5, base_cy - base_h * s * 0.5, base_w * s, base_h * s), 200_000_000u64)
+    } else {
+        let p = bloodshot.spring01(t, CUT_LIFT_NS, bloodshot.spring_camera())
+        let a = ui.Rect.new(base_cx - base_w * s0 * 0.5, base_cy - base_h * s0 * 0.5, base_w * s0, base_h * s0)
+        // V4: play the live lift 0.45 -> 0.90 s across 7.50 -> 7.95 s (shelf dims, cover lifts
+        // upright and tilts). Then a 4-step flipbook of held poses, each 0.35-0.40 s:
+        // 0.90 lifted cover -> 1.36 cover open on page 31 -> 1.48 pages 35/32 -> 1.60 pages
+        // 39/38/36 -> 1.88 clean spread 41|40 (held to 10.00). Reframes land on 7.95, 8.35,
+        // 8.75, 9.10 and 9.50 s so no local cell sees more than two flash pairs per second.
+        let src_ns: u64 = if t < 7_950_000_000 {
+            450_000_000u64 + (t - CUT_LIFT_NS)
+        } else if t < 8_350_000_000 {
+            900_000_000u64
+        } else if t < 8_750_000_000 {
+            1_360_000_000u64
+        } else if t < 9_100_000_000 {
+            1_480_000_000u64
+        } else if t < 9_500_000_000 {
+            1_600_000_000u64
+        } else {
+            1_880_000_000u64
+        }
+        (ui.Rect.new(a.x + (hero.x - a.x) * p, a.y + (hero.y - a.y) * p, a.w + (hero.w - a.w) * p, a.h + (hero.h - a.h) * p), src_ns)
+    }
+    video_plate(mut v, mut stage, r.plate_ipad, geo.1, geo.0, 0.0, 1.0, IPAD_CY0, IPAD_CY1)
+
+    let e_out: f32 = if t >= CUT_LIFT_NS { bloodshot.ease_at(bloodshot.Ease.exit(), bloodshot.ramp(t, CUT_LIFT_NS, 200_000_000)) } else { 0.0 }
+    let lh34 = bloodshot.line_height(34.0)
+    let lift34 = lh34 + 12.0
+
+    let p_tag = snap_p(t, 3_820_000_000, 220_000_000)
+    let lh_tag = bloodshot.line_height(12.5)
+    mono_tag(mut v, mut stage, "tag_shelf", "01 / SHELF", 48.0, 66.0, INK2, rail_dy(p_tag, e_out, lh_tag + 12.0))
+
+    let p1a = snap_p(t, 3_900_000_000, 240_000_000)
+    let p1b = snap_p(t, 3_960_000_000, 240_000_000)
+    let p2a = snap_p(t, 4_100_000_000, 240_000_000)
+    let p2b = snap_p(t, 4_160_000_000, 240_000_000)
+    sf_slide(mut v, mut stage, "shelf_l1a", "Eleven", 48.0, 146.0, 34.0, ui.FACE_BOLD, INK2, 208.0, lift34, rail_dy(p1a, e_out, lift34))
+    sf_slide(mut v, mut stage, "shelf_l1b", "books.", 48.0, 183.5, 34.0, ui.FACE_BOLD, INK2, 208.0, lift34, rail_dy(p1b, e_out, lift34))
+    sf_slide(mut v, mut stage, "shelf_l2a", "Ten", 48.0, 247.0, 34.0, ui.FACE_BOLD, INK, 208.0, lift34, rail_dy(p2a, e_out, lift34))
+    sf_slide(mut v, mut stage, "shelf_l2b", "not started.", 48.0, 284.5, 34.0, ui.FACE_BOLD, INK, 208.0, lift34, rail_dy(p2b, e_out, lift34))
+
+    let bars_bottom: f32 = 386.0
+    let shrink: f32 = if t >= CUT_LIFT_NS { bloodshot.ease_at(bloodshot.Ease.exit(), bloodshot.ramp(t, CUT_LIFT_NS, 160_000_000)) } else { 0.0 }
+    for i in 0..11 {
+        let at_i = 4_320_000_000 + i * 22_000_000
+        let pi = snap_p(t, at_i, 220_000_000)
+        let hh = 14.0 * pi * (1.0 - shrink)
+        let a_in = std.num.min<f32>(1.0, 2.2 * pi)
+        let a_out = ui.clamp01(1.0 - bloodshot.ramp(t, CUT_LIFT_NS, 140_000_000))
+        let col = if i == 0 { INK } else { TICK_IDLE }
+        bar_a(mut v, "spine_tick$i", 48.0 + i.to_f32() * 8.0, bars_bottom - hh, 3.5, hh, col, std.num.min<f32>(a_in, a_out))
+    }
+}
+
+// ── Shot 4: Ink intertitle (10.00-12.50 s) ──────────────────────────────────────────────────────
+
+priv fn draw_intertitle(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, r: Rig, t: u64) {
+    let kr = snap_p(t, 10_050_000_000, 420_000_000)
+    let ka = ui.clamp01(kr * 2.5)
+    bar_a(mut v, "gutter_top", 480.0, 0.0, 1.0, 162.0 * kr, INK2, ka)
+    bar_a(mut v, "gutter_bot", 480.0, 540.0 - 168.0 * kr, 1.0, 168.0 * kr, INK2, ka)
+    stage.text(mut v, "intertitle", bloodshot.TextRevealSpec {
+        text: "Pages follow your finger."
+        align_x: bloodshot.AlignX.Center(480.0)
+        align_y: bloodshot.AlignY.Top(214.0)
+        type_box: TB_BOLD56
+        ink: PAPER
+        reveal: bloodshot.TextReveal.RollUp { at_ns: 10_050_000_000, sp: ui.motion.Spring { duration: 0.30, bounce: 0.08 }, lift_em: 1.05 }
+        accent: bloodshot.RevealAccent.none()
+        t_ns: t
+    })
+    stage.text(mut v, "intertitle_sub", bloodshot.TextRevealSpec {
+        text: "Drag, catch, or flick."
+        align_x: bloodshot.AlignX.Center(480.0)
+        align_y: bloodshot.AlignY.Top(288.0)
+        type_box: TB_MED18
+        ink: MUTED
+        reveal: bloodshot.TextReveal.RollUp { at_ns: 10_280_000_000, sp: ui.motion.Spring { duration: 0.22, bounce: 0.04 }, lift_em: 1.05 }
+        accent: bloodshot.RevealAccent.none()
+        t_ns: t
+    })
+}
+
+// ── Shot 5: Drag, catch and reverse (12.50-17.50 s) ─────────────────────────────────────────────
+
+priv fn draw_turn(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, r: Rig, t: u64) {
+    let w: f32 = 704.0
+    let h = w * TURN_H_PER_W
+    // +24 pt right so the wider DRAG / CAUGHT / REVERSED state block keeps >= 48 px clearance.
+    let dest = ui.Rect.new(160.0, 270.0 - h * 0.5, w, h)
+    // V2: source 8.20 -> 11.95 s across 12.50 -> 16.25 s (drag up, caught/hold, pulled back),
+    // then hold clean 61|60 (src 11.95) to 17.50. Holds are clamped so the plate never advances.
+    let turn_span: u64 = 3_750_000_000
+    let turn_raw = t - CUT_TURN_NS
+    let turn_dt = if turn_raw > turn_span { turn_span } else { turn_raw }
+    video_plate(mut v, mut stage, r.plate_turn, 8_200_000_000u64 + turn_dt, dest, TURN_CX0, TURN_CX1, TURN_CY0, TURN_CY1)
+
+    let lh_tag = bloodshot.line_height(12.5)
+    let p_tag = snap_p(t, 12_560_000_000, 240_000_000)
+    mono_tag(mut v, mut stage, "tag_turn", "02 / TURN", 48.0, 30.0, INK2, (1.0 - p_tag) * (lh_tag + 12.0))
+
+    // State drum: rule, label slot and 3-dash track (60 pt = 120 px) all arrive together with
+    // DRAG at 12.55 s; graphics slide/fade while the words rise through clip masks (no contrast_low).
+    let lift_s = bloodshot.line_height(18.0) + 12.0
+    let t_caught: u64 = 13_300_000_000
+    let t_reversed: u64 = 14_200_000_000
+    let p_block = snap_p(t, 12_550_000_000, 220_000_000)
+    // Text starts 40 ms after the rule/ticks so the hairline leads the DRAG entrance.
+    let p_text = snap_p(t, 12_590_000_000, 220_000_000)
+    let p_1 = snap_p(t, t_caught, 220_000_000)
+    let p_2 = snap_p(t, t_reversed, 220_000_000)
+    let block_dy = (1.0 - p_block) * lift_s
+    let block_a = ui.clamp01(bloodshot.ramp(t, 12_550_000_000, 260_000_000) * 1.15)
+    bar_a(mut v, "state_rule", 48.0, 424.0 + block_dy, 60.0, 1.0, INK, block_a)
+    let dy_drag = if t < t_caught { (1.0 - p_text) * lift_s } else { 0.0 - p_1 * lift_s }
+    let dy_caught = if t < t_caught { lift_s } else if t < t_reversed { (1.0 - p_1) * lift_s } else { 0.0 - p_2 * lift_s }
+    let dy_reversed = if t < t_reversed { lift_s } else { (1.0 - p_2) * lift_s }
+    sf_slide(mut v, mut stage, "state_drag", "DRAG", 48.0, 432.0, 18.0, ui.FACE_SEMIBOLD, INK, 160.0, lift_s, dy_drag)
+    sf_slide(mut v, mut stage, "state_caught", "CAUGHT", 48.0, 432.0, 18.0, ui.FACE_SEMIBOLD, INK, 160.0, lift_s, dy_caught)
+    sf_slide(mut v, mut stage, "state_reversed", "REVERSED", 48.0, 432.0, 18.0, ui.FACE_SEMIBOLD, INK, 160.0, lift_s, dy_reversed)
+    let active_f: f32 = if t >= t_reversed { 2.0 } else if t >= t_caught { 1.0 } else if t >= 12_550_000_000 { 0.0 } else { -1.0 }
+    for i in 0..3 {
+        let col = if i.to_f32() == active_f { INK } else { TICK_IDLE }
+        bar_a(mut v, "state_tick$i", 48.0 + i.to_f32() * 22.0, 470.0 + block_dy, 16.0, 2.5, col, block_a)
+    }
+}
+
+// ── Shot 6: Multi-page flick (17.50-20.00 s) ────────────────────────────────────────────────────
+
+priv fn draw_flick(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, r: Rig, t: u64) {
+    // +7% larger than Shot 5's 704 pt spread so the multi-page flick visibly escalates.
+    let w: f32 = 753.0
+    let h = w * TURN_H_PER_W
+    let dest = ui.Rect.new(148.0, 270.0 - h * 0.5, w, h)
+    let z: f32 = 1.06
+    let inv = 1.0 - 1.0 / z
+    let cx0 = TURN_CX0 + (TURN_CX1 - TURN_CX0) * inv * 0.5
+    let cx1 = TURN_CX1 - (TURN_CX1 - TURN_CX0) * inv * 0.5
+    let cy0 = TURN_CY0 + (TURN_CY1 - TURN_CY0) * inv * 0.5
+    let cy1 = TURN_CY1 - (TURN_CY1 - TURN_CY0) * inv * 0.5
+    // V3: four clean poses (61|60, 63|62, 65|64, 67|66) stepped every 0.45 s like a flickbook;
+    // reframes land on the page-clack hits at 17.90, 18.35 and 18.80 (local flash <= 2/s).
+    let flick_src: u64 = if t < 17_900_000_000 {
+        11_950_000_000u64
+    } else if t < 18_350_000_000 {
+        12_220_000_000u64
+    } else if t < 18_800_000_000 {
+        12_540_000_000u64
+    } else {
+        12_860_000_000u64
+    }
+    video_plate(mut v, mut stage, r.plate_turn, flick_src, dest, cx0, cx1, cy0, cy1)
+
+    let lh_tag = bloodshot.line_height(12.5)
+    let p_tag = snap_p(t, 17_560_000_000, 240_000_000)
+    mono_tag(mut v, mut stage, "tag_flick", "03 / FLICK", 48.0, 30.0, INK2, (1.0 - p_tag) * (lh_tag + 12.0))
+}
+
+// ── Shot 7: Fold back and payoff (20.00-23.75 s) ────────────────────────────────────────────────
+
+priv fn draw_return(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, r: Rig, t: u64) {
+    let hero = ui.Rect.new(90.0, 16.329, 780.0, 780.0 * IPAD_H_PER_W)
+    let rail = ui.Rect.new(280.0, 64.0, 632.0, 632.0 * IPAD_H_PER_W)
+    if t < CUT_RETURN_RAIL_NS {
+        // V3a: centre hero plays 18.35 -> 19.50 s across 20.00 -> 21.15 s (fold at 20.73,
+        // cover lands in slot 20.92, shelf bright 21.05-21.15).
+        video_plate(mut v, mut stage, r.plate_ipad, 18_350_000_000u64 + (t - CUT_RETURN_NS), hero, 0.0, 1.0, IPAD_CY0, IPAD_CY1)
+        return
+    }
+    // V3b: hard cut (declared) to the 2-column callback layout, holding the clean 67-page shelf
+    // at src 19.60 (no gliding high-contrast card, so no flash cluster), left rail reveals copy.
+    video_plate(mut v, mut stage, r.plate_ipad, 19_600_000_000u64, rail, 0.0, 1.0, IPAD_CY0, IPAD_CY1)
+
+    let lift32 = bloodshot.line_height(32.0) + 12.0
+    let lh_tag = bloodshot.line_height(12.5)
+    mono_tag(mut v, mut stage, "tag_return", "04 / RETURN", 48.0, 66.0, INK2, (1.0 - snap_p(t, 21_250_000_000, 200_000_000)) * (lh_tag + 12.0))
+    sf_slide(mut v, mut stage, "ret_l1a", "41 → 67", 48.0, 148.0, 32.0, ui.FACE_BOLD, INK, 204.0, lift32, (1.0 - snap_p(t, 21_300_000_000, 220_000_000)) * lift32)
+    sf_slide(mut v, mut stage, "ret_l1b", "pages read.", 48.0, 184.5, 32.0, ui.FACE_BOLD, INK, 204.0, lift32, (1.0 - snap_p(t, 21_360_000_000, 220_000_000)) * lift32)
+    sf_slide(mut v, mut stage, "ret_l2a", "Ten still", 48.0, 246.0, 32.0, ui.FACE_BOLD, INK2, 204.0, lift32, (1.0 - snap_p(t, 21_440_000_000, 220_000_000)) * lift32)
+    sf_slide(mut v, mut stage, "ret_l2b", "waiting.", 48.0, 282.5, 32.0, ui.FACE_BOLD, INK2, 204.0, lift32, (1.0 - snap_p(t, 21_500_000_000, 220_000_000)) * lift32)
+}
+
+// ── Shot 8: Colophon on ink (23.75-28.75 s) ─────────────────────────────────────────────────────
+
+priv fn draw_colophon(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, t: u64) {
+    bar(mut v, "spine_rule", 480.0, 0.0, 1.0, 540.0, INK2)
+    // Margins balanced around the 50% rule: left column x = 140 (14.6%), right column x = 536 (55.8%).
+    // InkSweep reveals keep every glyph whole (no detached ascender specks from clipped rises).
+    stage.text(mut v, "col_l1", bloodshot.TextRevealSpec {
+        text: "One shelf."
+        align_x: bloodshot.AlignX.Left(140.0)
+        align_y: bloodshot.AlignY.Top(212.0)
+        type_box: TB_BOLD34
+        ink: PAPER
+        reveal: bloodshot.TextReveal.InkSweep { at_ns: 23_850_000_000, dur_ns: 300_000_000, hot: PAPER }
+        accent: bloodshot.RevealAccent.none()
+        t_ns: t
+    })
+    stage.text(mut v, "col_l2", bloodshot.TextRevealSpec {
+        text: "Nothing else."
+        align_x: bloodshot.AlignX.Left(140.0)
+        align_y: bloodshot.AlignY.Top(266.0)
+        type_box: TB_BOLD34
+        ink: PAPER
+        reveal: bloodshot.TextReveal.InkSweep { at_ns: 24_150_000_000, dur_ns: 300_000_000, hot: PAPER }
+        accent: bloodshot.RevealAccent.none()
+        t_ns: t
+    })
+    stage.text(mut v, "col_r1", bloodshot.TextRevealSpec {
+        text: "Local CBZ only"
+        align_x: bloodshot.AlignX.Left(536.0)
+        align_y: bloodshot.AlignY.Top(206.0)
+        type_box: TB_SEMI20
+        ink: PAPER
+        reveal: bloodshot.TextReveal.InkSweep { at_ns: 24_375_000_000, dur_ns: 300_000_000, hot: PAPER }
+        accent: bloodshot.RevealAccent.none()
+        t_ns: t
+    })
+    stage.text(mut v, "col_r2", bloodshot.TextRevealSpec {
+        text: "No accounts · No network · No analytics"
+        align_x: bloodshot.AlignX.Left(536.0)
+        align_y: bloodshot.AlignY.Top(250.0)
+        type_box: TB_REG19
+        ink: MUTED
+        reveal: bloodshot.TextReveal.InkSweep { at_ns: 24_875_000_000, dur_ns: 300_000_000, hot: MUTED }
+        accent: bloodshot.RevealAccent.none()
+        t_ns: t
+    })
+    stage.text(mut v, "col_r3", bloodshot.TextRevealSpec {
+        text: "Daylight DC1 & iPad · Written in Blood"
+        align_x: bloodshot.AlignX.Left(536.0)
+        align_y: bloodshot.AlignY.Top(288.0)
+        type_box: TB_REG19
+        ink: MUTED
+        reveal: bloodshot.TextReveal.InkSweep { at_ns: 25_375_000_000, dur_ns: 300_000_000, hot: MUTED }
+        accent: bloodshot.RevealAccent.none()
+        t_ns: t
+    })
+}
+
+// ── Shot 9: End card on paper (28.75-32.50 s) ───────────────────────────────────────────────────
+
+priv fn draw_endcard(mut v: ui.View<bloodshot.PreviewMsg>, mut stage: bloodshot.Stage, r: Rig, t: u64) {
+    let p_icon = bloodshot.spring01(t, CUT_END_NS, bloodshot.spring_settle())
+    let sc = 0.86 + 0.14 * p_icon
+    let icon_y: f32 = 156.0
+    // Icon 108 pt (216 px), centred on x = 480; wordmark is centred on the icon spine and 積読 hangs right.
+    stage.layer_begin(v, bloodshot.gpu.LayerTransform {
+        sx: sc, sy: sc, anchor_x: 480.0, anchor_y: icon_y + 54.0,
+        ..bloodshot.gpu.LayerTransform.identity()
+    })
+    stage.image(ICON_SLOT, ui.Rect.new(426.0, icon_y, 108.0, 108.0), 1.0)
+    stage.layer_effect(bloodshot.gpu.LayerEffect.frame(bloodshot.gpu.LayerFrame {
+        rect_px: ui.Rect.new(852.0, icon_y * 2.0, 216.0, 216.0)
+        radius_px: 50.0
+        border_width_px: 2.0
+        border: ICON_EDGE
+        shadow_alpha: 0.16
+        shadow_dx_px: 0.0
+        shadow_dy_px: 16.0
+        shadow_softness_px: 28.0
+    }))
+    stage.layer_end(v)
+
+    let x0 = 480.0 - W_WORDMARK * 0.5
+    let base_y: f32 = 324.0
+    let y_wm = base_y - BASE_BOLD48
+    let lift48 = bloodshot.line_height(48.0) + 12.0
+    sf_slide(mut v, mut stage, "wordmark", "Tsundoku", x0, y_wm, 48.0, ui.FACE_BOLD, INK, W_WORDMARK, lift48, (1.0 - snap_p(t, 29_020_000_000, 300_000_000)) * lift48)
+
+    let xk = 480.0 + W_WORDMARK * 0.5 + 12.0
+    let yk = base_y - BASE_KANJI20
+    let lh20 = bloodshot.line_height(20.0)
+    let lift20 = lh20 + 12.0
+    type_slide(mut v, mut stage, "kanji_mark", "積読", xk, yk,
+        bloodshot.TypeStyle.new(20.0, SLOT_KANJI_LIGHT, INK2),
+        xk - 8.0, yk - 6.0, W_KANJI20 + 16.0, lh20 + 12.0, lift20, (1.0 - snap_p(t, 29_160_000_000, 280_000_000)) * lift20)
+
+    let xt = 480.0 - W_TAGLINE17 * 0.5
+    let yt: f32 = 337.0
+    let lift17 = bloodshot.line_height(17.0) + 12.0
+    sf_slide(mut v, mut stage, "tagline", "A manga reader for one.", xt, yt, 17.0, ui.FACE_REGULAR, INK2, W_TAGLINE17, lift17, (1.0 - snap_p(t, 29_340_000_000, 280_000_000)) * lift17)
+}
+
+// ── Painter ─────────────────────────────────────────────────────────────────────────────────────
+
+impl bloodshot.Painter for Rig {
+    fn draw(r: Rig, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        let t = sample.t_ns
+        let on_ink = (t >= CUT_INK_NS && t < CUT_TURN_NS) || (t >= CUT_COLOPHON_NS && t < CUT_END_NS)
+        let ground = if on_ink { INK } else { PAPER }
+        let root_st = v.style(ui.Style { bg: .Some(ground) })
+        v.stack("root", ui.Box { style: root_st, w: ui.Sizing.Fill, h: ui.Sizing.Fill }) { mut v =>
+            // Quieter cotton-stock finish: print tooth cut ~62%, grain cut ~58% (Neon review #1).
+            stage.set_cinema_grade(bloodshot.gpu.CinemaGrade {
+                print_tooth: 0.12, grain: 0.005, vignette: 0.06,
+                ..bloodshot.gpu.CinemaGrade.none()
+            }.with_grain_frame(sample.frame, 0))
+            if t < CUT_SHELF_NS {
+                draw_lexicon(mut v, mut stage, r, t)
+            } else if t < CUT_INK_NS {
+                draw_shelf_open(mut v, mut stage, r, t)
+            } else if t < CUT_TURN_NS {
+                draw_intertitle(mut v, mut stage, r, t)
+            } else if t < CUT_FLICK_NS {
+                draw_turn(mut v, mut stage, r, t)
+            } else if t < CUT_RETURN_NS {
+                draw_flick(mut v, mut stage, r, t)
+            } else if t < CUT_COLOPHON_NS {
+                draw_return(mut v, mut stage, r, t)
+            } else if t < CUT_END_NS {
+                draw_colophon(mut v, mut stage, t)
+            } else {
+                draw_endcard(mut v, mut stage, r, t)
+            }
+        }
+    }
+}
